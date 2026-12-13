@@ -27,11 +27,13 @@ jobs:
   test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+      - uses: actions/checkout@v5
+      - name: Flutter ${{ env.FLUTTER_VERSION }}
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version
       - run: flutter pub get
       - run: flutter analyze
       # οι εικόνες οθονών (screens_test) εξαρτώνται από τον υπολογιστή· ελέγχονται τοπικά
@@ -43,11 +45,13 @@ jobs:
     needs: test
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+      - uses: actions/checkout@v5
+      - name: Flutter ${{ env.FLUTTER_VERSION }}
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version
       - run: flutter build windows --release --build-name=${{ env.HF_VERSION }} --build-number=${{ github.run_number }} --dart-define=HF_VERSION=${{ env.HF_VERSION }} --dart-define=HF_REPO=${{ github.repository }}
       - name: Zip
         shell: pwsh
@@ -55,7 +59,7 @@ jobs:
           New-Item -ItemType Directory out/HomeFlow -Force | Out-Null
           Copy-Item build/windows/x64/runner/Release/* out/HomeFlow -Recurse
           Compress-Archive out/HomeFlow "HomeFlow-Windows-${{ env.HF_VERSION }}.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: windows
           path: HomeFlow-Windows-${{ env.HF_VERSION }}.zip
@@ -64,15 +68,17 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+      - name: Flutter ${{ env.FLUTTER_VERSION }}
+        shell: bash
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version
       - name: Κλειδί υπογραφής
         id: key
         env:
@@ -90,7 +96,7 @@ jobs:
       - if: steps.key.outputs.ok == 'true'
         run: mv build/app/outputs/flutter-apk/app-release.apk "HomeFlow-Android-${HF_VERSION}.apk"
       - if: steps.key.outputs.ok == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: android
           path: HomeFlow-Android-${{ env.HF_VERSION }}.apk
@@ -99,7 +105,7 @@ jobs:
     needs: [windows, android]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v5
         with:
           merge-multiple: true
       - name: Αποτυπώματα
