@@ -45,6 +45,16 @@ void main() {
     expect(pickRelease([{'tag_name': 'v0.3.0', 'html_url': 'x', 'assets': []}], '0.2.0')!.canAutoWindows, isFalse);
   });
 
+  test('όταν το GitHub δεν απαντά: η νεότερη έκδοση από τη σελίδα releases/latest', () {
+    expect(tagFromLocation('https://github.com/x/y/releases/tag/v0.2.12'), '0.2.12');
+    expect(tagFromLocation('https://github.com/x/y/releases'), isNull);
+    final r = releaseFromTag('x/y', '0.2.12', '0.2.4')!;
+    expect(r.zipUrl, 'https://github.com/x/y/releases/download/v0.2.12/HomeFlow-Windows-0.2.12.zip');
+    expect(r.sumsUrl, 'https://github.com/x/y/releases/download/v0.2.12/SHA256SUMS.txt');
+    expect(r.canAutoWindows, isTrue);
+    expect(releaseFromTag('x/y', '0.2.4', '0.2.4'), isNull);
+  });
+
   test('αποτυπώματα SHA256SUMS.txt', () {
     final h = 'a' * 64, h2 = 'B' * 64;
     expect(parseSums('$h  HomeFlow-Windows-0.2.1.zip\r\n$h2 *HomeFlow-Android-0.2.1.apk\nσκουπίδια'), {
@@ -76,7 +86,7 @@ void main() {
       File(p.join(neu.path, 'data', 'app.so')).writeAsStringSync('so');
       expect(findApp(p.join(tmp.path, 'x'), 'HomeFlow.exe'), neu.path);
       String? launched;
-      final ok = await finishUpdate(arg(app.path, neu.path), isAlive: (_) => false, launch: (e) => launched = e, wait: Duration.zero);
+      final ok = await finishUpdate(arg(app.path, neu.path), isAlive: (_) => false, launch: (e) async => launched = e, wait: Duration.zero);
       expect(ok, isTrue);
       expect(File(p.join(app.path, 'HomeFlow.exe')).readAsStringSync(), 'new');
       expect(File(p.join(app.path, 'data', 'app.so')).existsSync(), isTrue);
@@ -92,7 +102,7 @@ void main() {
       final neu = Directory(p.join(tmp.path, 'x'))..createSync(); // χωρίς HomeFlow.exe
       File(p.join(neu.path, 'other.txt')).writeAsStringSync('?');
       String? launched;
-      final ok = await finishUpdate(arg(app.path, neu.path), isAlive: (_) => false, launch: (e) => launched = e, wait: Duration.zero);
+      final ok = await finishUpdate(arg(app.path, neu.path), isAlive: (_) => false, launch: (e) async => launched = e, wait: Duration.zero);
       expect(ok, isFalse);
       expect(File(p.join(app.path, 'HomeFlow.exe')).readAsStringSync(), 'old');
       expect(File(p.join(app.path, 'other.txt')).existsSync(), isFalse);

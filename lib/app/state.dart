@@ -157,8 +157,16 @@ class AppState extends ChangeNotifier {
         updLog('βρέθηκε νέα έκδοση ${r.version}${Platform.isWindows && !r.canAutoWindows ? ' (χωρίς αρχείο για Windows)' : ''}');
       }
     } catch (e) {
-      updStatus = 'error';
-      updError = 'Δεν έγινε έλεγχος (ίσως δεν υπάρχει ίντερνετ).';
+      if (update != null && !manual) {
+        updStatus = 'available'; // η νέα έκδοση που βρέθηκε πριν ισχύει ακόμα
+      } else {
+        updStatus = 'error';
+        updError = e is GitHubBusy || (e is HttpException && RegExp(r'HTTP (403|429)').hasMatch(e.message))
+            ? 'Το GitHub δεν απάντησε τώρα. Ξαναδοκιμάστε σε λίγο.'
+            : e is SocketException || e is HandshakeException
+                ? 'Δεν έγινε έλεγχος: δεν υπάρχει σύνδεση στο ίντερνετ.'
+                : 'Δεν έγινε έλεγχος. Ξαναδοκιμάστε σε λίγο.';
+      }
     }
     notifyListeners();
   }

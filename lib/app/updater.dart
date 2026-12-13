@@ -127,10 +127,42 @@ Future<String> _getText(String url) async {
   return utf8.decode(await res.fold<List<int>>([], (a, b) => a..addAll(b)));
 }
 
-/// Οι εκδόσεις του GitHub
+/// Ο έλεγχος απέτυχε επειδή το GitHub δεν απάντησε (όριο ελέγχων) και όχι επειδή λείπει το ίντερνετ
+class GitHubBusy implements Exception {
+  const GitHubBusy();
+}
+
+/// Οι εκδόσεις του GitHub. Αν το GitHub αρνηθεί (60 έλεγχοι την ώρα ανά σύνδεση),
+/// η νεότερη έκδοση βρίσκεται από τη σελίδα «releases/latest», που δεν έχει τέτοιο όριο.
 Future<Release?> checkForUpdate({String current = appVersion, String repo = updateRepo}) async {
-  final text = await _getText('https://api.github.com/repos/$repo/releases?per_page=30');
-  return pickRelease(jsonDecode(text) as List, current);
+  try {
+    final text = await _getText('https://api.github.com/repos/$repo/releases?per_page=30');
+    return pickRelease(jsonDecode(text) as List, current);
+  } on HttpException catch (e) {
+    if (!RegExp(r'HTTP (403|429)').hasMatch(e.message)) rethrow;
+    return _latestFromPage(repo, current);
+  }
+}
+
+Future<Release?> _latestFromPage(String repo, String current) async {
+  final req = await _http.getUrl(Uri.parse('https://github.com/$repo/releases/latest'));
+  req.followRedirects = false;
+  final res = await req.close();
+  await res.drain<void>();
+  final tag = tagFromLocation(res.headers.value(HttpHeaders.locationHeader) ?? '');
+  if (tag == null) throw const GitHubBusy();
+  return releaseFromTag(repo, tag, current);
+}
+
+/// «…/releases/tag/v0.2.2» → «0.2.2»
+String? tagFromLocation(String loc) => RegExp(r'/releases/tag/v(\d+(?:\.\d+)*)$').firstMatch(loc)?.group(1);
+
+/// Η έκδοση με τα συνηθισμένα ονόματα αρχείων (όπως τα βγάζει το .github/workflows/release.yml)
+Release? releaseFromTag(String repo, String v, String current) {
+  if (!newerVersion(v, current)) return null;
+  final dl = 'https://github.com/$repo/releases/download/v$v';
+  return Release(v, 'https://github.com/$repo/releases/tag/v$v',
+      zipName: 'HomeFlow-Windows-$v.zip', zipUrl: '$dl/HomeFlow-Windows-$v.zip', sumsUrl: '$dl/SHA256SUMS.txt');
 }
 
 Future<void> _download(String url, File to, void Function(int pct) onProgress) async {
@@ -241,12 +273,22 @@ bool _alive(int pid) {
 }
 
 /// Τρέχει η ΝΕΑ έκδοση από τον προσωρινό φάκελο, χωρίς παράθυρο: βάζει τον εαυτό της στη θέση της παλιάς.
-Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, void Function(String exe)? launch, Duration wait = const Duration(milliseconds: 500)}) async {
+Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, Future<void> Function(String exe)? launch, Duration wait = const Duration(milliseconds: 500)}) async {
   final o = (jsonDecode(utf8.decode(base64.decode(arg))) as Map).cast<String, dynamic>();
   final log = UpdateLog(o['logFile'] as String);
   final appPath = o['appPath'] as String, newPath = o['newPath'] as String, exeName = o['exeName'] as String, oldPid = (o['pid'] as num).toInt();
   final alive = isAlive ?? _alive;
-  final run = launch ?? (String exe) { Process.start(exe, [], workingDirectory: p.dirname(exe), mode: ProcessStartMode.detached); };
+  // Περιμένουμε να ξεκινήσει πράγματι η νέα έκδοση πριν κλείσει αυτό το βοηθητικό πρόγραμμα
+  // (αλλιώς το exit(0) στο main μπορεί να την προλάβει και να μην ανοίξει ποτέ).
+  final run = launch ?? (String exe) async {
+    try {
+      await Process.start(exe, [], workingDirectory: p.dirname(exe), mode: ProcessStartMode.detached);
+    } catch (e) {
+      log('η άμεση εκκίνηση απέτυχε ($e), δοκιμή μέσω Windows');
+      await Process.start('cmd', ['/c', 'start', '', exe], workingDirectory: p.dirname(exe), mode: ProcessStartMode.detached);
+    }
+    log('άνοιξε: $exe');
+  };
   final old = '$appPath.παλιό';
   Future<void> tryMany(String what, void Function() fn, [int n = 40]) async {
     for (var i = 1;; i++) {
@@ -285,7 +327,7 @@ Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, void Fun
     await tryMany('αντιγραφή νέας έκδοσης', () => copyDir(newPath, appPath), 10);
     if (!File(p.join(appPath, exeName)).existsSync()) throw Exception('η νέα έκδοση δεν αντιγράφηκε σωστά');
     log('η νέα έκδοση μπήκε');
-    run(p.join(appPath, exeName));
+    await run(p.join(appPath, exeName));
     try { Directory(old).deleteSync(recursive: true); } catch (e) { log('δεν σβήστηκε η παλιά: $e'); }
     return true;
   } catch (e) {
@@ -297,11 +339,11 @@ Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, void Fun
         try { Directory(old).deleteSync(recursive: true); } catch (_) {}
       } catch (e2) {
         log('ΔΕΝ έγινε επαναφορά: $e2 — η παλιά έκδοση είναι στο $old');
-        run(p.join(old, exeName));
+        await run(p.join(old, exeName));
         return false;
       }
     }
-    run(p.join(appPath, exeName));
+    await run(p.join(appPath, exeName));
     return false;
   }
 }
