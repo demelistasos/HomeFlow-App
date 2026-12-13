@@ -1,0 +1,175 @@
+// HomeFlow · Καλωσόρισμα (πρώτο άνοιγμα) και οθόνη κλειδώματος (PIN)
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../app/state.dart';
+import '../../data/storage.dart';
+import '../theme.dart';
+import '../widgets.dart';
+
+class WelcomeScreen extends StatelessWidget {
+  const WelcomeScreen({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    Widget big(String label, VoidCallback onTap, {bool primary = false}) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: primary
+              ? FilledButton(onPressed: onTap, style: FilledButton.styleFrom(padding: const EdgeInsets.all(18)), child: Text(label, style: const TextStyle(fontSize: 17)))
+              : OutlinedButton(onPressed: onTap, style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(18)), child: Text(label, style: const TextStyle(fontSize: 17))),
+        );
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Center(child: ClipRRect(borderRadius: BorderRadius.circular(22), child: Image.asset('assets/logo.png', width: 84, height: 84))),
+                const SizedBox(height: 14),
+                const Text('Καλώς ήρθατε στο HomeFlow', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 16),
+                Panel(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    const Text('Εδώ θα γράφετε τα έσοδα και τα έξοδα του σπιτιού. Πώς θέλετε να ξεκινήσετε;', style: TextStyle(fontSize: 17)),
+                    if (app.loadError != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(app.loadError!, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700))),
+                    const SizedBox(height: 16),
+                    big('📂 Άνοιγμα αρχείου HomeFlow', () => _import(context), primary: true),
+                    big('🧪 Δοκιμή με ψεύτικα δεδομένα', app.loadDemo),
+                    big('✨ Ξεκινάω από την αρχή', app.startFresh),
+                    const SizedBox(height: 6),
+                    Text(
+                      isDesktop
+                          ? 'Το αρχείο που θα ανοίξετε αντιγράφεται στον φάκελο «$desktopDefaultFolder» στα Έγγραφα. Το αρχικό αρχείο, και το παλιό HomeFlow, δεν αλλάζουν.'
+                          : 'Το αρχείο που θα ανοίξετε αντιγράφεται μέσα στην εφαρμογή. Το αρχικό αρχείο δεν αλλάζει.',
+                      style: TextStyle(color: c.ink3, fontSize: 14),
+                    ),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _import(BuildContext context) async {
+    final f = await FilePicker.pickFile(dialogTitle: 'Επιλέξτε αρχείο HomeFlow', type: FileType.custom, allowedExtensions: ['json']);
+    if (f == null) return;
+    final err = await app.importBytes(await f.readAsBytes(), f.name);
+    if (err != null) app.toast(err);
+  }
+}
+
+class LockScreen extends StatefulWidget {
+  const LockScreen({super.key, required this.app});
+  final AppState app;
+  @override
+  State<LockScreen> createState() => _LockScreenState();
+}
+
+class _LockScreenState extends State<LockScreen> {
+  String digits = '', error = '';
+  bool codeMode = false, busy = false;
+  final codeCtl = TextEditingController();
+
+  Future<void> _key(String k) async {
+    if (busy) return;
+    if (k == '⌫') { setState(() { digits = digits.isEmpty ? '' : digits.substring(0, digits.length - 1); error = ''; }); return; }
+    if (digits.length >= 4) return;
+    setState(() { digits += k; error = ''; });
+    if (digits.length == 4) {
+      setState(() => busy = true);
+      final ok = await widget.app.unlock(digits);
+      if (!mounted) return;
+      setState(() { busy = false; if (!ok) { error = 'Λάθος PIN. Δοκιμάστε ξανά.'; digits = ''; } });
+    }
+  }
+
+  Future<void> _recover() async {
+    setState(() => busy = true);
+    final ok = await widget.app.recover(codeCtl.text);
+    if (!mounted) return;
+    setState(() { busy = false; if (!ok) error = 'Ο κωδικός δεν είναι σωστός.'; });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return Scaffold(
+      body: KeyboardListener(
+        focusNode: FocusNode()..requestFocus(),
+        autofocus: true,
+        onKeyEvent: (e) {
+          if (codeMode || e is! KeyDownEvent) return;
+          final ch = e.character;
+          if (ch != null && RegExp(r'^\d$').hasMatch(ch)) _key(ch);
+          if (e.logicalKey == LogicalKeyboardKey.backspace) _key('⌫');
+        },
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ClipRRect(borderRadius: BorderRadius.circular(20), child: Image.asset('assets/logo.png', width: 76, height: 76)),
+                const SizedBox(height: 10),
+                const Text('HomeFlow', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                if (!codeMode) ...[
+                  Text(busy ? 'Έλεγχος…' : 'Γράψτε το PIN σας', style: const TextStyle(fontSize: 18)),
+                  const SizedBox(height: 16),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    for (var i = 0; i < 4; i++)
+                      Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 8),
+                        width: 18, height: 18,
+                        decoration: BoxDecoration(shape: BoxShape.circle, color: i < digits.length ? (error.isNotEmpty ? c.exp : c.brand) : Colors.transparent, border: Border.all(color: error.isNotEmpty ? c.exp : c.ink3, width: 2)),
+                      ),
+                  ]),
+                  SizedBox(height: 30, child: Center(child: Text(error, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700)))),
+                  SizedBox(
+                    width: 280,
+                    child: GridView.count(
+                      crossAxisCount: 3, shrinkWrap: true, mainAxisSpacing: 12, crossAxisSpacing: 12, physics: const NeverScrollableScrollPhysics(),
+                      children: [
+                        for (final k in ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'])
+                          k.isEmpty
+                              ? const SizedBox.shrink()
+                              : Material(
+                                  color: c.paper, shape: const CircleBorder(),
+                                  child: InkWell(customBorder: const CircleBorder(), onTap: () => _key(k), child: Center(child: Text(k, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700)))),
+                                ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  TextButton(onPressed: () => setState(() { codeMode = true; error = ''; digits = ''; }), child: const Text('Ξέχασα το PIN')),
+                ] else ...[
+                  const Text('Γράψτε τον κωδικό επαναφοράς', style: TextStyle(fontSize: 18)),
+                  Text('(τον 8ψήφιο κωδικό που γράψατε σε χαρτί όταν βάλατε το PIN)', style: TextStyle(color: c.ink3)),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: 260,
+                    child: TextField(controller: codeCtl, autofocus: true, maxLength: 9, keyboardType: TextInputType.number, textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 26, letterSpacing: 4), decoration: const InputDecoration(counterText: ''), onSubmitted: (_) => _recover()),
+                  ),
+                  SizedBox(height: 30, child: Center(child: Text(error, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700)))),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    OutlinedButton(onPressed: () => setState(() { codeMode = false; error = ''; }), child: const Text('◀ Πίσω')),
+                    const SizedBox(width: 10),
+                    FilledButton(onPressed: busy ? null : _recover, child: Text(busy ? 'Έλεγχος…' : 'Ξεκλείδωμα')),
+                  ]),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

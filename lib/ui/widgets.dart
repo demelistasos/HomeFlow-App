@@ -1,0 +1,299 @@
+// HomeFlow · Κοινά κομμάτια της οθόνης
+import 'dart:ui';
+
+import 'package:flutter/material.dart';
+
+import 'theme.dart';
+
+/// Χρωματιστό φόντο με απαλές κηλίδες (όπως η εμφάνιση «Γυαλί»)
+class GlassBackground extends StatelessWidget {
+  const GlassBackground({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    Widget blob(Alignment a, Color col, double size) => Align(
+          alignment: a,
+          child: Container(width: size, height: size, decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [col, col.withValues(alpha: 0)]))),
+        );
+    return Container(
+      color: c.bg,
+      child: Stack(children: [
+        Positioned.fill(
+          child: LayoutBuilder(builder: (ctx, bc) {
+            final s = bc.biggest.longestSide;
+            return Stack(children: [
+              blob(const Alignment(-1.1, -1.2), c.blobs[0], s * .7),
+              blob(const Alignment(1.1, -1.1), c.blobs[1], s * .6),
+              blob(const Alignment(1, 1.2), c.blobs[2], s * .7),
+              blob(const Alignment(-1.2, 1.2), c.blobs[3], s * .65),
+            ]);
+          }),
+        ),
+        Positioned.fill(child: child),
+      ]),
+    );
+  }
+}
+
+/// Κάρτα από «παγωμένο γυαλί»
+class Panel extends StatelessWidget {
+  const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(20), this.color, this.title});
+  final Widget child;
+  final EdgeInsets padding;
+  final Color? color;
+  final String? title;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(26),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: color ?? c.paper,
+              borderRadius: BorderRadius.circular(26),
+              border: Border.all(color: c.dark ? const Color(0x29FFFFFF) : const Color(0xD9FFFFFF)),
+            ),
+            child: title == null
+                ? child
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text(title!, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.ink)),
+                    const SizedBox(height: 10),
+                    child,
+                  ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Κείμενο με <b>…</b> για τα έντονα (όπως οι υπενθυμίσεις του παλιού HomeFlow)
+class BoldText extends StatelessWidget {
+  const BoldText(this.text, {super.key, this.style});
+  final String text;
+  final TextStyle? style;
+  @override
+  Widget build(BuildContext context) {
+    final spans = <TextSpan>[];
+    final re = RegExp(r'<b>(.*?)</b>');
+    var i = 0;
+    for (final m in re.allMatches(text)) {
+      if (m.start > i) spans.add(TextSpan(text: text.substring(i, m.start)));
+      spans.add(TextSpan(text: m.group(1), style: const TextStyle(fontWeight: FontWeight.w800)));
+      i = m.end;
+    }
+    if (i < text.length) spans.add(TextSpan(text: text.substring(i)));
+    return Text.rich(TextSpan(children: spans), style: style ?? DefaultTextStyle.of(context).style);
+  }
+}
+
+class TabItem {
+  const TabItem(this.k, this.label, {this.icon, this.count = 0, this.alert = false});
+  final String k, label;
+  final String? icon;
+  final int count;
+  final bool alert;
+}
+
+/// Καρτέλες (tabs) σε μία γραμμή που κυλάει
+class HfTabs extends StatelessWidget {
+  const HfTabs({super.key, required this.items, required this.current, required this.onSelect});
+  final List<TabItem> items;
+  final String current;
+  final ValueChanged<String> onSelect;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          for (final i in items)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Material(
+                color: i.k == current ? (c.dark ? const Color(0x33FFFFFF) : Colors.white) : c.soft,
+                shape: StadiumBorder(side: BorderSide(color: i.k == current ? c.brand.withValues(alpha: .5) : c.line)),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: () => onSelect(i.k),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      if (i.icon != null) Padding(padding: const EdgeInsets.only(right: 6), child: Text(i.icon!)),
+                      Text(i.label, style: TextStyle(fontWeight: i.k == current ? FontWeight.w800 : FontWeight.w600, color: i.k == current ? c.ink : c.ink2)),
+                      if (i.count > 0)
+                        Container(
+                          margin: const EdgeInsets.only(left: 6),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                          decoration: BoxDecoration(color: i.alert ? c.exp : c.brandSoft, borderRadius: BorderRadius.circular(20)),
+                          child: Text('${i.count}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: i.alert ? Colors.white : c.brand)),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Γραμμή με εικονίδιο, τίτλο, υπότιτλο, ποσό και κουμπιά (όπως το .planned-row)
+class RowItem extends StatelessWidget {
+  const RowItem({super.key, required this.icon, required this.title, this.sub, this.subColor, this.amount, this.amountColor, this.actions = const [], this.onTap});
+  final String icon;
+  final Widget title;
+  final String? sub;
+  final Color? subColor;
+  final String? amount;
+  final Color? amountColor;
+  final List<Widget> actions;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+        child: LayoutBuilder(builder: (ctx, bc) {
+          final narrow = bc.maxWidth < 520;
+          final main = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 36, child: Text(icon, style: const TextStyle(fontSize: 22))),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                DefaultTextStyle.merge(style: TextStyle(fontSize: 16, color: c.ink), child: title),
+                if (sub != null && sub!.isNotEmpty) Text(sub!, style: TextStyle(fontSize: 14, color: subColor ?? c.ink3)),
+              ]),
+            ),
+            if (amount != null) Padding(padding: const EdgeInsets.only(left: 8), child: Text(amount!, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: amountColor ?? c.ink, fontFeatures: const [FontFeature.tabularFigures()]))),
+            if (!narrow && actions.isNotEmpty) ...[const SizedBox(width: 10), Wrap(spacing: 6, children: actions)],
+          ]);
+          if (!narrow || actions.isEmpty) return main;
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            main,
+            Padding(padding: const EdgeInsets.only(left: 36, top: 6), child: Wrap(spacing: 6, runSpacing: 6, children: actions)),
+          ]);
+        }),
+      ),
+    );
+  }
+}
+
+class EmptyNote extends StatelessWidget {
+  const EmptyNote(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 18),
+        child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: context.hf.ink3, fontSize: 16)),
+      );
+}
+
+/// Μικρό κουμπί (κύριο ή απλό)
+Widget smallBtn(BuildContext context, String label, VoidCallback onPressed, {bool primary = false, Color? color}) {
+  final c = context.hf;
+  const pad = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
+  return primary
+      ? FilledButton(onPressed: onPressed, style: FilledButton.styleFrom(backgroundColor: color ?? c.brand, padding: pad, minimumSize: const Size(0, 36)), child: Text(label))
+      : OutlinedButton(onPressed: onPressed, style: OutlinedButton.styleFrom(padding: pad, minimumSize: const Size(0, 36)), child: Text(label));
+}
+
+/// Επικεφαλίδα σελίδας: τίτλος αριστερά, κουμπιά δεξιά (στο κινητό από κάτω)
+Widget pageHead(BuildContext context, Widget title, List<Widget> actions) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
+        DefaultTextStyle.merge(style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800), child: title),
+        Wrap(spacing: 8, runSpacing: 8, children: actions),
+      ]),
+    );
+
+/// Κάρτα με ετικέτα, μεγάλη τιμή και υπότιτλο (.card)
+class StatCard extends StatelessWidget {
+  const StatCard({super.key, required this.label, this.value, this.valueWidget, this.sub, this.subWidget, this.color, this.width = 300});
+  final String label;
+  final String? value, sub;
+  final Widget? valueWidget, subWidget;
+  final Color? color;
+  final double width;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return SizedBox(
+      width: width,
+      child: Panel(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          valueWidget ?? Text(value ?? '', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: color ?? c.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+          if (subWidget != null) Padding(padding: const EdgeInsets.only(top: 4), child: subWidget!),
+          if (sub != null && sub!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 4), child: Text(sub!, style: TextStyle(color: c.ink3, fontSize: 14))),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Πίνακας (.data): επικεφαλίδες και γραμμές· στα στενά κυλάει οριζόντια
+class HfTable extends StatelessWidget {
+  const HfTable({super.key, required this.headers, required this.rows, this.right = const {}, this.minWidth = 0, this.onTap});
+  final List<String> headers;
+  final List<List<Widget>> rows;
+  final Set<int> right;
+  final double minWidth;
+  final void Function(int row)? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    Widget cell(Widget w, int i, {bool head = false}) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+          child: Align(alignment: right.contains(i) ? Alignment.centerRight : Alignment.centerLeft, child: head ? DefaultTextStyle.merge(style: TextStyle(fontWeight: FontWeight.w800, color: c.ink2, fontSize: 14), child: w) : w),
+        );
+    return LayoutBuilder(builder: (ctx, bc) {
+      final w = bc.maxWidth < minWidth ? minWidth : bc.maxWidth;
+      final table = SizedBox(
+        width: w,
+        child: Table(
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+          children: [
+            TableRow(decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line2, width: 2))), children: [for (var i = 0; i < headers.length; i++) cell(Text(headers[i]), i, head: true)]),
+            for (var r = 0; r < rows.length; r++)
+              TableRow(
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+                children: [
+                  for (var i = 0; i < rows[r].length; i++)
+                    onTap == null ? cell(rows[r][i], i) : TableRowInkWell(onTap: () => onTap!(r), child: cell(rows[r][i], i)),
+                ],
+              ),
+          ],
+        ),
+      );
+      return bc.maxWidth < minWidth ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: table) : table;
+    });
+  }
+}
+
+/// Πλέγμα από κάρτες (.tenant-grid)
+Widget cardGrid(List<Widget> cards, {double min = 340}) => LayoutBuilder(builder: (ctx, bc) {
+      final cols = (bc.maxWidth / min).floor().clamp(1, 4);
+      final w = (bc.maxWidth - (cols - 1) * 14) / cols;
+      return Wrap(spacing: 14, runSpacing: 0, children: [for (final c in cards) SizedBox(width: w, child: c)]);
+    });
+
+/// Κουμπιά ◀ τίτλος ▶
+Widget yearNav(BuildContext context, String title, VoidCallback prev, VoidCallback next) => Row(mainAxisSize: MainAxisSize.min, children: [
+      IconButton.outlined(tooltip: 'Πίσω', onPressed: prev, icon: const Icon(Icons.chevron_left_rounded)),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
+      IconButton.outlined(tooltip: 'Μπροστά', onPressed: next, icon: const Icon(Icons.chevron_right_rounded)),
+    ]);

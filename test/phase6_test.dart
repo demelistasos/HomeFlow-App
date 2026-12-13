@@ -1,0 +1,122 @@
+// Φάση 6: αυτόματη ενημέρωση (Windows) — επιλογή έκδοσης, αποτυπώματα, αλλαγή φακέλου με επαναφορά
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homeflow/app/updater.dart';
+import 'package:homeflow/core/format.dart';
+import 'package:homeflow/data/db.dart';
+import 'package:homeflow/data/model.dart';
+import 'package:homeflow/data/notify_plan.dart';
+import 'package:homeflow/data/reminders.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  test('νεότερη έκδοση', () {
+    expect(newerVersion('0.2.10', '0.2.9'), isTrue);
+    expect(newerVersion('0.2.0', '0.1.99'), isTrue);
+    expect(newerVersion('0.2', '0.2.0'), isFalse);
+    expect(newerVersion('0.1.5', '0.2.0'), isFalse);
+  });
+
+  test('διαλέγει τη νεότερη έκδοση και τα αρχεία της', () {
+    final rel = [
+      {'tag_name': 'v0.2.3', 'html_url': 'u3', 'assets': []},
+      {'tag_name': 'v0.2.12', 'html_url': 'u12', 'draft': true, 'assets': []},
+      {
+        'tag_name': 'v0.2.11', 'html_url': 'u11',
+        'assets': [
+          {'name': 'HomeFlow-Windows-0.2.11.zip', 'browser_download_url': 'zip', 'size': 123},
+          {'name': 'HomeFlow-Android-0.2.11.apk', 'browser_download_url': 'apk'},
+          {'name': 'SHA256SUMS.txt', 'browser_download_url': 'sums'},
+        ],
+      },
+      {'tag_name': 'nightly', 'assets': []},
+    ];
+    final r = pickRelease(rel, '0.2.4')!;
+    expect(r.version, '0.2.11');
+    expect(r.url, 'u11');
+    expect(r.zipUrl, 'zip');
+    expect(r.zipSize, 123);
+    expect(r.sumsUrl, 'sums');
+    expect(r.apkUrl, 'apk');
+    expect(r.canAutoWindows, isTrue);
+    expect(pickRelease(rel, '0.2.11'), isNull);
+    expect(pickRelease([{'tag_name': 'v0.3.0', 'html_url': 'x', 'assets': []}], '0.2.0')!.canAutoWindows, isFalse);
+  });
+
+  test('αποτυπώματα SHA256SUMS.txt', () {
+    final h = 'a' * 64, h2 = 'B' * 64;
+    expect(parseSums('$h  HomeFlow-Windows-0.2.1.zip\r\n$h2 *HomeFlow-Android-0.2.1.apk\nσκουπίδια'), {
+      'HomeFlow-Windows-0.2.1.zip': h,
+      'HomeFlow-Android-0.2.1.apk': 'b' * 64,
+    });
+  });
+
+  test('τα δεδομένα δεν πρέπει να είναι μέσα στο πρόγραμμα', () {
+    expect(dataInside(r'C:\Apps\HomeFlow\data', r'C:\Apps\HomeFlow'), isTrue);
+    expect(dataInside(r'C:\Apps\HomeFlow', r'C:\Apps\HomeFlow'), isTrue);
+    expect(dataInside(r'C:\Users\x\Documents\HomeFlow', r'C:\Apps\HomeFlow'), isFalse);
+  }, skip: !Platform.isWindows);
+
+  group('ολοκλήρωση ενημέρωσης', () {
+    late Directory tmp;
+    setUp(() => tmp = Directory.systemTemp.createTempSync('hf-upd-'));
+    tearDown(() => tmp.deleteSync(recursive: true));
+
+    String arg(String app, String neu) => base64.encode(utf8.encode(jsonEncode({'pid': 999999, 'appPath': app, 'newPath': neu, 'exeName': 'HomeFlow.exe', 'logFile': p.join(tmp.path, 'log.txt')})));
+
+    test('η νέα έκδοση μπαίνει στη θέση της παλιάς (ο φάκελος δεν μετονομάζεται)', () async {
+      final app = Directory(p.join(tmp.path, 'HomeFlow'))..createSync();
+      File(p.join(app.path, 'HomeFlow.exe')).writeAsStringSync('old');
+      File(p.join(app.path, 'old-only.dll')).writeAsStringSync('x');
+      final neu = Directory(p.join(tmp.path, 'x', 'HomeFlow'))..createSync(recursive: true);
+      File(p.join(neu.path, 'HomeFlow.exe')).writeAsStringSync('new');
+      Directory(p.join(neu.path, 'data')).createSync();
+      File(p.join(neu.path, 'data', 'app.so')).writeAsStringSync('so');
+      expect(findApp(p.join(tmp.path, 'x'), 'HomeFlow.exe'), neu.path);
+      String? launched;
+      final ok = await finishUpdate(arg(app.path, neu.path), isAlive: (_) => false, launch: (e) => launched = e, wait: Duration.zero);
+      expect(ok, isTrue);
+      expect(File(p.join(app.path, 'HomeFlow.exe')).readAsStringSync(), 'new');
+      expect(File(p.join(app.path, 'data', 'app.so')).existsSync(), isTrue);
+      expect(File(p.join(app.path, 'old-only.dll')).existsSync(), isFalse);
+      expect(Directory('${app.path}.παλιό').existsSync(), isFalse);
+      expect(launched, p.join(app.path, 'HomeFlow.exe'));
+      expect(File(p.join(tmp.path, 'log.txt')).readAsStringSync(), contains('η νέα έκδοση μπήκε'));
+    });
+
+    test('αν η νέα έκδοση είναι χαλασμένη, επανέρχεται η παλιά', () async {
+      final app = Directory(p.join(tmp.path, 'HomeFlow'))..createSync();
+      File(p.join(app.path, 'HomeFlow.exe')).writeAsStringSync('old');
+      final neu = Directory(p.join(tmp.path, 'x'))..createSync(); // χωρίς HomeFlow.exe
+      File(p.join(neu.path, 'other.txt')).writeAsStringSync('?');
+      String? launched;
+      final ok = await finishUpdate(arg(app.path, neu.path), isAlive: (_) => false, launch: (e) => launched = e, wait: Duration.zero);
+      expect(ok, isFalse);
+      expect(File(p.join(app.path, 'HomeFlow.exe')).readAsStringSync(), 'old');
+      expect(File(p.join(app.path, 'other.txt')).existsSync(), isFalse);
+      expect(launched, p.join(app.path, 'HomeFlow.exe'));
+      expect(File(p.join(tmp.path, 'log.txt')).readAsStringSync(), contains('επαναφορά παλιάς έκδοσης'));
+    });
+  });
+
+  test('ειδοποιήσεις: μία τη μέρα, για σήμερα και σε 2 μέρες, μόνο από τα ανοιχτά', () {
+    clock = () => DateTime(2026, 12, 12, 12);
+    final db = Db(normalize(jsonDecode(File('test/parity/fixture.json').readAsStringSync()) as Map))..generateRecurring();
+    final plan = db.notificationPlan();
+    expect(plan, isNotEmpty);
+    final days = plan.map((n) => n.day).toList();
+    expect(days.toSet().length, days.length); // μία τη μέρα
+    expect(days.first.compareTo('2026-12-12') >= 0, isTrue);
+    expect(days.last.compareTo(shiftDay('2026-12-12', 45)) < 0, isTrue);
+    for (final n in plan) {
+      expect(n.title, matches(RegExp(r'^(Σήμερα|Σε 2 μέρες): ')));
+      expect(n.body, isNotEmpty);
+      // ό,τι λέει «σήμερα» υπάρχει πράγματι εκείνη τη μέρα στο ημερολόγιο και δεν έχει γίνει
+      final d = parseDay(n.day);
+      final ev = (db.calEvents(d.year, d.month)[d.day] ?? []).where((e) => e.cls != 'ok');
+      expect(n.title.startsWith('Σήμερα'), ev.isNotEmpty, reason: n.day);
+    }
+  });
+}

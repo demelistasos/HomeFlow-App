@@ -1,0 +1,128 @@
+// HomeFlow · «Υπάρχει νέα έκδοση»: η κίτρινη μπάρα πάνω πάνω και το κομμάτι «Έκδοση» στις Ρυθμίσεις
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../app/state.dart';
+import '../app/updater.dart';
+import 'files.dart';
+import 'theme.dart';
+
+String updStatusText(AppState app) => switch (app.updStatus) {
+      'checking' => 'Έλεγχος…',
+      'latest' => 'Έχετε την τελευταία έκδοση ✓',
+      'downloading' => 'Κατέβασμα της νέας έκδοσης…',
+      'progress' => 'Κατέβασμα της νέας έκδοσης… ${app.updPct}%',
+      'verifying' => 'Έλεγχος ότι κατέβηκε σωστά…',
+      'installing' => 'Ετοιμάζεται η νέα έκδοση…',
+      'restarting' => 'Το HomeFlow κλείνει και ξανανοίγει με τη νέα έκδοση…',
+      'error' => app.updError ?? 'Κάτι πήγε στραβά.',
+      _ => '',
+    };
+
+Future<void> _ask(BuildContext context, AppState app) async {
+  final r = app.update;
+  if (r == null) return;
+  if (!Platform.isWindows || !r.canAutoWindows) {
+    // στο κινητό: η νέα έκδοση κατεβαίνει από τη σελίδα της (APK)
+    await launchUrl(Uri.parse(r.apkUrl ?? r.url), mode: LaunchMode.externalApplication);
+    return;
+  }
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Ενημέρωση στην έκδοση ${r.version}'),
+      content: const Text('Το HomeFlow θα κατεβάσει τη νέα έκδοση, θα ελέγξει ότι κατέβηκε σωστά, θα κλείσει και θα ξανανοίξει μόνο του. '
+          'Τα στοιχεία σας δεν αλλάζουν. Πριν από την ενημέρωση κρατιέται και αντίγραφο ασφαλείας.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Αργότερα')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('⬇️ Ενημέρωση τώρα')),
+      ],
+    ),
+  );
+  if (ok == true) await app.installUpdate();
+}
+
+/// Η μπάρα πάνω πάνω όταν υπάρχει νέα έκδοση (ή όταν γίνεται η ενημέρωση)
+class UpdateBar extends StatelessWidget {
+  const UpdateBar({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    final st = app.updStatus;
+    final busy = const {'downloading', 'progress', 'verifying', 'installing', 'restarting'}.contains(st);
+    final show = busy || (app.update != null && !app.updLater && (st == 'available' || st == 'error'));
+    if (!show) return const SizedBox.shrink();
+    return Material(
+      color: c.warnSoft,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(children: [
+          const Text('🔄 ', style: TextStyle(fontSize: 18)),
+          Expanded(
+            child: Text(
+              busy || st == 'error' ? updStatusText(app) : 'Υπάρχει νέα έκδοση του HomeFlow (${app.update!.version}).',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          if (busy && st == 'progress') SizedBox(width: 120, child: LinearProgressIndicator(value: app.updPct / 100)),
+          if (!busy) ...[
+            FilledButton(onPressed: () => _ask(context, app), child: Text(Platform.isWindows && app.update!.canAutoWindows ? '⬇️ Ενημέρωση τώρα' : '⬇️ Κατέβασμα')),
+            const SizedBox(width: 8),
+            TextButton(onPressed: () { app.updLater = true; app.refresh(); }, child: const Text('Αργότερα')),
+          ],
+        ]),
+      ),
+    );
+  }
+}
+
+/// Ρυθμίσεις → Έκδοση
+class VersionPanelBody extends StatelessWidget {
+  const VersionPanelBody({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('HomeFlow έκδοση $appVersion', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+      const SizedBox(height: 6),
+      Text(
+        Platform.isWindows
+            ? 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα πάνω πάνω. Η ενημέρωση γίνεται μόνο όταν πατήσετε «Ενημέρωση τώρα»: '
+                'το HomeFlow κατεβάζει τη νέα έκδοση, ελέγχει ότι κατέβηκε σωστά, κλείνει και ξανανοίγει μόνο του. Τα στοιχεία σας δεν αλλάζουν.'
+            : 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα πάνω πάνω με κουμπί «Κατέβασμα». Ανοίγει τη σελίδα της έκδοσης για να εγκαταστήσετε το νέο αρχείο. Τα στοιχεία σας δεν αλλάζουν.',
+        style: TextStyle(color: c.ink3),
+      ),
+      const SizedBox(height: 12),
+      Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        OutlinedButton(
+          onPressed: AppState.updatesEnabled ? () => app.checkUpdates(manual: true) : () => app.toast('Δοκιμαστική λειτουργία: δεν ελέγχεται.'),
+          child: const Text('Έλεγχος για νέα έκδοση'),
+        ),
+        if (Platform.isWindows)
+          OutlinedButton(
+            onPressed: () async {
+              final log = app.updLog;
+              if (!File(log.file).existsSync()) log('έκδοση $appVersion: δεν έχει γίνει ακόμα καμία ενημέρωση');
+              await openFile(log.file);
+            },
+            child: const Text('📝 Ημερολόγιο ενημερώσεων'),
+          ),
+        if (Platform.isWindows)
+          OutlinedButton(
+            onPressed: () async {
+              final n = await fixShortcuts(app.updLog);
+              app.toast(n > 0 ? 'Οι συντομεύσεις ανανεώθηκαν ($n).' : 'Δεν βρέθηκαν συντομεύσεις για ανανέωση.');
+            },
+            child: const Text('🔧 Διόρθωση συντομεύσεων'),
+          ),
+        if (app.updStatus.isNotEmpty) Text(app.update != null && app.updStatus == 'available' ? 'Υπάρχει νέα έκδοση: ${app.update!.version}' : updStatusText(app), style: TextStyle(color: c.ink3)),
+      ]),
+    ]);
+  }
+}

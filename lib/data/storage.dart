@@ -1,0 +1,315 @@
+// HomeFlow · Αποθήκευση στο αρχείο, αντίγραφα ασφαλείας (αντίστοιχο του main.js)
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../core/format.dart';
+import 'reminders.dart';
+
+const dataFileName = 'homeflow-data.json';
+const backupDirName = 'Αντίγραφα ασφαλείας';
+const keepBackups = 60;
+const extraDirName = 'HomeFlow αντίγραφα';
+const keepExtra = 30;
+const attDirName = 'Συνημμένα';
+const monthsDirName = 'Μηνιαίες συνόψεις';
+
+/// Μέχρι να τελειώσει η μεταφορά (Φάση 6), η νέα έκδοση δουλεύει σε ΔΙΚΟ της φάκελο,
+/// για να μην αγγίζει ποτέ το αρχείο του παλιού HomeFlow.
+const desktopDefaultFolder = 'HomeFlow Flutter (δοκιμή)';
+
+bool get isDesktop => Platform.isWindows || Platform.isMacOS || Platform.isLinux;
+
+class LoadResult {
+  LoadResult(this.data, this.path, [this.error]);
+  final Map<String, dynamic>? data;
+  final String path;
+  final String? error;
+}
+
+class Storage {
+  Storage._(this._configFile, this._cfg);
+  final File _configFile;
+  final Map<String, dynamic> _cfg;
+
+  static Future<Storage> open() async {
+    final dir = await getApplicationSupportDirectory();
+    final f = File(p.join(dir.path, 'config.json'));
+    Map<String, dynamic> cfg = {};
+    try { if (f.existsSync()) cfg = (jsonDecode(f.readAsStringSync()) as Map).cast<String, dynamic>(); } catch (_) {}
+    final s = Storage._(f, cfg);
+    s._defaultDir = isDesktop
+        ? p.join((await getApplicationDocumentsDirectory()).path, desktopDefaultFolder)
+        : p.join((await getApplicationDocumentsDirectory()).path, 'HomeFlow');
+    return s;
+  }
+
+  /// Για τις δοκιμές: όλα μέσα σε έναν προσωρινό φάκελο
+  static Storage at(String root) {
+    final s = Storage._(File(p.join(root, 'config.json')), {});
+    s._defaultDir = p.join(root, 'data');
+    s.extraEnabled = false;
+    return s;
+  }
+
+  late final String _defaultDir;
+  bool extraEnabled = true;
+
+  void _writeConfig() {
+    _configFile.parent.createSync(recursive: true);
+    _configFile.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(_cfg));
+  }
+
+  /// Ρυθμίσεις της ίδιας της εφαρμογής (όχι των δεδομένων): π.χ. από ποια έκδοση έγινε ενημέρωση
+  Object? cfg(String k) => _cfg[k];
+  void setCfg(String k, Object? v) {
+    if (v == null) { _cfg.remove(k); } else { _cfg[k] = v; }
+    _writeConfig();
+  }
+
+  /// Ο φάκελος με τις ρυθμίσεις της εφαρμογής (εκεί είναι και το ημερολόγιο ενημερώσεων)
+  String get configDir => _configFile.parent.path;
+
+  String get dataDir => (_cfg['dataDir'] as String?) ?? _defaultDir;
+  String get dataFile => p.join(dataDir, dataFileName);
+  String get backupDir => p.join(dataDir, backupDirName);
+
+  // ---------- φόρτωμα ----------
+  LoadResult load() {
+    final f = File(dataFile);
+    if (!f.existsSync()) return LoadResult(null, f.path);
+    try {
+      return LoadResult((jsonDecode(f.readAsStringSync()) as Map).cast<String, dynamic>(), f.path);
+    } catch (e) {
+      return LoadResult(null, f.path, 'Το αρχείο δεδομένων δεν διαβάζεται: $e');
+    }
+  }
+
+  // ---------- αποθήκευση: μία μία, με τη σειρά ----------
+  Future<void>? _queue;
+  Timer? _extraTimer;
+
+  Future<void> save(String text) {
+    final job = (_queue ?? Future<void>.value()).then((_) async {
+      try { dailyBackup(); } catch (_) { /* το αντίγραφο της ημέρας θα γίνει την επόμενη φορά */ }
+      await _atomicWrite(File(dataFile), text);
+      if (isDesktop && extraEnabled) {
+        _extraTimer?.cancel();
+        _extraTimer = Timer(const Duration(seconds: 8), flushExtra);
+      }
+    });
+    _queue = job.catchError((_) {});
+    return job;
+  }
+
+  /// Τα δεύτερα αντίγραφα που περιμένουν (π.χ. πριν κλείσει η εφαρμογή)
+  void flushExtra() {
+    _extraTimer?.cancel();
+    _extraTimer = null;
+    for (final k in ['cloud', 'usb']) { if (_backups[k] != null) extraBackup(k); }
+  }
+
+  /// Ασφαλής εγγραφή: πρώτα σε προσωρινό αρχείο, μετά μετονομασία.
+  /// Στο OneDrive το αρχείο μπορεί να είναι «πιασμένο» για λίγο: ξαναδοκιμάζουμε.
+  Future<void> _atomicWrite(File file, String text) async {
+    await file.parent.create(recursive: true);
+    final tmp = File('${file.path}.tmp');
+    await tmp.writeAsString(text, flush: true);
+    for (var i = 1; ; i++) {
+      try {
+        await tmp.rename(file.path);
+        return;
+      } on FileSystemException {
+        if (i >= 20) { await tmp.copy(file.path); try { await tmp.delete(); } catch (_) {} return; }
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+    }
+  }
+
+  /// Ένα αντίγραφο την ημέρα, κρατάμε τα τελευταία 60
+  void dailyBackup() {
+    final src = File(dataFile);
+    if (!src.existsSync()) return;
+    final dir = Directory(backupDir)..createSync(recursive: true);
+    final dst = File(p.join(dir.path, 'homeflow-${DateTime.now().toUtc().toIso8601String().substring(0, 10)}.json'));
+    if (!dst.existsSync()) src.copySync(dst.path);
+    _prune(dir, keepBackups);
+  }
+
+  static final _dayFile = RegExp(r'^homeflow-\d{4}-\d{2}-\d{2}\.json$');
+  void _prune(Directory dir, int keep) {
+    final files = dir.listSync().whereType<File>().where((f) => _dayFile.hasMatch(p.basename(f.path))).toList()
+      ..sort((a, b) => p.basename(a.path).compareTo(p.basename(b.path)));
+    while (files.length > keep) { files.removeAt(0).deleteSync(); }
+  }
+
+  /// Τα αντίγραφα της κάθε μέρας, το νεότερο πρώτο
+  List<File> listBackups() {
+    final dir = Directory(backupDir);
+    if (!dir.existsSync()) return [];
+    return dir.listSync().whereType<File>().where((f) => _dayFile.hasMatch(p.basename(f.path))).toList()
+      ..sort((a, b) => p.basename(b.path).compareTo(p.basename(a.path)));
+  }
+
+  // ---------- δεύτερο αντίγραφο: cloud και USB (μόνο στον υπολογιστή) ----------
+  Map<String, dynamic> get _backups => (_cfg['backups'] as Map?)?.cast<String, dynamic>() ?? {};
+  void _setBackup(String kind, Map<String, dynamic>? val) {
+    final b = _backups;
+    if (val == null) { b.remove(kind); } else { b[kind] = val; }
+    _cfg['backups'] = b;
+    _writeConfig();
+  }
+
+  BackupState? backupStatus() {
+    if (!isDesktop) return null;
+    ExtraBackup? st(String k) {
+      final c = (_backups[k] as Map?)?.cast<String, dynamic>();
+      if (c == null) return null;
+      return ExtraBackup(c['dir'] as String, c['last'] as String?, Directory(c['dir'] as String).existsSync());
+    }
+    return BackupState(cloud: st('cloud'), usb: st('usb'));
+  }
+
+  /// Επιστρέφει null αν πέτυχε, αλλιώς το μήνυμα λάθους.
+  String? extraBackup(String kind) {
+    final b = (_backups[kind] as Map?)?.cast<String, dynamic>();
+    if (b == null || b['dir'] == null) return 'Δεν έχει διαλεχτεί θέση.';
+    if (!Directory(b['dir'] as String).existsSync()) {
+      return kind == 'usb' ? 'Δεν βρέθηκε το USB. Βάλτε το στον υπολογιστή και ξαναδοκιμάστε.' : 'Δεν βρέθηκε ο φάκελος. Είναι ανοιχτό το OneDrive / Google Drive;';
+    }
+    final src = File(dataFile);
+    if (!src.existsSync()) return 'Δεν υπάρχουν ακόμα δεδομένα.';
+    try {
+      final dir = Directory(p.join(b['dir'] as String, extraDirName))..createSync(recursive: true);
+      src.copySync(p.join(dir.path, 'homeflow-${DateTime.now().toUtc().toIso8601String().substring(0, 10)}.json'));
+      src.copySync(p.join(dir.path, 'homeflow-τελευταίο.json'));
+      _prune(dir, keepExtra);
+      _mirror(p.join(dataDir, attDirName), p.join(dir.path, attDirName));
+      _mirror(p.join(dataDir, monthsDirName), p.join(dir.path, monthsDirName));
+      _setBackup(kind, {...b, 'last': DateTime.now().toUtc().toIso8601String()});
+      return null;
+    } catch (e) {
+      return 'Δεν έγινε το αντίγραφο: $e';
+    }
+  }
+
+  void setBackupDir(String kind, String dir) => _setBackup(kind, {'dir': dir});
+  void removeBackup(String kind) => _setBackup(kind, null);
+  String? backupDirOf(String kind) => (_backups[kind] as Map?)?['dir'] as String?;
+
+  void _mirror(String src, String dst) {
+    final s = Directory(src);
+    if (!s.existsSync()) return;
+    Directory(dst).createSync(recursive: true);
+    for (final f in s.listSync().whereType<File>()) {
+      final b = File(p.join(dst, p.basename(f.path)));
+      if (!b.existsSync()) f.copySync(b.path);
+    }
+  }
+
+  // ---------- αλλαγή φακέλου δεδομένων (υπολογιστής) ----------
+  /// [useExisting]: αν στον νέο φάκελο υπάρχει ήδη αρχείο, να χρησιμοποιηθεί αυτό.
+  void changeFolder(String newDir, {required bool useExisting}) {
+    final oldFile = File(dataFile);
+    final newFile = File(p.join(newDir, dataFileName));
+    Directory(newDir).createSync(recursive: true);
+    if (newFile.existsSync()) {
+      if (!useExisting && oldFile.existsSync()) oldFile.copySync(newFile.path);
+    } else if (oldFile.existsSync()) {
+      oldFile.copySync(newFile.path);
+    }
+    try { _mirror(p.join(oldFile.parent.path, attDirName), p.join(newDir, attDirName)); } catch (_) {}
+    _cfg['dataDir'] = newDir;
+    _writeConfig();
+  }
+
+  bool hasFileIn(String dir) => File(p.join(dir, dataFileName)).existsSync();
+
+  /// Πριν αντικατασταθούν τα δεδομένα, κρατάμε αντίγραφο με όνομα που φαίνεται
+  void keepBeforeReplace() {
+    final src = File(dataFile);
+    if (!src.existsSync()) return;
+    final dir = Directory(backupDir)..createSync(recursive: true);
+    src.copySync(p.join(dir.path, 'HomeFlow-πριν-την-επαναφορά-${todayStr()}.json'));
+  }
+
+  Future<void> openFolder(String dir) async {
+    if (Platform.isWindows) await Process.run('explorer', [dir]);
+  }
+
+  // ---------- συνημμένα (φάκελος «Συνημμένα» δίπλα στα δεδομένα, όπως στο παλιό) ----------
+  String get attDir => p.join(dataDir, attDirName);
+  String attPath(String file) => p.join(attDir, p.basename(file));
+
+  /// Αντιγράφει τα αρχεία στον φάκελο «Συνημμένα». Επιστρέφει τις εγγραφές για τα δεδομένα και, αν χρειαστεί, λάθος.
+  ({List<Map<String, dynamic>> files, String? error}) addAttachments(List<({String name, List<int> bytes})> picked) {
+    final files = <Map<String, dynamic>>[];
+    final rnd = Random();
+    try {
+      Directory(attDir).createSync(recursive: true);
+    } catch (e) {
+      return (files: files, error: 'Δεν αντιγράφηκε: $e');
+    }
+    for (final x in picked) {
+      try {
+        final size = x.bytes.length, name = p.basename(x.name);
+        if (size > 50 * 1024 * 1024) return (files: files, error: 'Το «$name» είναι πολύ μεγάλο (πάνω από 50 MB).');
+        final rand = List.generate(5, (_) => '0123456789abcdefghijklmnopqrstuvwxyz'[rnd.nextInt(36)]).join();
+        final safe = name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+        final file = '${DateTime.now().toIso8601String().substring(0, 10)}_${rand}_$safe';
+        File(p.join(attDir, file)).writeAsBytesSync(x.bytes);
+        files.add({'id': file, 'name': name, 'file': file, 'size': size, 'added': DateTime.now().toUtc().toIso8601String()});
+      } catch (e) {
+        return (files: files, error: 'Δεν αντιγράφηκε: $e');
+      }
+    }
+    return (files: files, error: null);
+  }
+
+  /// Αφαιρεί ένα συνημμένο. Στα Windows πάει στον Κάδο ανακύκλωσης, αλλού σβήνεται.
+  Future<void> removeAttachment(String file) async {
+    final path = attPath(file);
+    if (!File(path).existsSync()) return;
+    if (Platform.isWindows) {
+      try {
+        final r = await Process.run('powershell', [
+          '-NoProfile', '-NonInteractive', '-Command',
+          r"Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($env:HF_FILE, 'OnlyErrorDialogs', 'SendToRecycleBin')",
+        ], environment: {'HF_FILE': path});
+        if (r.exitCode == 0 && !File(path).existsSync()) return;
+      } catch (_) {/* σβήνεται παρακάτω */}
+    }
+    try { File(path).deleteSync(); } catch (_) {}
+  }
+
+  // ---------- μηνιαίες συνόψεις ----------
+  String get monthsDir => p.join(dataDir, monthsDirName);
+
+  /// Γράφει το PDF του μήνα στον φάκελο «Μηνιαίες συνόψεις» και το αντιγράφει στα δεύτερα αντίγραφα (cloud / USB) όσα είναι διαθέσιμα.
+  ({String? path, String? error, List<String> copies}) archiveMonth(List<int> bytes, String name) {
+    try {
+      Directory(monthsDir).createSync(recursive: true);
+      final file = p.join(monthsDir, name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_'));
+      File(file).writeAsBytesSync(bytes);
+      final copies = <String>[];
+      for (final k in ['cloud', 'usb']) {
+        final dir = backupDirOf(k);
+        if (dir == null || !Directory(dir).existsSync()) continue;
+        try {
+          final d = Directory(p.join(dir, extraDirName, monthsDirName))..createSync(recursive: true);
+          File(file).copySync(p.join(d.path, p.basename(file)));
+          copies.add(k);
+        } catch (_) {/* θα γίνει στο επόμενο αντίγραφο */}
+      }
+      return (path: file, error: null, copies: copies);
+    } on FileSystemException {
+      return (path: null, error: 'Το αρχείο είναι ανοιχτό σε άλλο πρόγραμμα ή ο φάκελος δεν επιτρέπει αποθήκευση.', copies: const <String>[]);
+    } catch (e) {
+      return (path: null, error: 'Δεν αποθηκεύτηκε: $e', copies: const <String>[]);
+    }
+  }
+}

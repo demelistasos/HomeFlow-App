@@ -1,0 +1,11 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - android/**
+    - windows/**
+  errors:
+    # Το Flutter 3.50 μεταφέρει το material σε ξεχωριστό πακέτο (material_ui).
+    # Μένουμε στο package:flutter/material.dart μέχρι να το υποστηρίζει και το flutter_localizations.
+    deprecated_member_use: ignore

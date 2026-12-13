@@ -1,0 +1,447 @@
+// HomeFlow · Ρυθμίσεις (εμφάνιση και πρόσωπα, PIN, κατηγορίες, τα δεδομένα μου, έκδοση)
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+
+import '../../app/state.dart';
+import '../../core/format.dart';
+import '../../core/pin.dart' as pin;
+import '../../data/db.dart';
+import '../../data/reminders.dart';
+import '../../data/storage.dart';
+import '../forms3.dart';
+import '../theme.dart';
+import '../exports.dart';
+import '../files.dart';
+import '../update_ui.dart';
+import '../widgets.dart';
+import 'categories_panel.dart';
+
+
+class SettingsPage extends StatelessWidget {
+  const SettingsPage({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    const items = [
+      TabItem('general', 'Εμφάνιση & πρόσωπα', icon: '🎨'),
+      TabItem('exp', 'Κατηγορίες εξόδων', icon: '📂'),
+      TabItem('inc', 'Κατηγορίες εσόδων', icon: '💶'),
+      TabItem('data', 'Τα δεδομένα μου', icon: '💾'),
+      TabItem('version', 'Έκδοση', icon: '🔄'),
+    ];
+    final cur = items.any((i) => i.k == app.tabs['settings']) ? app.tabs['settings']! : 'general';
+    return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
+      const Text('Ρυθμίσεις', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 12),
+      HfTabs(items: items, current: cur, onSelect: (k) => app.setTab('settings', k)),
+      ...switch (cur) {
+        'data' => _data(context),
+        'version' => _version(context),
+        'exp' => [CategoriesPanel(app: app, type: 'expense')],
+        'inc' => [CategoriesPanel(app: app, type: 'income')],
+        _ => _general(context),
+      },
+    ]);
+  }
+
+  // ---------- Εμφάνιση & PIN ----------
+  List<Widget> _general(BuildContext context) {
+    final c = context.hf;
+    final pinCfg = app.pinCfg;
+    final lockMin = pinCfg == null ? 0 : (pinCfg['autoLock'] == true ? (pinCfg['lockMin'] as num? ?? 15).toInt() : 0);
+    Widget chip(String label, bool sel, VoidCallback onTap) => ChoiceChip(label: Text(label), selected: sel, onSelected: (_) => onTap());
+    return [
+      Panel(
+        title: '🎨 Εμφάνιση',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (k, l) in [('light', '☀️ Φωτεινή'), ('dark', '🌙 Σκούρα'), ('auto', '🖥️ Αυτόματα')]) chip(l, app.themePref == k, () => app.setTheme(k)),
+          ]),
+          const SizedBox(height: 16),
+          Text('Μέγεθος γραμμάτων', style: TextStyle(fontWeight: FontWeight.w700, color: c.ink2)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (v, l) in fontScales) chip(l, (app.fontScale - v).abs() < .01, () => app.setFontScale(v)),
+          ]),
+        ]),
+      ),
+      Panel(
+        title: '👋 Πώς να σας λέει;',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Το όνομα στον χαιρετισμό της αρχικής οθόνης («Καλημέρα, …»). Αφήστε το κενό για χαιρετισμό χωρίς όνομα.', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 8),
+          SaveField(
+            width: 280,
+            hint: 'π.χ. Νίκο',
+            value: app.db!.settings['callMe'] != null
+                ? strOf(app.db!.settings['callMe'])
+                : strOf(((app.db!.settings['persons'] as List?) ?? const []).firstOrNull).replaceFirst(RegExp(r'ος$'), 'ο').replaceFirst(RegExp(r'ης$'), 'η').replaceFirst(RegExp(r'ας$'), 'α'),
+            onSave: (v) {
+              app.db!.settings['callMe'] = v.trim();
+              app.changed();
+              app.toast(v.trim().isNotEmpty ? 'Θα σας λέει «${v.trim()}».' : 'Χαιρετισμός χωρίς όνομα.');
+            },
+          ),
+        ]),
+      ),
+      Panel(
+        title: '👪 Πρόσωπα',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Ποιοι εμφανίζονται στο «Ποιος;» της καταχώρησης. Χωρίστε με κόμμα.', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 8),
+          SaveField(
+            value: [for (final p in (app.db!.settings['persons'] as List?) ?? const []) strOf(p)].join(', '),
+            onSave: (v) {
+              app.db!.settings['persons'] = v.split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
+              app.changed();
+              app.toast('Τα πρόσωπα αποθηκεύτηκαν.');
+            },
+          ),
+        ]),
+      ),
+      Panel(
+        title: '🪙 Τρόποι πληρωμής',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Τι εμφανίζεται στο «Πώς πληρώθηκε;» της καταχώρησης, π.χ. Μετρητά, Κάρτα, IRIS, Πάγια εντολή. Χωρίστε με κόμμα.', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 8),
+          SaveField(
+            value: [for (final m in (app.db!.settings['methods'] as List?) ?? const []) strOf(m)].join(', '),
+            onSave: (v) {
+              app.db!.settings['methods'] = v.split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
+              app.changed();
+              app.toast('Οι τρόποι πληρωμής αποθηκεύτηκαν.');
+            },
+          ),
+        ]),
+      ),
+      if (Platform.isAndroid)
+        Panel(
+          title: '🔔 Ειδοποιήσεις',
+          child: Row(children: [
+            Switch(value: app.db!.settings['notify'] != false, onChanged: (v) { app.db!.settings['notify'] = v; app.changed(); }),
+            const SizedBox(width: 10),
+            const Expanded(child: Text('Ειδοποίηση στις 9 το πρωί για ό,τι πληρώνεται σήμερα και σε 2 μέρες (δόσεις, ενοίκια, ασφάλειες, ΚΤΕΟ, υπενθυμίσεις).')),
+          ]),
+        ),
+      Panel(
+        title: '🔒 PIN στο άνοιγμα',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (pinCfg != null) ...[
+            const Text('Το HomeFlow ζητάει PIN κάθε φορά που ανοίγει.'),
+            const SizedBox(height: 12),
+            Text('Να κλειδώνει μόνο του όταν δεν το χρησιμοποιείτε για:', style: TextStyle(fontWeight: FontWeight.w700, color: c.ink2)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (m, l) in [(5, '5 λεπτά'), (15, '15 λεπτά'), (30, '30 λεπτά'), (60, '1 ώρα'), (0, 'Ποτέ')]) chip(l, lockMin == m, () => app.setLockMin(m)),
+            ]),
+            const SizedBox(height: 14),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              OutlinedButton(onPressed: app.lockNow, child: const Text('🔒 Κλείδωμα τώρα')),
+              OutlinedButton(onPressed: () => _pinDialog(context), child: const Text('Αλλαγή PIN')),
+              OutlinedButton(onPressed: () => _pinOff(context), style: OutlinedButton.styleFrom(foregroundColor: c.exp), child: const Text('Αφαίρεση PIN')),
+            ]),
+          ] else ...[
+            Text('Αν το βάλετε, το HomeFlow θα ζητάει έναν 4ψήφιο αριθμό κάθε φορά που ανοίγει, ώστε να μη βλέπει κανείς άλλος τα οικονομικά σας.', style: TextStyle(color: c.ink3)),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: () => _pinDialog(context), child: const Text('🔒 Βάλτε PIN')),
+          ],
+        ]),
+      ),
+    ];
+  }
+
+  Future<void> _pinDialog(BuildContext context) async {
+    final has = app.pinCfg != null;
+    final old = TextEditingController(), p1 = TextEditingController(), p2 = TextEditingController();
+    String? err;
+    var busy = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        Future<void> save() async {
+          set(() { busy = true; err = null; });
+          String? e;
+          if (has && !(await pin.checkPin(app.pinCfg, old.text.trim()))) {
+            e = 'Το τωρινό PIN δεν είναι σωστό.';
+          } else if (!RegExp(r'^\d{4}$').hasMatch(p1.text.trim())) {
+            e = 'Το PIN πρέπει να είναι 4 αριθμοί.';
+          } else if (p1.text.trim() != p2.text.trim()) {
+            e = 'Τα δύο PIN δεν είναι ίδια.';
+          } else if (pin.easyPins.contains(p1.text.trim())) {
+            e = 'Αυτό το PIN είναι πολύ εύκολο. Διαλέξτε άλλο.';
+          }
+          if (e != null) { set(() { busy = false; err = e; }); return; }
+          if (ctx.mounted) Navigator.pop(ctx, true);
+        }
+        InputDecoration dec(String l) => InputDecoration(labelText: l, counterText: '');
+        TextField f(TextEditingController ctl, String l, {bool focus = false}) =>
+            TextField(controller: ctl, autofocus: focus, obscureText: true, maxLength: 4, keyboardType: TextInputType.number, decoration: dec(l), style: const TextStyle(fontSize: 22, letterSpacing: 8));
+        return AlertDialog(
+          title: Text(has ? '🔒 Αλλαγή PIN' : '🔒 Νέο PIN'),
+          content: SizedBox(
+            width: 380,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (has) ...[f(old, 'Το τωρινό PIN', focus: true), const SizedBox(height: 10)],
+              f(p1, 'Νέο PIN (4 αριθμοί)', focus: !has),
+              const SizedBox(height: 10),
+              f(p2, 'Ξανά το ίδιο'),
+              const SizedBox(height: 8),
+              const Text('Διαλέξτε κάτι που θυμάστε, όχι 1234 ή 0000.'),
+              if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: context.hf.exp, fontWeight: FontWeight.w700))),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Άκυρο')),
+            FilledButton(onPressed: busy ? null : save, child: Text(busy ? 'Έλεγχος…' : 'Αποθήκευση')),
+          ],
+        );
+      }),
+    );
+    if (ok != true) return;
+    final code = await app.setPin(p1.text.trim());
+    if (!context.mounted) return;
+    var wrote = false;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
+            title: const Text('🔒 Γράψτε αυτόν τον κωδικό σε χαρτί'),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Αν ξεχάσετε το PIN, με αυτόν τον κωδικό ξεκλειδώνει το HomeFlow. Γράψτε τον και φυλάξτε τον κάπου σίγουρο.'),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(color: context.hf.brandSoft, borderRadius: BorderRadius.circular(20)),
+                child: SelectableText('${code.substring(0, 4)} ${code.substring(4)}', textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 40, fontWeight: FontWeight.w800, letterSpacing: 5, color: context.hf.brand)),
+              ),
+              CheckboxListTile(value: wrote, onChanged: (v) => set(() => wrote = v ?? false), title: const Text('Τον έγραψα σε χαρτί'), controlAffinity: ListTileControlAffinity.leading),
+            ]),
+            actions: [FilledButton(onPressed: wrote ? () => Navigator.pop(ctx) : null, child: const Text('Συνέχεια'))],
+          )),
+    );
+    app.toast('Το PIN μπήκε. Θα το ζητάει κάθε φορά που ανοίγει το HomeFlow.');
+  }
+
+  Future<void> _pinOff(BuildContext context) async {
+    final ctl = TextEditingController();
+    String? err;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        Future<void> ok() async {
+          if (!(await pin.checkPin(app.pinCfg, ctl.text.trim()))) { set(() => err = 'Λάθος PIN.'); return; }
+          app.removePin();
+          if (ctx.mounted) Navigator.pop(ctx);
+        }
+        return AlertDialog(
+          title: const Text('🔒 Αφαίρεση PIN'),
+          content: TextField(controller: ctl, autofocus: true, obscureText: true, maxLength: 4, keyboardType: TextInputType.number, onSubmitted: (_) => ok(),
+              decoration: InputDecoration(labelText: 'Για να αφαιρεθεί το PIN, γράψτε το τωρινό PIN', errorText: err, counterText: '')),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Άκυρο')), FilledButton(onPressed: ok, child: const Text('Αφαίρεση'))],
+        );
+      }),
+    );
+  }
+
+  // ---------- Τα δεδομένα μου ----------
+  List<Widget> _data(BuildContext context) {
+    final c = context.hf;
+    final st = app.storage;
+    final backups = st.listBackups();
+    final b = app.backup;
+    final s = app.db!.settings;
+    final prevM = months[int.parse(addMonths(curYM(), -1).substring(5)) - 1].replaceFirst(RegExp(r'ς$'), '');
+    final closed = strOf(s['closedMonth']);
+    return [
+      Panel(
+        title: '📅 Κλείσιμο μήνα',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          BoldText('Την 1η κάθε μήνα (ή την πρώτη φορά που θα ανοίξει μετά) η εφαρμογή δείχνει πώς πήγε ο μήνας που έκλεισε και <b>αποθηκεύει μόνη της τη σύνοψή του σε PDF</b>${isDesktop ? ', στον φάκελο «Μηνιαίες συνόψεις» δίπλα στα δεδομένα και στα αντίγραφα (cloud / USB)' : ''}. Έτσι μαζεύεται αρχείο χωρίς κόπο.'),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              Switch(
+                value: s['monthClose'] != false,
+                onChanged: (v) {
+                  s['monthClose'] = v;
+                  app.changed();
+                  app.toast(v ? 'Το κλείσιμο μήνα είναι ενεργό.' : 'Το κλείσιμο μήνα σταμάτησε.');
+                },
+              ),
+              const SizedBox(width: 10),
+              const Text('Να γίνεται αυτόματα', style: TextStyle(fontSize: 16)),
+            ]),
+          ),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            smallBtn(context, '📄 Κλείσιμο του $prevM τώρα', () async {
+              if (!await runMonthClose(context, app, force: true)) app.toast('Δεν υπάρχουν κινήσεις ως τον $prevM.');
+            }),
+            if (isDesktop) smallBtn(context, '📂 Οι μηνιαίες συνόψεις', () => openDir(app.storage.monthsDir)),
+          ]),
+          if (closed.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Τελευταίος μήνας που έκλεισε: ${ymLabel(closed)}.', style: TextStyle(color: c.ink3))),
+        ]),
+      ),
+      Panel(
+        title: '📁 Πού είναι τα δεδομένα',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SelectableText(st.dataFile, style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text(
+            isDesktop
+                ? 'Αυτή η δοκιμαστική έκδοση έχει δικό της φάκελο, για να μην αγγίζει ποτέ το αρχείο του παλιού HomeFlow. '
+                    'Κάθε μέρα κρατιέται αντίγραφο στον φάκελο «$backupDirName» (τα τελευταία $keepBackups).'
+                : 'Τα δεδομένα είναι μόνο σε αυτό το κινητό. Κάθε μέρα κρατιέται αντίγραφο (τα τελευταία $keepBackups). '
+                    'Για να τα έχετε και αλλού, πατήστε «Αποθήκευση αντιγράφου».',
+            style: TextStyle(color: c.ink3),
+          ),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            if (Platform.isWindows) OutlinedButton(onPressed: () => st.openFolder(st.dataDir), child: const Text('📂 Άνοιγμα φακέλου')),
+            if (isDesktop) OutlinedButton(onPressed: () => _changeFolder(context), child: const Text('Αλλαγή φακέλου…')),
+            OutlinedButton(onPressed: () => _export(context), child: const Text('💾 Αποθήκευση αντιγράφου…')),
+            OutlinedButton(onPressed: () => _import(context), child: const Text('📂 Άνοιγμα αρχείου HomeFlow…')),
+            OutlinedButton(onPressed: () => exportTx(app, app.db!.transactions, 'Όλες οι κινήσεις', 'HomeFlow-όλες-οι-κινήσεις.xlsx'), child: const Text('📊 Όλες οι κινήσεις για Excel')),
+          ]),
+          if (truthy(s['importNote'])) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Εισαγωγή από ${truthy(s['importedFrom']) ? strOf(s['importedFrom']) : 'Excel'}. ${strOf(s['importNote'])}', style: TextStyle(color: c.ink3))),
+        ]),
+      ),
+      if (isDesktop)
+        Panel(
+          title: '🛟 Δεύτερο αντίγραφο',
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Τα αντίγραφα στον ίδιο υπολογιστή δεν βοηθούν αν χαλάσει ο δίσκος. Εδώ το HomeFlow κρατάει αντίγραφο και αλλού, μόνο του, σε κάθε αποθήκευση. '
+                'Κρατιούνται τα αντίγραφα των τελευταίων $keepExtra ημερών.', style: TextStyle(color: c.ink3)),
+            const SizedBox(height: 8),
+            _extraRow(context, 'cloud', '☁️', 'Στο cloud (OneDrive ή Google Drive)',
+                'Διαλέξτε έναν φάκελο μέσα στο OneDrive ή στο Google Drive. Από εκεί τα αντίγραφα ανεβαίνουν μόνα τους στο internet.', b?.cloud),
+            _extraRow(context, 'usb', '🔌', 'Σε USB',
+                'Βάλτε ένα USB στον υπολογιστή και διαλέξτε το. Όποτε είναι συνδεδεμένο, το HomeFlow γράφει αντίγραφο.', b?.usb),
+          ]),
+        ),
+      Panel(
+        title: '🕘 Αντίγραφα της κάθε μέρας',
+        child: backups.isEmpty
+            ? const EmptyNote('Δεν υπάρχει ακόμα αντίγραφο. Γράφεται μόνο του με την πρώτη αλλαγή της ημέρας.')
+            : Column(children: [
+                for (final f in backups.take(10))
+                  RowItem(
+                    icon: '📄',
+                    title: Text(shortDate(p.basename(f.path).substring(9, 19)), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    sub: '${(f.lengthSync() / 1024).round()} KB',
+                    actions: [smallBtn(context, 'Επαναφορά', () => _restore(context, f))],
+                  ),
+                if (backups.length > 10) Padding(padding: const EdgeInsets.only(top: 6), child: Text('και ${backups.length - 10} παλιότερα', style: TextStyle(color: c.ink3))),
+              ]),
+      ),
+    ];
+  }
+
+  Widget _extraRow(BuildContext context, String kind, String icon, String title, String help, ExtraBackup? st) {
+    final c = context.hf;
+    final fresh = st?.last != null && DateTime.now().difference(DateTime.parse(st!.last!)).inDays < (kind == 'usb' ? 30 : 3);
+    return RowItem(
+      icon: icon,
+      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      sub: st == null
+          ? help
+          : '${st.dir}\nΤελευταίο αντίγραφο: ${agoText(st.last)}${!st.present ? (kind == 'usb' ? ' · το USB δεν είναι συνδεδεμένο' : ' · ο φάκελος δεν βρέθηκε') : ''}',
+      subColor: st == null ? null : (fresh && st.present ? c.inc : c.exp),
+      actions: st == null
+          ? [smallBtn(context, kind == 'usb' ? 'Διαλέξτε το USB' : 'Διαλέξτε φάκελο', () => _chooseExtra(context, kind), primary: true)]
+          : [
+              smallBtn(context, '🛟 Αντίγραφο τώρα', () => app.run(Act('', 'bk-now', {'k': kind})), primary: true),
+              if (Platform.isWindows) smallBtn(context, '📂 Άνοιγμα', () => app.storage.openFolder(p.join(st.dir, extraDirName))),
+              smallBtn(context, 'Αλλαγή', () => _chooseExtra(context, kind)),
+              smallBtn(context, 'Αφαίρεση', () => _removeExtra(context, kind)),
+            ],
+    );
+  }
+
+  Future<void> _chooseExtra(BuildContext context, String kind) async {
+    // ignore: deprecated_member_use
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: kind == 'usb' ? 'Διαλέξτε το USB' : 'Διαλέξτε φάκελο στο OneDrive ή στο Google Drive');
+    if (dir == null) return;
+    app.storage.setBackupDir(kind, dir);
+    app.run(Act('', 'bk-now', {'k': kind}));
+  }
+
+  Future<void> _removeExtra(BuildContext context, String kind) async {
+    if (!await _confirm(context, 'Να σταματήσουν τα αντίγραφα εκεί;', '(Όσα έχουν γραφτεί δεν σβήνονται.)')) return;
+    app.storage.removeBackup(kind);
+    app.backup = app.storage.backupStatus();
+    app.changed();
+  }
+
+  Future<void> _changeFolder(BuildContext context) async {
+    // ignore: deprecated_member_use
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Επιλέξτε φάκελο για τα δεδομένα του HomeFlow');
+    if (dir == null || !context.mounted) return;
+    var useExisting = false;
+    if (app.storage.hasFileIn(dir)) {
+      final r = await showDialog<int>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Στον φάκελο υπάρχει ήδη αρχείο HomeFlow.'),
+          content: const Text('Τι θέλετε να γίνει;'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, 2), child: const Text('Ακύρωση')),
+            OutlinedButton(onPressed: () => Navigator.pop(ctx, 1), child: const Text('Αντικατάσταση με τα τωρινά δεδομένα')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, 0), child: const Text('Χρήση του αρχείου που υπάρχει εκεί')),
+          ],
+        ),
+      );
+      if (r == null || r == 2) return;
+      useExisting = r == 0;
+    }
+    app.storage.changeFolder(dir, useExisting: useExisting);
+    app.reloadFromDisk();
+    app.toast('Τα δεδομένα είναι τώρα στο $dir');
+  }
+
+  Future<void> _export(BuildContext context) async {
+    final bytes = Uint8List.fromList(utf8.encode(jsonEncode(app.db!.data)));
+    try {
+      final uri = await FilePicker.saveFile(fileName: 'HomeFlow-αντίγραφο-${todayStr()}.json', bytes: bytes, mimeType: 'application/json', dialogTitle: 'Αποθήκευση αντιγράφου');
+      if (uri != null) app.toast('Το αντίγραφο αποθηκεύτηκε ✓');
+    } catch (e) {
+      app.toast('Δεν αποθηκεύτηκε: $e');
+    }
+  }
+
+  Future<void> _import(BuildContext context) async {
+    final f = await FilePicker.pickFile(dialogTitle: 'Επιλέξτε αρχείο HomeFlow', type: FileType.custom, allowedExtensions: ['json']);
+    if (f == null || !context.mounted) return;
+    final bytes = await f.readAsBytes();
+    if (!context.mounted) return;
+    if (!await _confirm(context, 'Να αντικαταστήσει ΟΛΑ τα τωρινά δεδομένα;', 'Το αρχείο «${f.name}» θα αντιγραφεί εδώ. Το ίδιο το αρχείο δεν αλλάζει. Τα τωρινά δεδομένα μένουν στα αντίγραφα ασφαλείας.')) return;
+    final err = await app.importBytes(bytes, f.name);
+    if (err != null) app.toast(err);
+  }
+
+  Future<void> _restore(BuildContext context, File f) async {
+    if (!await _confirm(context, 'Επαναφορά από το αντίγραφο της ${shortDate(p.basename(f.path).substring(9, 19))};', 'Τα τωρινά δεδομένα μένουν σε αντίγραφο με όνομα «HomeFlow-πριν-την-επαναφορά».')) return;
+    final err = await app.restoreFrom(f);
+    if (err != null) app.toast(err);
+  }
+
+  // ---------- Έκδοση ----------
+  List<Widget> _version(BuildContext context) => [Panel(title: '🔄 Έκδοση', child: VersionPanelBody(app: app))];
+}
+
+Future<bool> _confirm(BuildContext context, String title, String body) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Άκυρο')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ναι'))],
+      ),
+    ) ??
+    false;

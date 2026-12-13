@@ -1,0 +1,268 @@
+// HomeFlow · Το πλαίσιο: πλαϊνή μπάρα (υπολογιστής) ή κάτω μπάρα με «Περισσότερα» (κινητό)
+import 'package:flutter/material.dart';
+import 'help_dialog.dart';
+import 'update_ui.dart';
+import 'exports.dart';
+import 'package:flutter/services.dart';
+
+import '../app/state.dart';
+import 'pages/cars_page.dart';
+import 'pages/field_page.dart';
+import 'pages/history_page.dart';
+import 'pages/home_page.dart';
+import 'pages/money_page.dart';
+import 'pages/year_page.dart';
+import 'pages/list_page.dart';
+import 'pages/people_page.dart';
+import 'pages/recurring_page.dart';
+import 'pages/rent_page.dart';
+import 'pages/tax_page.dart';
+import 'search.dart';
+import 'pages/settings_page.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Οι σελίδες της κάτω μπάρας στο κινητό. Οι υπόλοιπες είναι στο «Περισσότερα».
+const mobileMain = ['home', 'list', 'rent', 'money'];
+
+class Shell extends StatelessWidget {
+  const Shell({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final page = _page(context);
+    final body = Column(children: [UpdateBar(app: app), Expanded(child: page)]);
+    final shortcuts = <ShortcutActivator, VoidCallback>{
+      const SingleActivator(LogicalKeyboardKey.keyE, control: true): () => _newTx(context, 'expense'),
+      const SingleActivator(LogicalKeyboardKey.keyI, control: true): () => _newTx(context, 'income'),
+      const SingleActivator(LogicalKeyboardKey.keyK, control: true): () => openSearchPalette(context, app),
+      const SingleActivator(LogicalKeyboardKey.f1): () => openHelp(context),
+      const SingleActivator(LogicalKeyboardKey.keyP, control: true): () => exportSummary(app),
+      for (var i = 0; i < 9 && i < pages.length - 1; i++)
+        SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i), control: true): () => app.go(pages[i].key),
+      const SingleActivator(LogicalKeyboardKey.digit0, control: true): () => app.go('settings'),
+    };
+    return CallbackShortcuts(
+      bindings: shortcuts,
+      child: Focus(
+        autofocus: true,
+        child: wide
+            ? Scaffold(body: SafeArea(child: Row(children: [_Sidebar(app: app, onNew: (t) => _newTx(context, t)), Expanded(child: body)])))
+            : Scaffold(
+                body: SafeArea(bottom: false, child: body),
+                floatingActionButton: FloatingActionButton(
+                  tooltip: 'Νέα κίνηση',
+                  onPressed: () => _newSheet(context),
+                  child: const Icon(Icons.add_rounded, size: 32),
+                ),
+                bottomNavigationBar: _BottomBar(app: app),
+              ),
+      ),
+    );
+  }
+
+  Widget _page(BuildContext context) {
+    final p = pages.firstWhere((x) => x.key == app.page, orElse: () => pages.first);
+    return switch (p.key) {
+      'home' => HomePage(app: app),
+      'settings' => SettingsPage(app: app),
+      'list' => ListPage(app: app),
+      'recurring' => RecurringPage(app: app),
+      'rent' => RentPage(app: app),
+      'tax' => TaxPage(app: app),
+      'people' => PeoplePage(app: app),
+      'cars' => CarsPage(app: app),
+      'field' => FieldPage(app: app),
+      'money' => MoneyPage(app: app),
+      'year' => YearPage(app: app),
+      'history' => HistoryPage(app: app),
+      _ => _ComingPage(info: p),
+    };
+  }
+
+  void _newTx(BuildContext context, String type) => app.hooks?.openTx(type);
+
+  void _newSheet(BuildContext context) {
+    final c = context.hf;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: c.exp, padding: const EdgeInsets.all(18)), onPressed: () { Navigator.pop(ctx); _newTx(context, 'expense'); },
+                child: const Text('−  Νέο έξοδο', style: TextStyle(fontSize: 18))),
+            const SizedBox(height: 10),
+            FilledButton(style: FilledButton.styleFrom(backgroundColor: c.inc, padding: const EdgeInsets.all(18)), onPressed: () { Navigator.pop(ctx); _newTx(context, 'income'); },
+                child: const Text('+  Νέο έσοδο', style: TextStyle(fontSize: 18))),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _Sidebar extends StatelessWidget {
+  const _Sidebar({required this.app, required this.onNew});
+  final AppState app;
+  final ValueChanged<String> onNew;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return SizedBox(
+      width: 250,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 16, 6, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            ClipRRect(borderRadius: BorderRadius.circular(12), child: Image.asset('assets/logo.png', width: 42, height: 42)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('HomeFlow', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                Text('Έσοδα & έξοδα σπιτιού', style: TextStyle(fontSize: 12.5, color: c.ink3)),
+              ]),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => openSearchPalette(context, app),
+            icon: const Icon(Icons.search_rounded, size: 20),
+            label: Row(children: [const Text('Αναζήτηση'), const Spacer(), Text('Ctrl K', style: TextStyle(fontSize: 12, color: c.ink3))]),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: ListView(children: [
+              for (var i = 0; i < pages.length; i++) _navItem(context, pages[i], i),
+            ]),
+          ),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: c.exp, padding: const EdgeInsets.all(15)), onPressed: () => onNew('expense'),
+              child: const Text('−  Νέο έξοδο', style: TextStyle(fontSize: 16))),
+          const SizedBox(height: 8),
+          FilledButton(style: FilledButton.styleFrom(backgroundColor: c.inc, padding: const EdgeInsets.all(15)), onPressed: () => onNew('income'),
+              child: const Text('+  Νέο έσοδο', style: TextStyle(fontSize: 16))),
+          const SizedBox(height: 10),
+          _SaveLine(app: app),
+        ]),
+      ),
+    );
+  }
+
+  Widget _navItem(BuildContext context, PageInfo p, int i) {
+    final c = context.hf;
+    final sel = app.page == p.key;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Material(
+        color: sel ? (c.dark ? const Color(0x2EFFFFFF) : Colors.white) : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: () => app.go(p.key),
+          child: Tooltip(
+            message: p.key == 'settings' ? 'Ctrl+0' : i < 9 ? 'Ctrl+${i + 1}' : '',
+            waitDuration: const Duration(milliseconds: 700),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(children: [
+                Icon(p.icon, size: 22, color: sel ? c.brand : c.ink2),
+                const SizedBox(width: 12),
+                Expanded(child: Text(p.label, style: TextStyle(fontSize: 16, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? c.ink : c.ink2))),
+                if (p.phase > 4) Text('Φ${p.phase}', style: TextStyle(fontSize: 11, color: c.ink3)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SaveLine extends StatelessWidget {
+  const _SaveLine({required this.app});
+  final AppState app;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    final b = app.backup;
+    final extra = b?.cloud?.last != null ? ' · ☁️' : '';
+    final (text, col) = switch (app.saveState) {
+      SaveState.saving => ('Αποθήκευση…', c.ink3),
+      SaveState.error => ('⚠ Πρόβλημα στην αποθήκευση!', c.exp),
+      SaveState.ok => ('✓ Όλα αποθηκευμένα$extra', c.ink3),
+    };
+    return Text(text, textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: col, fontWeight: FontWeight.w600));
+  }
+}
+
+class _BottomBar extends StatelessWidget {
+  const _BottomBar({required this.app});
+  final AppState app;
+  @override
+  Widget build(BuildContext context) {
+    final main = [for (final k in mobileMain) pages.firstWhere((p) => p.key == k)];
+    final idx = mobileMain.indexOf(app.page);
+    return NavigationBar(
+      selectedIndex: idx >= 0 ? idx : main.length,
+      onDestinationSelected: (i) => i < main.length ? app.go(main[i].key) : _more(context),
+      destinations: [
+        for (final p in main) NavigationDestination(icon: Icon(p.icon), label: p.label),
+        const NavigationDestination(icon: Icon(Icons.more_horiz_rounded), label: 'Περισσότερα'),
+      ],
+    );
+  }
+
+  void _more(BuildContext context) {
+    final c = context.hf;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: GridView.count(
+          crossAxisCount: 3,
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          childAspectRatio: 1.3,
+          children: [
+            for (final p in pages.where((p) => !mobileMain.contains(p.key)))
+              InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () { Navigator.pop(ctx); app.go(p.key); },
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(p.icon, size: 28, color: app.page == p.key ? c.brand : c.ink2),
+                  const SizedBox(height: 6),
+                  Text(p.label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ComingPage extends StatelessWidget {
+  const _ComingPage({required this.info});
+  final PageInfo info;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return ListView(padding: const EdgeInsets.all(20), children: [
+      Text(info.label, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 14),
+      Panel(
+        child: Column(children: [
+          Icon(info.icon, size: 52, color: c.brand),
+          const SizedBox(height: 10),
+          Text('Η σελίδα «${info.label}» έρχεται στη Φάση ${info.phase}.', textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 6),
+          Text('Μέχρι τότε, στο παλιό HomeFlow δουλεύει κανονικά.', textAlign: TextAlign.center, style: TextStyle(color: c.ink3)),
+        ]),
+      ),
+    ]);
+  }
+}

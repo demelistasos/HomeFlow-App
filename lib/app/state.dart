@@ -1,0 +1,473 @@
+// HomeFlow · Η κατάσταση της εφαρμογής: δεδομένα, σελίδα, αποθήκευση, κλείδωμα
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../core/format.dart';
+import '../core/pin.dart' as pin;
+import '../data/db.dart';
+import '../data/model.dart';
+import '../data/reminders.dart';
+import '../data/storage.dart';
+import '../data/tx.dart';
+import 'notify.dart';
+import 'updater.dart';
+
+enum SaveState { ok, saving, error }
+
+/// Οι σελίδες, με τη σειρά της πλαϊνής μπάρας, και σε ποια φάση έρχονται
+class PageInfo {
+  const PageInfo(this.key, this.label, this.icon, this.phase);
+  final String key, label;
+  final IconData icon;
+  final int phase;
+}
+
+const pages = [
+  PageInfo('home', 'Ο μήνας', Icons.home_rounded, 1),
+  PageInfo('list', 'Κινήσεις', Icons.receipt_long_rounded, 2),
+  PageInfo('rent', 'Ενοίκια', Icons.key_rounded, 3),
+  PageInfo('money', 'Χρήματα', Icons.account_balance_wallet_rounded, 4),
+  PageInfo('recurring', 'Πάγια', Icons.repeat_rounded, 2),
+  PageInfo('tax', 'Εφορία', Icons.account_balance_rounded, 3),
+  PageInfo('people', 'Οφειλές', Icons.handshake_rounded, 3),
+  PageInfo('cars', 'Αυτοκίνητα', Icons.directions_car_rounded, 3),
+  PageInfo('field', 'Χωράφι', Icons.grass_rounded, 3),
+  PageInfo('year', 'Η χρονιά', Icons.calendar_month_rounded, 4),
+  PageInfo('history', 'Ιστορικό', Icons.show_chart_rounded, 4),
+  PageInfo('settings', 'Ρυθμίσεις', Icons.tune_rounded, 1),
+];
+
+/// Παράθυρα που ανοίγει η οθόνη (φόρμα κίνησης, υπενθύμιση, αναζήτηση)
+abstract class UiHooks {
+  void openTx(String type, {String? id, TxDraft? preset});
+  void openNote([String? id]);
+  void openSearch();
+  /// Παράθυρα των Φάσεων 3 και 4 (forms3.dart, forms4.dart): tax-pay, tenant-edit, car-service, pol-pay, acc-edit …
+  void openP3(String action, Map<String, dynamic> args);
+  /// «Ο μήνας έκλεισε» (Φάση 4)
+  void checkMonthClose();
+}
+
+class AppState extends ChangeNotifier {
+  AppState(this.storage);
+  final Storage storage;
+  final messenger = GlobalKey<ScaffoldMessengerState>();
+  final navKey = GlobalKey<NavigatorState>();
+  UiHooks? hooks;
+  final listFilter = ListFilter();
+
+  Db? db;
+  String? loadError;
+  bool ready = false;
+
+  String page = 'home';
+  final tabs = <String, String>{};
+  // καρτέλες μέσα στις σελίδες (ενοικιαστής, πρόσωπο, αυτοκίνητο) και χρονιές
+  String? tenantId, personId, carId, powerId;
+  int declYear = now.year, taxYear = now.year, yearView = now.year;
+  int year = now.year, month = now.month;
+
+  SaveState saveState = SaveState.ok;
+  BackupState? backup;
+
+  final _timers = <Timer>[];
+  @override
+  void dispose() {
+    for (final t in _timers) { t.cancel(); }
+    super.dispose();
+  }
+
+  // ---------- εκκίνηση ----------
+  Future<void> init({bool timers = true}) async {
+    final res = storage.load();
+    loadError = res.error;
+    db = res.data != null && validData(res.data) ? Db(normalize(res.data!)) : null;
+    if (db != null && db!.generateRecurring() > 0) await persist();
+    backup = storage.backupStatus();
+    if (db?.settings['pin'] != null) locked = true;
+    ready = true;
+    notifyListeners();
+    if (!timers) return;
+    scheduleNotices();
+    // Κάθε ώρα: αν άλλαξε ο μήνας, να εμφανιστούν τα νέα πάγια
+    _timers.add(Timer.periodic(const Duration(hours: 1), (_) { if (db != null && db!.generateRecurring() > 0) { persist(); notifyListeners(); } }));
+    _timers.add(Timer.periodic(const Duration(seconds: 30), (_) => _autoLockCheck()));
+    // Νέα έκδοση: λίγο μετά το άνοιγμα και κάθε 4 ώρες (μόνο στην κανονική εφαρμογή, όχι στις δοκιμές)
+    if (updatesEnabled) {
+      _afterUpdate();
+      _timers.add(Timer(const Duration(seconds: 4), checkUpdates));
+      _timers.add(Timer.periodic(const Duration(hours: 4), (_) => checkUpdates()));
+    }
+    // Κλείσιμο μήνα: λίγο μετά το άνοιγμα, και κάθε ώρα (αν άλλαξε ο μήνας)
+    _timers.add(Timer(const Duration(seconds: 2), () => hooks?.checkMonthClose()));
+    _timers.add(Timer.periodic(const Duration(hours: 1), (_) => hooks?.checkMonthClose()));
+  }
+
+  // ---------- αποθήκευση ----------
+  Future<void> persist() async {
+    final d = db;
+    if (d == null) return;
+    d.data['savedAt'] = DateTime.now().toUtc().toIso8601String();
+    final text = jsonEncode(d.data);
+    saveState = SaveState.saving;
+    notifyListeners();
+    try {
+      await storage.save(text);
+      saveState = SaveState.ok;
+    } catch (e) {
+      saveState = SaveState.error;
+      debugPrint('save: $e');
+    }
+    backup = storage.backupStatus();
+    notifyListeners();
+    scheduleNotices();
+  }
+
+  /// Ειδοποιήσεις στο κινητό για τις επόμενες μέρες
+  void scheduleNotices() { if (db != null) Notifier.instance.schedule(db!, enabled: db!.settings['notify'] != false); }
+
+  void changed() { persist(); notifyListeners(); }
+
+  // ---------- νέα έκδοση ----------
+  /// Μόνο στην κανονική εφαρμογή (release), στα Windows και στο Android
+  static bool get updatesEnabled => const bool.fromEnvironment('dart.vm.product') && (Platform.isWindows || Platform.isAndroid);
+  UpdateLog get updLog => UpdateLog('${storage.configDir}${Platform.pathSeparator}ενημερώσεις.log');
+  Release? update;
+  /// '' · checking · latest · available · downloading · progress · verifying · installing · restarting · error
+  String updStatus = '';
+  int updPct = 0;
+  String? updError;
+  bool updLater = false;
+  bool _installing = false;
+
+  Future<void> checkUpdates({bool manual = false}) async {
+    if (_installing) return;
+    updStatus = 'checking';
+    if (manual) { updLater = false; notifyListeners(); }
+    try {
+      final r = await checkForUpdate();
+      update = r;
+      updStatus = r == null ? 'latest' : 'available';
+      if (r != null && storage.cfg('lastFound') != r.version) {
+        storage.setCfg('lastFound', r.version);
+        updLog('βρέθηκε νέα έκδοση ${r.version}${Platform.isWindows && !r.canAutoWindows ? ' (χωρίς αρχείο για Windows)' : ''}');
+      }
+    } catch (e) {
+      updStatus = 'error';
+      updError = 'Δεν έγινε έλεγχος (ίσως δεν υπάρχει ίντερνετ).';
+    }
+    notifyListeners();
+  }
+
+  /// «Ενημέρωση τώρα» (Windows). Αν πετύχει, η εφαρμογή κλείνει και ανοίγει η νέα έκδοση.
+  Future<void> installUpdate() async {
+    final r = update;
+    if (r == null || _installing) return;
+    if (dataInside(storage.dataDir, File(Platform.resolvedExecutable).parent.path)) {
+      updError = 'Τα δεδομένα είναι μέσα στον φάκελο του προγράμματος. Αλλάξτε φάκελο δεδομένων από τις Ρυθμίσεις πριν από την ενημέρωση.';
+      updStatus = 'error';
+      notifyListeners();
+      return;
+    }
+    _installing = true;
+    await persist();
+    storage.flushExtra();
+    final err = await installUpdate0(r);
+    if (err == null) {
+      storage.setCfg('updatedFrom', appVersion);
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      exit(0);
+    }
+    _installing = false;
+    updError = err;
+    updStatus = 'error';
+    notifyListeners();
+  }
+
+  Future<String?> installUpdate0(Release r) => downloadAndInstall(r, dataFile: storage.dataFile, backupDir: storage.backupDir, log: updLog, status: (st, [pct = 0]) {
+        updStatus = st;
+        updPct = pct;
+        notifyListeners();
+      });
+
+  /// Μετά από ενημέρωση: μήνυμα, ημερολόγιο, συντομεύσεις, καθάρισμα
+  void _afterUpdate() {
+    if (storage.cfg('loggedVersion') != appVersion) {
+      updLog('άνοιξε η έκδοση $appVersion από ${File(Platform.resolvedExecutable).parent.path}');
+      storage.setCfg('loggedVersion', appVersion);
+    }
+    final from = storage.cfg('updatedFrom') as String?;
+    if (from != null) {
+      storage.setCfg('updatedFrom', null);
+      Timer(const Duration(seconds: 2), () => toast(from != appVersion ? 'Το HomeFlow ενημερώθηκε στην έκδοση $appVersion ✓' : 'Η ενημέρωση δεν ολοκληρώθηκε. Δείτε το ημερολόγιο ενημερώσεων στις Ρυθμίσεις.'));
+    }
+    if (Platform.isWindows) {
+      Timer(const Duration(seconds: 15), () => cleanOldUpdates(updLog));
+      if (storage.cfg('shortcutsVersion') != appVersion) {
+        Timer(const Duration(seconds: 3), () async { await fixShortcuts(updLog); storage.setCfg('shortcutsVersion', appVersion); });
+      }
+    }
+  }
+  void refresh() => notifyListeners();
+
+  // ---------- πρώτο άνοιγμα ----------
+  Future<void> startFresh() async { db = Db(defaultData()); await persist(); page = 'home'; notifyListeners(); }
+
+  Future<void> loadDemo() async {
+    final text = await rootBundle.loadString('assets/demo/demo-data.json');
+    await replaceData(jsonDecode(text) as Map<String, dynamic>, 'δεδομένα δοκιμής');
+  }
+
+  /// Επιστρέφει μήνυμα λάθους ή null
+  Future<String?> importBytes(List<int> bytes, String name) async {
+    try {
+      final d = jsonDecode(utf8.decode(bytes));
+      if (!validData(d)) return 'Αυτό το αρχείο δεν είναι αρχείο HomeFlow.';
+      await replaceData((d as Map).cast<String, dynamic>(), name);
+      return null;
+    } catch (e) {
+      return 'Το αρχείο δεν είναι έγκυρο: $e';
+    }
+  }
+
+  /// Επαναφορά από ένα από τα αντίγραφα της ημέρας
+  Future<String?> restoreFrom(File f) async => importBytes(await f.readAsBytes(), f.uri.pathSegments.last);
+
+  Future<void> replaceData(Map<String, dynamic> raw, String name) async {
+    if (db != null) storage.keepBeforeReplace();
+    final d = Db(normalize(raw));
+    d.generateRecurring();
+    db = d;
+    await persist();
+    page = 'home';
+    notifyListeners();
+    toast('Φορτώθηκαν ${d.transactions.length} κινήσεις ($name).');
+  }
+
+  void reloadFromDisk() {
+    final res = storage.load();
+    db = res.data != null && validData(res.data) ? Db(normalize(res.data!)) : null;
+    db?.generateRecurring();
+    backup = storage.backupStatus();
+    notifyListeners();
+  }
+
+  // ---------- πλοήγηση ----------
+  void go(String p, {String? tab}) {
+    if (p != page) { tenantId = null; personId = null; carId = null; }
+    page = p;
+    if (tab != null) tabs[p] = tab;
+    notifyListeners();
+  }
+  void openTenant(String? id) { page = 'rent'; tenantId = id; notifyListeners(); }
+  void openPerson(String? id) { page = 'people'; personId = id; notifyListeners(); }
+  void openCar(String? id) { page = 'cars'; carId = id; notifyListeners(); }
+  void setTab(String p, String k) { tabs[p] = k; notifyListeners(); }
+  void setYearView(int y) { yearView = y; notifyListeners(); }
+  void gotoYear(int y) { yearView = y; go('year'); }
+  void monthPrev() { month--; if (month < 1) { month = 12; year--; } notifyListeners(); }
+  void monthNext() { month++; if (month > 12) { month = 1; year++; } notifyListeners(); }
+  void monthToday() { year = now.year; month = now.month; notifyListeners(); }
+
+  // ---------- μηνύματα ----------
+  void toast(String msg, {VoidCallback? undo}) {
+    final m = messenger.currentState;
+    if (m == null) return;
+    m.hideCurrentSnackBar();
+    m.showSnackBar(SnackBar(
+      content: Text(msg),
+      behavior: SnackBarBehavior.floating,
+      duration: Duration(seconds: undo != null ? 6 : 3),
+      action: undo != null ? SnackBarAction(label: 'Αναίρεση', onPressed: undo) : null,
+    ));
+  }
+
+  void comingSoon(String what, int phase) => toast('$what: έρχεται στη Φάση $phase.');
+
+  // ---------- εμφάνιση ----------
+  String get themePref => strOf(db?.settings['theme']).isEmpty ? 'light' : strOf(db!.settings['theme']);
+  void setTheme(String t) { db!.settings['theme'] = t; changed(); }
+  double get fontScale => numOf(db?.settings['fontScale']) == 0 ? 1.15 : numOf(db!.settings['fontScale']);
+  void setFontScale(double v) { db!.settings['fontScale'] = v; changed(); }
+  bool get autoFit => db?.settings['autoFit'] != false;
+
+  // ---------- PIN ----------
+  bool locked = false;
+  DateTime lastActivity = DateTime.now();
+  Map<String, dynamic>? get pinCfg => (db?.settings['pin'] as Map?)?.cast<String, dynamic>();
+
+  void activity() => lastActivity = DateTime.now();
+  void lockNow() { if (pinCfg != null) { locked = true; notifyListeners(); } }
+  void _autoLockCheck() {
+    final p = pinCfg;
+    if (locked || p == null || p['autoLock'] != true) return;
+    final mins = truthy(p['lockMin']) ? numOf(p['lockMin']) : 15;
+    if (DateTime.now().difference(lastActivity).inSeconds > mins * 60) lockNow();
+  }
+
+  Future<bool> unlock(String code) async {
+    if (await pin.checkPin(pinCfg, code)) { locked = false; activity(); notifyListeners(); hooks?.checkMonthClose(); return true; }
+    return false;
+  }
+
+  Future<bool> recover(String code) async {
+    if (await pin.checkRecovery(pinCfg, code)) {
+      db!.settings.remove('pin');
+      locked = false;
+      changed();
+      toast('Ξεκλειδώθηκε. Το PIN αφαιρέθηκε. Βάλτε νέο από τις Ρυθμίσεις.');
+      return true;
+    }
+    return false;
+  }
+
+  /// Νέο PIN. Επιστρέφει τον 8ψήφιο κωδικό επαναφοράς.
+  Future<String> setPin(String newPin) async {
+    final salt = pin.newSalt(), rsalt = pin.newSalt(), code = pin.newRecoveryCode();
+    final old = pinCfg;
+    db!.settings['pin'] = {
+      'salt': salt, 'hash': await pin.pinHash(newPin, salt), 'rsalt': rsalt, 'rhash': await pin.pinHash(code, rsalt),
+      'autoLock': old != null ? old['autoLock'] == true : true,
+      if (old?['lockMin'] != null) 'lockMin': old!['lockMin'],
+    };
+    changed();
+    return code;
+  }
+
+  void removePin() { db!.settings.remove('pin'); changed(); toast('Το PIN αφαιρέθηκε.'); }
+
+  void setLockMin(int m) {
+    final p = pinCfg!;
+    p['autoLock'] = m > 0;
+    if (m > 0) p['lockMin'] = m;
+    db!.settings['pin'] = p;
+    changed();
+    toast(m > 0 ? 'Θα κλειδώνει μετά από ${m >= 60 ? '1 ώρα' : '$m λεπτά'} χωρίς χρήση.' : 'Δεν θα κλειδώνει μόνο του.');
+  }
+
+  // ---------- ενέργειες από υπενθυμίσεις και ημερολόγιο ----------
+  void run(Act a) {
+    final d = db!;
+    switch (a.action) {
+      case 'goto-page':
+        go(a.args['page'] as String);
+      case 'confirm-planned':
+        confirmPlanned(a.args['id'] as String);
+      case 'note-done':
+        final n = d.notes.where((x) => x['id'] == a.args['id']).firstOrNull;
+        if (n == null) return;
+        n['done'] = true;
+        changed();
+        toast('Έγινε ✓', undo: () { n['done'] = false; changed(); });
+      case 'bk-now':
+        final err = storage.extraBackup(a.args['k'] as String);
+        backup = storage.backupStatus();
+        notifyListeners();
+        toast(err ?? 'Το αντίγραφο γράφτηκε ✓');
+      case 'bk-setup':
+      case 'bk-choose':
+        go('settings', tab: 'data');
+      case 'tenant-open':
+        openTenant(a.args['id'] as String?);
+      case 'tax-pay' || 'tenant-pay' || 'tenant-edit' || 'car-service' || 'car-edit' || 'field-pay' || 'pol-pay' || 'acc-edit':
+        hooks?.openP3(a.action, a.args);
+      case 'note-edit':
+        hooks?.openNote(a.args['id'] as String?);
+      case 'tx-edit':
+        hooks?.openTx('', id: a.args['id'] as String?);
+      default:
+        comingSoon('Αυτό', 2);
+    }
+  }
+
+  /// «Έγινε» σε προγραμματισμένη κίνηση. Αν το πάγιο αλλάζει ποσό, ρωτάει πρώτα πόσο ήταν ([amount]).
+  bool needsAmount(String id) {
+    final t = db!.transactions.where((x) => x['id'] == id).firstOrNull;
+    if (t == null) return false;
+    final rec = db!.recurring.where((r) => truthy(t['recurringId']) && r['id'] == t['recurringId']).firstOrNull;
+    return rec != null && rec['variable'] == true;
+  }
+
+  void confirmPlanned(String id, {double? amount}) {
+    final d = db!;
+    final t = d.transactions.where((x) => x['id'] == id).firstOrNull;
+    if (t == null) return;
+    final before = Map<String, dynamic>.of(t);
+    if (amount != null) t['amount'] = amount;
+    t['planned'] = false;
+    final td = todayStr();
+    if (td.substring(0, 7) == strOf(t['date']).substring(0, 7)) { t['date'] = td; t['dayKnown'] = true; }
+    changed();
+    toast('Καταχωρήθηκε: ${eur(numOf(t['amount']))} – ${d.catName(t['categoryId'])}', undo: () { t..clear()..addAll(before); changed(); });
+  }
+  // ---------- κινήσεις ----------
+  /// Η σελίδα «Κινήσεις» με φίλτρα (π.χ. από την αρχική ή την αναζήτηση)
+  void openList({int? year, int month = 0, String cat = '', String type = 'all', String q = ''}) {
+    listFilter
+      ..year = year ?? now.year
+      ..month = month
+      ..cat = cat
+      ..type = type
+      ..q = q
+      ..limit = 200;
+    go('list', tab: type);
+  }
+
+  /// Αποθήκευση από τη φόρμα. Επιστρέφει μήνυμα λάθους ή null.
+  String? saveTx(TxDraft f, {bool next = false}) {
+    final d = db!;
+    final err = d.checkTx(f);
+    if (err != null) return err;
+    final amt = parseAmount(f.amountStr)!;
+    final s = d.saveTx(f);
+    changed();
+    if (s.before != null) {
+      toast('Αλλάχτηκε: ${eur(amt)} – ${d.catName(s.rec['categoryId'])}', undo: () { d.undoEditTx(s); changed(); });
+      return null;
+    }
+    final batch = f.batchCount + 1;
+    toast('${next || batch > 1 ? '$batchη κίνηση · ' : ''}Αποθηκεύτηκε: ${eur(amt)} – ${d.catName(s.rec['categoryId'])}${s.newRec != null ? ' (και έγινε πάγιο)' : ''}',
+        undo: () { d.undoNewTx(s); changed(); });
+    return null;
+  }
+
+  void deleteTx(String id) {
+    final d = db!;
+    final x = d.deleteTx(id);
+    if (x == null) return;
+    changed();
+    toast('Η κίνηση διαγράφηκε.', undo: () { d.undoDelete(x); changed(); });
+  }
+
+  // ---------- πάγια ----------
+  String? saveRec(RecDraft r) {
+    final d = db!;
+    final err = d.checkRec(r);
+    if (err != null) return err;
+    final rec = d.saveRec(r);
+    changed();
+    toast(r.id != null ? 'Το πάγιο άλλαξε.' : 'Νέο πάγιο: ${eur(numOf(rec['amount']))} – ${d.catName(rec['categoryId'])}');
+    return null;
+  }
+
+  void stopRec(J r) { db!.stopRec(r); changed(); toast('Το πάγιο σταμάτησε.'); }
+  void resumeRec(J r) { db!.resumeRec(r); changed(); toast('Το πάγιο συνεχίζει.'); }
+  void deleteRec(J r) { db!.recurring.removeWhere((x) => x['id'] == r['id']); changed(); }
+
+  // ---------- δικές μου υπενθυμίσεις ----------
+  String? saveNote(String? id, String text, String date, String amountStr) {
+    final d = db!;
+    final err = d.checkNote(text, date, amountStr);
+    if (err != null) return err;
+    d.saveNote(id, text, date, amountStr);
+    changed();
+    toast('Η υπενθύμιση αποθηκεύτηκε.');
+    return null;
+  }
+
+  void deleteNote(String id) { db!.notes.removeWhere((x) => x['id'] == id); changed(); }
+}
