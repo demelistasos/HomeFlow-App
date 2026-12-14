@@ -299,8 +299,26 @@ class AppState extends ChangeNotifier {
   // ---------- εμφάνιση ----------
   String get themePref => strOf(db?.settings['theme']).isEmpty ? 'light' : strOf(db!.settings['theme']);
   void setTheme(String t) { db!.settings['theme'] = t; changed(); }
-  double get fontScale => numOf(db?.settings['fontScale']) == 0 ? 1.15 : numOf(db!.settings['fontScale']);
-  void setFontScale(double v) { db!.settings['fontScale'] = v; changed(); }
+  /// Το μέγεθος γραμμάτων είναι ρύθμιση της συσκευής: στο κινητό ξεκινά «Κανονικά»,
+  /// στον υπολογιστή μένει ό,τι ήταν στα δεδομένα (όπως στο παλιό, αρχικά «Μεγάλα»).
+  static bool get _phone => Platform.isAndroid || Platform.isIOS;
+  double get fontScale {
+    if (_phone) {
+      final v = numOf(storage.cfg('fontScale'));
+      return v == 0 ? 1.0 : v.toDouble();
+    }
+    return numOf(db?.settings['fontScale']) == 0 ? 1.15 : numOf(db!.settings['fontScale']).toDouble();
+  }
+
+  void setFontScale(double v) {
+    if (_phone) {
+      storage.setCfg('fontScale', v);
+      notifyListeners();
+    } else {
+      db!.settings['fontScale'] = v;
+      changed();
+    }
+  }
   bool get autoFit => db?.settings['autoFit'] != false;
 
   // ---------- PIN ----------

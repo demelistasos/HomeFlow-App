@@ -297,3 +297,46 @@ Widget yearNav(BuildContext context, String title, VoidCallback prev, VoidCallba
       Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text(title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
       IconButton.outlined(tooltip: 'Μπροστά', onPressed: next, icon: const Icon(Icons.chevron_right_rounded)),
     ]);
+
+/// Όνομα (ενοικιαστή, προσώπου, αυτοκινήτου…) σε τίτλο κάρτας.
+/// Μία λέξη δεν σπάει ποτέ: αν δεν χωράει, μικραίνει λίγο. Πολλές λέξεις μένουν σε μία γραμμή
+/// αν χωράνε· αλλιώς μοιράζονται ισόρροπα σε δύο γραμμές (όχι μία μεγάλη και μία λέξη μόνη της).
+class NameText extends StatelessWidget {
+  const NameText(this.text, {super.key, this.style = const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)});
+  final String text;
+  final TextStyle style;
+
+  /// Πού χωρίζεται το κείμενο: ίδιο αν χωράει, αλλιώς σε δύο γραμμές με το μικρότερο δυνατό πλάτος
+  static String split(String text, double maxW, double Function(String) width) {
+    final s = text.trim();
+    final words = s.split(RegExp(r'\s+'));
+    if (words.length < 2 || width(s) <= maxW) return s;
+    var best = 1;
+    var bestW = double.infinity;
+    for (var i = 1; i < words.length; i++) {
+      final a = width(words.take(i).join(' ')), b = width(words.skip(i).join(' '));
+      final m = a > b ? a : b;
+      if (m < bestW) { bestW = m; best = i; }
+    }
+    return '${words.take(best).join(' ')}\n${words.skip(best).join(' ')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = DefaultTextStyle.of(context).style.merge(style);
+    final scaler = MediaQuery.textScalerOf(context);
+    final dir = Directionality.of(context);
+    return LayoutBuilder(builder: (context, box) {
+      final maxW = box.maxWidth.isFinite ? box.maxWidth : MediaQuery.sizeOf(context).width - 96;
+      double width(String s) => (TextPainter(text: TextSpan(text: s, style: st), textDirection: dir, textScaler: scaler, maxLines: 1)..layout()).width;
+      return ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxW),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(split(text, maxW, width), style: style, softWrap: false),
+        ),
+      );
+    });
+  }
+}

@@ -68,7 +68,7 @@ class CarsPage extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [Text(strOf(car['name']), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)), _plate(context, car)]),
+              Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [NameText(strOf(car['name'])), _plate(context, car)]),
               if (sub.isNotEmpty) Text(sub, style: TextStyle(color: c.ink3)),
               Text('${cur != null ? '${int0(numOf(cur['km']))} km (${shortDate(strOf(cur['date']))})' : 'Χωρίς χιλιόμετρα'}${truthy(car['sold']) ? ' · πουλήθηκε' : ''}', style: TextStyle(color: c.ink2)),
             ]),
