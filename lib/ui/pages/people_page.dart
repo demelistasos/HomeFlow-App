@@ -41,7 +41,7 @@ class PeoplePage extends StatelessWidget {
               final last = es.isEmpty ? null : es.first;
               return Panel(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('🤝 ${x['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                  NameText('🤝 ${x['name']}'),
                   if (truthy(x['note'])) Text(strOf(x['note']), style: TextStyle(color: c.ink3)),
                   const SizedBox(height: 8),
                   _bal(context, db.personBalance(x)),
@@ -69,7 +69,7 @@ class PeoplePage extends StatelessWidget {
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
       pageHead(context, Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(tooltip: 'Όλοι', onPressed: () => app.openPerson(null), icon: const Icon(Icons.arrow_back_rounded)),
-        Flexible(child: Text('🤝 ${p['name']}')),
+        Flexible(child: NameText('🤝 ${p['name']}', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
       ]), [
         smallBtn(context, '− Πληρώσαμε για αυτούς', () => openPentry(context, app, p, 'out'), primary: true, color: c.exp),
         smallBtn(context, '+ Μας έδωσαν', () => openPentry(context, app, p, 'in'), primary: true, color: c.inc),
@@ -124,7 +124,7 @@ class PeoplePage extends StatelessWidget {
           for (final x in list)
             Panel(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('🔑 ${x.t['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                NameText('🔑 ${x.t['name']}'),
                 if (truthy(x.t['property'])) Text(strOf(x.t['property']), style: TextStyle(color: c.ink3)),
                 const SizedBox(height: 8),
                 balanceText(context, x.bal),

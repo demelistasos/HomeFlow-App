@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../app/errors.dart';
 import '../app/state.dart';
 import '../app/updater.dart';
 import 'files.dart';
@@ -113,6 +114,17 @@ class VersionPanelBody extends StatelessWidget {
             },
             child: const Text('📝 Ημερολόγιο ενημερώσεων'),
           ),
+        OutlinedButton(
+          onPressed: () async {
+            final f = File(errorLogFile(app.storage.configDir));
+            if (!f.existsSync()) {
+              app.toast('Δεν έχει γραφτεί κανένα σφάλμα ✓');
+              return;
+            }
+            await openFile(f.path); // στο κινητό ανοίγει «Κοινοποίηση», για να το στείλετε
+          },
+          child: const Text('🐞 Ημερολόγιο σφαλμάτων'),
+        ),
         if (Platform.isWindows)
           OutlinedButton(
             onPressed: () async {

@@ -89,7 +89,7 @@ class RentPage extends StatelessWidget {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(strOf(t['name']), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              NameText(strOf(t['name'])),
               Text('${truthy(t['property']) ? '${t['property']} · ' : ''}Ενοίκιο ${eur(db.currentRent(t))} τον μήνα', style: TextStyle(color: c.ink3)),
             ]),
           ),
@@ -138,7 +138,7 @@ class TenantView extends StatelessWidget {
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
       pageHead(context, Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(tooltip: 'Όλοι οι ενοικιαστές', onPressed: () => app.openTenant(null), icon: const Icon(Icons.arrow_back_rounded)),
-        Flexible(child: Text('🏠 ${t['name']}')),
+        Flexible(child: NameText('🏠 ${t['name']}', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
       ]), [
         smallBtn(context, '💶 Πλήρωσε', () => payTenant(app, t), primary: true, color: c.inc),
         smallBtn(context, '✎ Στοιχεία', () => openTenantForm(context, app, t)),
@@ -315,7 +315,7 @@ class _PowerPanel extends StatelessWidget {
       Panel(
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Text('⚡ ${cfg['name']}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            NameText('⚡ ${cfg['name']}'),
             Wrap(spacing: 8, children: [
               smallBtn(context, '+ Νέος λογαριασμός ΔΕΗ', () => openPbill(context, app, cfg), primary: true),
               smallBtn(context, '⚙️ Ρυθμίσεις', () => openPset(context, app, cfg)),

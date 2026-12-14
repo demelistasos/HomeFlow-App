@@ -83,37 +83,71 @@ class AttBlock extends StatelessWidget {
       app.toast(files.length == 1 ? 'Επισυνάφθηκε: ${files[0]['name']}' : 'Επισυνάφθηκαν ${files.length} αρχεία');
     }
 
+    Future<void> open(dynamic a) async {
+      final err = await openFile(app.storage.attPath(strOf(a['file'])));
+      if (err != null) app.toast(err == 'Το αρχείο δεν βρέθηκε.' ? 'Το αρχείο δεν βρέθηκε στον φάκελο «Συνημμένα».' : err);
+    }
+
+    Future<void> remove(dynamic a) async {
+      if (!await _confirmRemove(context)) return;
+      onChanged(items.where((x) => x['file'] != a['file']).toList());
+      await app.storage.removeAttachment(strOf(a['file']));
+      app.toast('Αφαιρέθηκε: ${strOf(a['name'])}');
+    }
+
+    // Αντικατάσταση: το νέο αρχείο μπαίνει στη θέση του παλιού, και το παλιό αφαιρείται
+    Future<void> replace(dynamic a, {bool camera = false}) async {
+      final files = await pickAttachments(app, camera: camera, title: 'Επιλέξτε το νέο αρχείο');
+      if (files.isEmpty) return;
+      final i = items.indexWhere((x) => x['file'] == a['file']);
+      final next = [...items]..removeAt(i < 0 ? items.length - 1 : i);
+      next.insertAll(i < 0 ? next.length : i, files);
+      onChanged(next);
+      await app.storage.removeAttachment(strOf(a['file']));
+      app.toast('Αντικαταστάθηκε με: ${files[0]['name']}');
+    }
+
+    // ποτέ πιο φαρδύ από την οθόνη: το όνομα κόβεται με «…» και το μενού φαίνεται πάντα
+    final maxW = (MediaQuery.sizeOf(context).width - 72).clamp(160.0, 640.0);
     return Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      for (final a in items)
-        Container(
-          decoration: BoxDecoration(color: c.paper2, borderRadius: BorderRadius.circular(999), border: Border.all(color: c.line2)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            InkWell(
-              borderRadius: BorderRadius.circular(999),
-              onTap: () async {
-                final err = await openFile(app.storage.attPath(strOf(a['file'])));
-                if (err != null) app.toast(err == 'Το αρχείο δεν βρέθηκε.' ? 'Το αρχείο δεν βρέθηκε στον φάκελο «Συνημμένα».' : err);
-              },
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 7, 6, 7),
-                child: Text('${attIcon(strOf(a['name']))} ${strOf(a['name'])}', style: const TextStyle(fontWeight: FontWeight.w600)),
-              ),
+        for (final a in items)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: maxW),
+            child: Container(
+              decoration: BoxDecoration(color: c.paper2, borderRadius: BorderRadius.circular(999), border: Border.all(color: c.line2)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () => open(a),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 7, 2, 7),
+                      child: Text('${attIcon(strOf(a['name']))} ${strOf(a['name'])}',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ),
+                  ),
+                ),
+                PopupMenuButton<String>(
+                  tooltip: 'Επιλογές αρχείου',
+                  icon: Icon(Icons.more_vert, size: 20, color: c.ink2),
+                  onSelected: (v) => switch (v) {
+                    'open' => open(a),
+                    'replace' => replace(a),
+                    'photo' => replace(a, camera: true),
+                    _ => remove(a),
+                  },
+                  itemBuilder: (_) => [
+                    const PopupMenuItem(value: 'open', child: Text('📂 Άνοιγμα')),
+                    const PopupMenuItem(value: 'replace', child: Text('🔄 Αντικατάσταση με νέο αρχείο')),
+                    if (Platform.isAndroid) const PopupMenuItem(value: 'photo', child: Text('📷 Αντικατάσταση με φωτογραφία')),
+                    const PopupMenuItem(value: 'remove', child: Text('🗑️ Αφαίρεση')),
+                  ],
+                ),
+              ]),
             ),
-            IconButton(
-              tooltip: 'Αφαίρεση',
-              visualDensity: VisualDensity.compact,
-              iconSize: 16,
-              onPressed: () async {
-                if (!await _confirmRemove(context)) return;
-                onChanged(items.where((x) => x['file'] != a['file']).toList());
-                await app.storage.removeAttachment(strOf(a['file']));
-              },
-              icon: const Icon(Icons.close),
-            ),
-          ]),
-        ),
-      OutlinedButton(onPressed: add, child: Text(addLabel)),
-      if (Platform.isAndroid) OutlinedButton(onPressed: () => add(camera: true), child: const Text('📷 Φωτογραφία')),
-    ]);
+          ),
+        OutlinedButton(onPressed: add, child: Text(addLabel)),
+        if (Platform.isAndroid) OutlinedButton(onPressed: () => add(camera: true), child: const Text('📷 Φωτογραφία')),
+      ]);
   }
 }

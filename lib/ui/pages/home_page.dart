@@ -120,8 +120,16 @@ class HomePage extends StatelessWidget {
           Text(isCurrent ? '$hello${voc.isNotEmpty ? ', $voc' : ''}' : 'Προηγούμενος μήνας', style: TextStyle(color: c.ink3, fontWeight: FontWeight.w700, fontSize: 15)),
           Row(mainAxisSize: MainAxisSize.min, children: [
             IconButton(tooltip: 'Προηγούμενος μήνας', onPressed: app.monthPrev, icon: const Icon(Icons.chevron_left_rounded, size: 30)),
-            Text(mName, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -.5)),
-            Text(' $year', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w400, color: c.ink3)),
+            // ο μήνας μικραίνει όσο χρειάζεται για να χωρά (στο κινητό με πολύ μεγάλα γράμματα)
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text.rich(TextSpan(children: [
+                  TextSpan(text: mName, style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -.5)),
+                  TextSpan(text: ' $year', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w400, color: c.ink3)),
+                ])),
+              ),
+            ),
             IconButton(tooltip: 'Επόμενος μήνας', onPressed: app.monthNext, icon: const Icon(Icons.chevron_right_rounded, size: 30)),
           ]),
         ]),

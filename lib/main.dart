@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'app/errors.dart';
 import 'app/state.dart';
 import 'app/updater.dart';
 import 'data/storage.dart';
@@ -23,7 +24,9 @@ Future<void> main(List<String> args) async {
   }
   WidgetsFlutterBinding.ensureInitialized();
   await initializeDateFormatting('el');
-  final app = AppState(await Storage.open());
+  final storage = await Storage.open();
+  installErrorLog(storage.configDir);
+  final app = AppState(storage);
   await app.init();
   runApp(HomeFlowApp(app: app));
 }
