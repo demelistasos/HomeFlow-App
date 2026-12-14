@@ -273,7 +273,7 @@ bool _alive(int pid) {
 }
 
 /// Τρέχει η ΝΕΑ έκδοση από τον προσωρινό φάκελο, χωρίς παράθυρο: βάζει τον εαυτό της στη θέση της παλιάς.
-Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, Future<void> Function(String exe)? launch, Duration wait = const Duration(milliseconds: 500)}) async {
+Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, bool Function()? othersRunning, Future<void> Function(String exe)? launch, Duration wait = const Duration(milliseconds: 500)}) async {
   final o = (jsonDecode(utf8.decode(base64.decode(arg))) as Map).cast<String, dynamic>();
   final log = UpdateLog(o['logFile'] as String);
   final appPath = o['appPath'] as String, newPath = o['newPath'] as String, exeName = o['exeName'] as String, oldPid = (o['pid'] as num).toInt();
@@ -316,9 +316,49 @@ Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, Future<v
 
   void empty(String dir) { for (final e in Directory(dir).listSync()) { e.deleteSync(recursive: true); } }
 
-  log('ολοκλήρωση: αναμονή να κλείσει η παλιά έκδοση');
-  for (var i = 0; i < 120 && alive(oldPid); i++) { await Future<void>.delayed(wait); }
-  await Future<void>.delayed(wait * 2);
+  // Μία ενημέρωση τη φορά (αν πατηθεί δύο φορές, η δεύτερη σταματά εδώ)
+  final lock = File('$appPath.ενημέρωση');
+  try {
+    if (lock.existsSync() && DateTime.now().difference(lock.lastModifiedSync()) > const Duration(minutes: 10)) lock.deleteSync();
+    lock.createSync(exclusive: true);
+  } catch (_) {
+    log('γίνεται ήδη ενημέρωση· αυτή η δεύτερη προσπάθεια σταματά');
+    return false;
+  }
+  try {
+    log('ολοκλήρωση: αναμονή να κλείσει η παλιά έκδοση');
+    for (var i = 0; i < 120 && alive(oldPid); i++) { await Future<void>.delayed(wait); }
+    // και κάθε άλλο HomeFlow που τρέχει από τον ίδιο φάκελο (κρατά κλειδωμένα τα αρχεία του)
+    final others = othersRunning ?? () => _runningFrom(appPath, exeName);
+    var open = others();
+    for (var i = 0; i < 60 && open; i++) { await Future<void>.delayed(wait); open = others(); }
+    if (open) {
+      log('ΔΕΝ έγινε η ενημέρωση: το HomeFlow είναι ακόμα ανοιχτό σε άλλο παράθυρο. Κλείστε το και πατήστε ξανά «Ενημέρωση τώρα». Δεν άλλαξε τίποτα.');
+      return false;
+    }
+    await Future<void>.delayed(wait * 2);
+    return await _replace(log, appPath, newPath, exeName, old, run, tryMany, copyDir, empty);
+  } finally {
+    try { lock.deleteSync(); } catch (_) {}
+  }
+}
+
+/// Τρέχει HomeFlow από αυτόν τον φάκελο; (εκτός από αυτό το βοηθητικό πρόγραμμα)
+bool _runningFrom(String appPath, String exeName) {
+  if (!Platform.isWindows) return false;
+  try {
+    final name = p.basenameWithoutExtension(exeName).replaceAll("'", "''");
+    final dir = appPath.replaceAll("'", "''");
+    final r = Process.runSync('powershell', ['-NoProfile', '-Command',
+        "@(Get-Process -Name '$name' -ErrorAction SilentlyContinue | Where-Object { \$_.Id -ne $pid -and \$_.Path -and \$_.Path.StartsWith('$dir\\', [StringComparison]::OrdinalIgnoreCase) }).Count"]);
+    return (int.tryParse('${r.stdout}'.trim()) ?? 0) > 0;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<bool> _replace(UpdateLog log, String appPath, String newPath, String exeName, String old, Future<void> Function(String) run,
+    Future<void> Function(String, void Function(), [int]) tryMany, void Function(String, String) copyDir, void Function(String) empty) async {
   var touched = false;
   try {
     await tryMany('αντίγραφο παλιάς έκδοσης', () { if (Directory(old).existsSync()) Directory(old).deleteSync(recursive: true); copyDir(appPath, old); }, 10);

@@ -13,6 +13,22 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     CreateAndAttachConsole();
   }
 
+  // HomeFlow ανοίγει μία φορά: αν τρέχει ήδη, φέρνουμε μπροστά το ανοιχτό παράθυρο.
+  // (Δύο ανοιχτά HomeFlow κρατούν κλειδωμένα τα αρχεία και χαλούν την ενημέρωση.)
+  // Εξαίρεση: η ολοκλήρωση ενημέρωσης, που τρέχει από τον προσωρινό φάκελο.
+  const std::wstring cmd = command_line ? command_line : L"";
+  if (cmd.find(L"--homeflow-finish-update") == std::wstring::npos) {
+    HANDLE single = ::CreateMutexW(nullptr, TRUE, L"Local\\HomeFlowSingleInstance");
+    if (single != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+      HWND other = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"HomeFlow");
+      if (other != nullptr) {
+        if (::IsIconic(other)) ::ShowWindow(other, SW_RESTORE);
+        ::SetForegroundWindow(other);
+      }
+      return EXIT_SUCCESS;
+    }
+  }
+
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);

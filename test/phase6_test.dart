@@ -109,6 +109,33 @@ void main() {
       expect(launched, p.join(app.path, 'HomeFlow.exe'));
       expect(File(p.join(tmp.path, 'log.txt')).readAsStringSync(), contains('επαναφορά παλιάς έκδοσης'));
     });
+
+    test('αν μένει ανοιχτό άλλο HomeFlow, δεν πειράζει τίποτα', () async {
+      final app = Directory(p.join(tmp.path, 'HomeFlow'))..createSync();
+      File(p.join(app.path, 'HomeFlow.exe')).writeAsStringSync('old');
+      final neu = Directory(p.join(tmp.path, 'x'))..createSync();
+      File(p.join(neu.path, 'HomeFlow.exe')).writeAsStringSync('new');
+      String? launched;
+      final ok = await finishUpdate(arg(app.path, neu.path), isAlive: (_) => false, othersRunning: () => true, launch: (e) async => launched = e, wait: Duration.zero);
+      expect(ok, isFalse);
+      expect(File(p.join(app.path, 'HomeFlow.exe')).readAsStringSync(), 'old');
+      expect(Directory('${app.path}.παλιό').existsSync(), isFalse);
+      expect(launched, isNull);
+      expect(File('${app.path}.ενημέρωση').existsSync(), isFalse); // η κλειδαριά φεύγει
+      expect(File(p.join(tmp.path, 'log.txt')).readAsStringSync(), contains('ακόμα ανοιχτό'));
+    });
+
+    test('δεύτερη ταυτόχρονη ενημέρωση σταματά', () async {
+      final app = Directory(p.join(tmp.path, 'HomeFlow'))..createSync();
+      File(p.join(app.path, 'HomeFlow.exe')).writeAsStringSync('old');
+      File('${app.path}.ενημέρωση').writeAsStringSync('');
+      final neu = Directory(p.join(tmp.path, 'x'))..createSync();
+      File(p.join(neu.path, 'HomeFlow.exe')).writeAsStringSync('new');
+      final ok = await finishUpdate(arg(app.path, neu.path), isAlive: (_) => false, othersRunning: () => false, launch: (e) async {}, wait: Duration.zero);
+      expect(ok, isFalse);
+      expect(File(p.join(app.path, 'HomeFlow.exe')).readAsStringSync(), 'old');
+      expect(File(p.join(tmp.path, 'log.txt')).readAsStringSync(), contains('γίνεται ήδη ενημέρωση'));
+    });
   });
 
   test('ειδοποιήσεις: μία τη μέρα, για σήμερα και σε 2 μέρες, μόνο από τα ανοιχτά', () {
