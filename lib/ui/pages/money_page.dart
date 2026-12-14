@@ -23,6 +23,7 @@ class MoneyPage extends StatelessWidget {
     final accs = db.openAccounts, closed = db.closedAccounts;
     final head = pageHead(context, const Text('Χρήματα'), [
       smallBtn(context, '+ Νέος λογαριασμός', () => openAccForm(context, app), primary: true),
+      if (db.cashAccounts().isEmpty) smallBtn(context, '+ 💵 Μετρητά', () => newCashAccount(context, app)),
       smallBtn(context, '📊 Excel', () => exportSummary(app)),
     ]);
     if (accs.isEmpty) {
@@ -33,7 +34,10 @@ class MoneyPage extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const Text('Εδώ βλέπετε όλα τα χρήματα μαζί: λογαριασμούς, προθεσμιακές, μετρητά.', style: TextStyle(fontSize: 18)),
             const SizedBox(height: 12),
-            smallBtn(context, '+ Νέος λογαριασμός', () => openAccForm(context, app), primary: true),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              smallBtn(context, '+ Λογαριασμός τράπεζας', () => openAccForm(context, app), primary: true),
+              smallBtn(context, '+ 💵 Μετρητά (πορτοφόλι)', () => newCashAccount(context, app)),
+            ]),
           ]),
         ),
       ]);

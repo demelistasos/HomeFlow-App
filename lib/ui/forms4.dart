@@ -269,7 +269,14 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
       title: a != null ? 'Στοιχεία λογαριασμού' : 'Νέος λογαριασμός',
       controllers: [bank, name, owner, amount],
       body: (ctx, set) => [
-        _row([
+        // πρώτα το είδος: για «Μετρητά» δεν χρειάζεται τράπεζα
+        fLabel(ctx, 'Τι είναι;'),
+        Wrap(spacing: 8, runSpacing: 8, children: [for (final (k, l, i) in accKinds) HfChip('$i $l', sel: d.kind == k, onTap: () => set(() => d.kind = k))]),
+        if (d.kind == 'cash') ...[
+          fLabel(ctx, 'Όνομα'),
+          _tf(name, hint: 'π.χ. Πορτοφόλι, Μετρητά σπιτιού', width: 320),
+          fHint(ctx, 'Γράψτε πόσα μετρητά έχετε· όταν πληρώνετε με μετρητά, διαλέξτε αυτόν τον λογαριασμό στο έξοδο.'),
+        ] else _row([
           _field(ctx, 'Τράπεζα', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _tf(bank, hint: 'π.χ. ΕΤΕ', width: 280, autofocus: a == null),
             if (banks.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Wrap(spacing: 6, runSpacing: 6, children: [for (final b in banks) HfChip(b, small: true, sel: bank.text == b, onTap: () => set(() => bank.text = b))])),
@@ -284,9 +291,7 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
           HfChip('€ Ευρώ', sel: d.currency == 'EUR', onTap: () => set(() => d.currency = 'EUR')),
           HfChip(r'$ Δολάρια', sel: d.currency == 'USD', onTap: () => set(() => d.currency = 'USD')),
         ]),
-        if (a == null) ...[fLabel(ctx, 'Υπόλοιπο σήμερα'), SizedBox(width: 260, child: AmountField(ctl: amount, big: false, suffix: curSym(d.currency), hint: '0,00'))],
-        fLabel(ctx, 'Είδος'),
-        Wrap(spacing: 8, runSpacing: 8, children: [for (final (k, l, i) in accKinds) HfChip('$i $l', sel: d.kind == k, onTap: () => set(() => d.kind = k))]),
+        if (a == null) ...[fLabel(ctx, d.kind == 'cash' ? 'Πόσα μετρητά έχετε σήμερα;' : 'Υπόλοιπο σήμερα'), SizedBox(width: 260, child: AmountField(ctl: amount, big: false, suffix: curSym(d.currency), hint: '0,00'))],
         if (d.kind == 'deposit') ...[
           fLabel(ctx, 'Πότε λήγει η προθεσμιακή;'),
           Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [

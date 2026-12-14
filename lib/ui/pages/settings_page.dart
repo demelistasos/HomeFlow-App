@@ -120,6 +120,27 @@ class SettingsPage extends StatelessWidget {
           ),
         ]),
       ),
+      Panel(
+        title: '🧩 Σελίδες που χρησιμοποιώ',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Κλείστε ό,τι δεν σας αφορά (π.χ. Χωράφι αν δεν έχετε χωράφι). Κρύβεται μόνο η σελίδα· ό,τι έχετε περάσει μένει και ξαναφαίνεται αν την ανοίξετε πάλι.',
+              style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            for (final p in pages.where((p) => AppState.optionalPages.contains(p.key)))
+              SizedBox(
+                width: 230,
+                child: Row(children: [
+                  Switch(value: app.pageOn(p.key), onChanged: (v) => app.setPageOn(p.key, v)),
+                  const SizedBox(width: 6),
+                  Icon(p.icon, size: 20, color: c.ink2),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text(p.label, style: const TextStyle(fontWeight: FontWeight.w600))),
+                ]),
+              ),
+          ]),
+        ]),
+      ),
       if (Platform.isAndroid)
         Panel(
           title: '🔔 Ειδοποιήσεις',

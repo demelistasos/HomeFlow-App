@@ -305,7 +305,6 @@ class _TxFormState extends State<TxForm> {
   late final amountCtl = TextEditingController(text: f.amountStr);
   late final noteCtl = TextEditingController(text: f.note);
   final amountFocus = FocusNode();
-  bool more = false;
   String error = '';
   Db get db => widget.app.db!;
 
@@ -336,7 +335,7 @@ class _TxFormState extends State<TxForm> {
     f.note = noteCtl.text.trim();
     final err = widget.app.saveTx(f, next: next);
     if (err != null) {
-      setState(() { error = err; if (err.contains('ημερομηνία')) more = true; });
+      setState(() => error = err);
       if (err.contains('ποσό')) amountFocus.requestFocus();
       return;
     }
@@ -385,18 +384,6 @@ class _TxFormState extends State<TxForm> {
     final ten = db.formTenant(f);
     final share = ten != null ? db.shareOf(ten) : 100;
     final covers = db.coverOptions(f, amt);
-    final acc = db.accById(f.accountId);
-    final dLbl = !f.dayKnown ? months[int.parse(f.date.substring(5, 7)) - 1] : f.date == today ? 'Σήμερα' : f.date == yest ? 'Χθες' : shortDate(f.date);
-    final nAtt = (f.attachments ?? const []).length;
-    final pills = [
-      ('📅', dLbl),
-      if (db.payAccounts().isNotEmpty) (isExp ? '💳' : '🏦', acc != null ? db.accLabel(acc) : 'Χωρίς λογαριασμό'),
-      if (persons.isNotEmpty) ('👤', f.person.isEmpty ? 'Όλοι' : f.person),
-      if (f.method.isNotEmpty) ('🪙', f.method),
-      if (nAtt > 0) ('📎', '$nAtt'),
-      if (f.planned) ('⏳', 'Δεν έγινε ακόμα'),
-      if (f.makeRecurring) ('🔁', 'Κάθε μήνα'),
-    ];
     final title = f.tenantId.isNotEmpty && isRentCat
         ? (f.id != null ? 'Αλλαγή πληρωμής ενοικίου' : 'Πληρωμή ενοικίου')
         : f.id != null ? (isExp ? 'Αλλαγή εξόδου' : 'Αλλαγή εσόδου') : (isExp ? 'Νέο έξοδο' : 'Νέο έσοδο');
@@ -459,33 +446,8 @@ class _TxFormState extends State<TxForm> {
             for (final n in notes.take(4)) HfChip(n, small: true, sel: n == noteCtl.text.trim(), onTap: () => setState(() => noteCtl.text = noteCtl.text.trim() == n ? '' : n)),
           ]),
         ),
-      // ---------- σύνοψη και «Αλλαγή» ----------
-      const SizedBox(height: 14),
-      Material(
-        color: c.soft,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: c.line2)),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () => setState(() => more = !more),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            child: Row(children: [
-              Expanded(
-                child: Wrap(spacing: 8, runSpacing: 6, children: [
-                  for (final (i, t) in pills)
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(color: c.dark ? const Color(0x22FFFFFF) : Colors.white, borderRadius: BorderRadius.circular(20)),
-                      child: Text('$i $t', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-                    ),
-                ]),
-              ),
-              Text(more ? 'Λιγότερα ▴' : 'Αλλαγή ▾', style: TextStyle(color: c.brand, fontWeight: FontWeight.w800)),
-            ]),
-          ),
-        ),
-      ),
-      if (more) ...[
+      // ---------- πότε, λογαριασμός, ποιος, πώς, έγγραφο: πάντα φανερά (όχι πίσω από «Αλλαγή») ----------
+      ...[
         _label(context, '📅 Πότε;'),
         Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           HfChip('Σήμερα', sel: f.dayKnown && f.date == today, onTap: () => setState(() { f.date = today; f.dayKnown = true; })),
