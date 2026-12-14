@@ -105,9 +105,17 @@ Widget _tf(TextEditingController ctl, {String hint = '', bool number = false, bo
       if (decimal) FilteringTextInputFormatter.allow(RegExp(r'[0-9,.+\-*/() ]')),
     ],
     textCapitalization: upper ? TextCapitalization.characters : TextCapitalization.none,
-    decoration: InputDecoration(hintText: hint, suffixText: suffix),
+    decoration: InputDecoration(hintText: hint),
   );
-  return width == null ? f : SizedBox(width: width, child: f);
+  final box = width == null ? f : SizedBox(width: width, child: f);
+  if (suffix == null) return box;
+  // η μονάδα («του μήνα», «%», «€») δίπλα στο κουτί και όχι μέσα του:
+  // στο κινητό, με μεγάλα γράμματα, μέσα στο κουτί έπιανε όλο τον χώρο και δεν γραφόταν ο αριθμός
+  return Row(mainAxisSize: MainAxisSize.min, children: [
+    width == null ? Flexible(child: f) : box,
+    const SizedBox(width: 8),
+    Text(suffix, style: const TextStyle(fontWeight: FontWeight.w600)),
+  ]);
 }
 
 Widget _field(BuildContext context, String label, Widget child, {double? width}) => SizedBox(
@@ -204,7 +212,7 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
         ]),
         _row([
           _field(ctx, 'Ενοίκιο τον μήνα', AmountField(ctl: rent, big: false, hint: '0,00'), width: 220),
-          _field(ctx, 'Πληρώνει συνήθως στις', _tf(due, number: true, width: 90, suffix: 'του μήνα'), width: 200),
+          _field(ctx, 'Πληρώνει συνήθως στις', _tf(due, number: true, width: 72, suffix: 'του μήνα'), width: 220),
         ]),
         if (d.id != null) fHint(ctx, 'Αν αλλάξει το ενοίκιο, το νέο μετράει από αυτόν τον μήνα. Οι παλιοί μήνες μένουν όπως ήταν.'),
         fLabel(ctx, 'Πόσο από το ενοίκιο είναι δικό μας;'),
