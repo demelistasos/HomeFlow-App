@@ -270,7 +270,25 @@ class AppState extends ChangeNotifier {
   static const optionalPages = ['rent', 'money', 'recurring', 'tax', 'people', 'cars', 'field', 'year', 'history'];
   List<String> get hiddenPages => [for (final x in (db?.settings['hiddenPages'] as List?) ?? const []) '$x'];
   bool pageOn(String k) => !hiddenPages.contains(k);
-  List<PageInfo> get shownPages => [for (final p in pages) if (pageOn(p.key)) p];
+  /// Όλες οι σελίδες με τη σειρά που διάλεξε ο χρήστης (Ρυθμίσεις → σύρσιμο)· οι Ρυθμίσεις πάντα τελευταίες.
+  /// Στο κινητό οι 4 πρώτες μπαίνουν στην κάτω μπάρα.
+  List<PageInfo> get orderedPages {
+    final order = [for (final x in (db?.settings['pageOrder'] as List?) ?? const []) '$x'];
+    final rest = pages.where((p) => p.key != 'settings').toList();
+    int pos(PageInfo p) { final i = order.indexOf(p.key); return i < 0 ? 1000 + pages.indexOf(p) : i; }
+    rest.sort((a, b) => pos(a).compareTo(pos(b)));
+    return [...rest, pages.last];
+  }
+  List<PageInfo> get shownPages => [for (final p in orderedPages) if (pageOn(p.key)) p];
+  void movePage(int from, int to) {
+    final keys = [for (final p in orderedPages) if (p.key != 'settings') p.key];
+    if (from < 0 || from >= keys.length) return;
+    final k = keys.removeAt(from);
+    keys.insert(to.clamp(0, keys.length), k);
+    db!.settings['pageOrder'] = keys;
+    changed();
+  }
+  void resetPageOrder() { db!.settings.remove('pageOrder'); changed(); }
   void setPageOn(String k, bool on) {
     final h = hiddenPages..remove(k);
     if (!on) h.add(k);

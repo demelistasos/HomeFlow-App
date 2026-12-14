@@ -23,7 +23,6 @@ import 'theme.dart';
 import 'widgets.dart';
 
 /// Οι σελίδες της κάτω μπάρας στο κινητό. Οι υπόλοιπες είναι στο «Περισσότερα».
-const mobileMain = ['home', 'list', 'rent', 'money'];
 
 class Shell extends StatelessWidget {
   const Shell({super.key, required this.app});
@@ -206,10 +205,7 @@ class _BottomBar extends StatelessWidget {
   Widget build(BuildContext context) {
     // οι 4 κύριες σελίδες· αν κάποια είναι κρυμμένη, μπαίνει η επόμενη που χρησιμοποιείτε
     final shown = app.shownPages;
-    final main = [
-      for (final k in mobileMain) ...shown.where((p) => p.key == k),
-      ...shown.where((p) => !mobileMain.contains(p.key) && p.key != 'settings'),
-    ].take(4).toList();
+    final main = shown.where((p) => p.key != 'settings').take(4).toList();
     final idx = main.indexWhere((p) => p.key == app.page);
     return NavigationBar(
       selectedIndex: idx >= 0 ? idx : main.length,

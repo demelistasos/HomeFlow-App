@@ -121,25 +121,55 @@ class SettingsPage extends StatelessWidget {
         ]),
       ),
       Panel(
-        title: '🧩 Σελίδες που χρησιμοποιώ',
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Κλείστε ό,τι δεν σας αφορά (π.χ. Χωράφι αν δεν έχετε χωράφι). Κρύβεται μόνο η σελίδα· ό,τι έχετε περάσει μένει και ξαναφαίνεται αν την ανοίξετε πάλι.',
-              style: TextStyle(color: c.ink3)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 8, runSpacing: 4, children: [
-            for (final p in pages.where((p) => AppState.optionalPages.contains(p.key)))
-              SizedBox(
-                width: 230,
-                child: Row(children: [
-                  Switch(value: app.pageOn(p.key), onChanged: (v) => app.setPageOn(p.key, v)),
-                  const SizedBox(width: 6),
-                  Icon(p.icon, size: 20, color: c.ink2),
-                  const SizedBox(width: 6),
-                  Flexible(child: Text(p.label, style: const TextStyle(fontWeight: FontWeight.w600))),
-                ]),
+        title: '🧩 Σελίδες: ποιες και με ποια σειρά',
+        child: Builder(builder: (context) {
+          final list = app.orderedPages.where((p) => p.key != 'settings').toList();
+          final bar = app.shownPages.where((p) => p.key != 'settings').take(4).map((p) => p.key).toSet();
+          final phone = MediaQuery.sizeOf(context).width < 760;
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(
+                'Σύρετε από το ☰ για να βάλετε πρώτα ό,τι σας είναι πιο σημαντικό${phone ? ' (οι 4 πρώτες μπαίνουν στην κάτω μπάρα)' : ''}. '
+                'Με τον διακόπτη κρύβετε ό,τι δεν σας αφορά (π.χ. Χωράφι)· ό,τι έχετε περάσει μένει και ξαναφαίνεται αν την ανοίξετε πάλι.',
+                style: TextStyle(color: c.ink3)),
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: ReorderableListView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                onReorder: (from, to) => app.movePage(from, to > from ? to - 1 : to),
+                children: [
+                  for (final (i, p) in list.indexed)
+                    Material(
+                      key: ValueKey(p.key),
+                      color: Colors.transparent,
+                      child: Row(children: [
+                        ReorderableDragStartListener(
+                          index: i,
+                          child: Padding(padding: const EdgeInsets.all(10), child: Icon(Icons.drag_handle_rounded, color: c.ink3)),
+                        ),
+                        Icon(p.icon, size: 22, color: app.pageOn(p.key) ? c.ink2 : c.ink3),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text.rich(TextSpan(children: [
+                            TextSpan(text: p.label, style: TextStyle(fontWeight: FontWeight.w600, color: app.pageOn(p.key) ? null : c.ink3)),
+                            if (phone && bar.contains(p.key)) TextSpan(text: '  · κάτω μπάρα', style: TextStyle(fontSize: 12.5, color: c.brand)),
+                          ])),
+                        ),
+                        if (AppState.optionalPages.contains(p.key))
+                          Switch(value: app.pageOn(p.key), onChanged: (v) => app.setPageOn(p.key, v))
+                        else
+                          const SizedBox(width: 60),
+                      ]),
+                    ),
+                ],
               ),
-          ]),
-        ]),
+            ),
+            if (app.db!.settings['pageOrder'] != null)
+              TextButton(onPressed: app.resetPageOrder, child: const Text('↺ Αρχική σειρά')),
+          ]);
+        }),
       ),
       if (Platform.isAndroid)
         Panel(
