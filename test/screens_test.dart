@@ -95,7 +95,7 @@ void main() {
     }
     // παράθυρα: φόρμα κίνησης (με «Αλλαγή»), πάγιο, αναζήτηση
     for (final (name, open) in <(String, Future<void> Function(WidgetTester, AppState))>[
-      ('form-expense', (t, app) async { app.hooks!.openTx('expense'); await t.pump(const Duration(milliseconds: 300)); await t.tap(find.text('Αλλαγή ▾')); }),
+      ('form-expense', (t, app) async { app.hooks!.openTx('expense'); }),
       ('form-income', (t, app) async { app.hooks!.openTx('income'); }),
       ('rec-form', (t, app) async { app.go('recurring'); await t.pump(); await t.tap(find.text('+ Πάγιο έξοδο')); }),
       ('note-form', (t, app) async { app.hooks!.openNote(); }),

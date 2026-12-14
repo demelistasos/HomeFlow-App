@@ -324,6 +324,8 @@ extension Phase4 on Db {
 
   /// Νέος λογαριασμός ή αλλαγή στοιχείων
   String? saveAcc(AccDraft d) {
+    // Μετρητά: χωρίς τράπεζα· αν δεν γράψατε όνομα, λέγεται «Μετρητά»
+    if (d.kind == 'cash') { d.bank = ''; if (d.name.isEmpty) d.name = 'Μετρητά'; }
     if (d.name.isEmpty && d.bank.isEmpty) return 'Γράψτε τράπεζα ή όνομα λογαριασμού.';
     final mat = d.kind == 'deposit' ? d.maturity : '';
     if (d.id != null) {

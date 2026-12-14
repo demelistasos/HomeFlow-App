@@ -40,8 +40,8 @@ class Shell extends StatelessWidget {
       const SingleActivator(LogicalKeyboardKey.keyK, control: true): () => openSearchPalette(context, app),
       const SingleActivator(LogicalKeyboardKey.f1): () => openHelp(context),
       const SingleActivator(LogicalKeyboardKey.keyP, control: true): () => exportSummary(app),
-      for (var i = 0; i < 9 && i < pages.length - 1; i++)
-        SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i), control: true): () => app.go(pages[i].key),
+      for (var i = 0; i < 9 && i < app.shownPages.length - 1; i++)
+        SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i), control: true): () => app.go(app.shownPages[i].key),
       const SingleActivator(LogicalKeyboardKey.digit0, control: true): () => app.go('settings'),
     };
     return CallbackShortcuts(
@@ -137,7 +137,7 @@ class _Sidebar extends StatelessWidget {
           const SizedBox(height: 8),
           Expanded(
             child: ListView(children: [
-              for (var i = 0; i < pages.length; i++) _navItem(context, pages[i], i),
+              for (final (i, p) in app.shownPages.indexed) _navItem(context, p, i),
             ]),
           ),
           FilledButton(style: FilledButton.styleFrom(backgroundColor: c.exp, padding: const EdgeInsets.all(15)), onPressed: () => onNew('expense'),
@@ -204,11 +204,16 @@ class _BottomBar extends StatelessWidget {
   final AppState app;
   @override
   Widget build(BuildContext context) {
-    final main = [for (final k in mobileMain) pages.firstWhere((p) => p.key == k)];
-    final idx = mobileMain.indexOf(app.page);
+    // οι 4 κύριες σελίδες· αν κάποια είναι κρυμμένη, μπαίνει η επόμενη που χρησιμοποιείτε
+    final shown = app.shownPages;
+    final main = [
+      for (final k in mobileMain) ...shown.where((p) => p.key == k),
+      ...shown.where((p) => !mobileMain.contains(p.key) && p.key != 'settings'),
+    ].take(4).toList();
+    final idx = main.indexWhere((p) => p.key == app.page);
     return NavigationBar(
       selectedIndex: idx >= 0 ? idx : main.length,
-      onDestinationSelected: (i) => i < main.length ? app.go(main[i].key) : _more(context),
+      onDestinationSelected: (i) => i < main.length ? app.go(main[i].key) : _more(context, main),
       destinations: [
         for (final p in main) NavigationDestination(icon: Icon(p.icon), label: p.label),
         const NavigationDestination(icon: Icon(Icons.more_horiz_rounded), label: 'Περισσότερα'),
@@ -216,7 +221,7 @@ class _BottomBar extends StatelessWidget {
     );
   }
 
-  void _more(BuildContext context) {
+  void _more(BuildContext context, List<PageInfo> main) {
     final c = context.hf;
     showModalBottomSheet<void>(
       context: context,
@@ -228,7 +233,7 @@ class _BottomBar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
           childAspectRatio: 1.3,
           children: [
-            for (final p in pages.where((p) => !mobileMain.contains(p.key)))
+            for (final p in app.shownPages.where((p) => !main.any((m) => m.key == p.key)))
               InkWell(
                 borderRadius: BorderRadius.circular(16),
                 onTap: () { Navigator.pop(ctx); app.go(p.key); },

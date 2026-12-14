@@ -265,6 +265,20 @@ class AppState extends ChangeNotifier {
   }
 
   // ---------- πλοήγηση ----------
+  /// Σελίδες που μπορούν να κρυφτούν (Ρυθμίσεις → «Σελίδες που χρησιμοποιώ»), π.χ. Χωράφι, Ενοίκια.
+  /// Κρύβεται μόνο η σελίδα· τα στοιχεία της μένουν και ξαναφαίνονται αν την ενεργοποιήσετε.
+  static const optionalPages = ['rent', 'money', 'recurring', 'tax', 'people', 'cars', 'field', 'year', 'history'];
+  List<String> get hiddenPages => [for (final x in (db?.settings['hiddenPages'] as List?) ?? const []) '$x'];
+  bool pageOn(String k) => !hiddenPages.contains(k);
+  List<PageInfo> get shownPages => [for (final p in pages) if (pageOn(p.key)) p];
+  void setPageOn(String k, bool on) {
+    final h = hiddenPages..remove(k);
+    if (!on) h.add(k);
+    db!.settings['hiddenPages'] = h;
+    if (!on && page == k) page = 'home';
+    changed();
+  }
+
   void go(String p, {String? tab}) {
     if (p != page) { tenantId = null; personId = null; carId = null; }
     page = p;
