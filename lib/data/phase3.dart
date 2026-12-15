@@ -103,7 +103,7 @@ const carTypes = [('🚗', 'Επιβατικό'), ('🚙', 'SUV / τζιπ'), ('
 extension Phase3 on Db {
   // ======================= κοινά =======================
   J _expenseTx(String date, double amount, String categoryId, String note, {String person = '', String accountId = ''}) => {
-        'id': uid(), 'date': date, 'dayKnown': true, 'type': 'expense', 'amount': amount, 'categoryId': categoryId, 'note': note, 'person': person, 'method': '',
+        'id': uid(), 'date': date, 'dayKnown': true, 'type': 'expense', 'amount': amount, 'categoryId': categoryId, 'note': note, 'person': person, 'method': methodForAcc('', accountId, ''),
         'planned': false, 'tenantId': '', 'recurringId': '', 'source': 'app', 'created': DateTime.now().toUtc().toIso8601String(),
         if (accountId.isNotEmpty) 'accountId': accountId,
       };
@@ -237,7 +237,8 @@ extension Phase3 on Db {
       ..tenantId = strOf(t['id'])
       ..amountStr = suggest != 0 ? amtStr(suggest) : ''
       ..date = todayStr()
-      ..accountId = suggestAcc(rentCatId());
+      ..accountId = suggestAcc(rentCatId())
+      ..method = methodForAcc('', suggestAcc(rentCatId()), '');
   }
 
   // ======================= ΔΕΗ: μοίρασμα λογαριασμού με υπομετρητή =======================

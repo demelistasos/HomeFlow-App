@@ -31,7 +31,7 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
 
     List<String> barLabels() => tester.widgetList<NavigationDestination>(find.byType(NavigationDestination)).map((d) => d.label).toList();
-    expect(barLabels(), ['Ο μήνας', 'Κινήσεις', 'Ενοίκια', 'Χρήματα', 'Περισσότερα']);
+    expect(barLabels(), ['Αρχική', 'Κινήσεις', 'Ενοίκια', 'Λογαριασμοί', 'Περισσότερα']);
 
     app.go('settings');
     app.setTab('settings', 'general');
@@ -62,7 +62,7 @@ void main() {
     app.resetPageOrder();
     app.setPageOn('field', true);
     await tester.pump(const Duration(milliseconds: 300));
-    expect(barLabels(), ['Ο μήνας', 'Κινήσεις', 'Ενοίκια', 'Χρήματα', 'Περισσότερα']);
+    expect(barLabels(), ['Αρχική', 'Κινήσεις', 'Ενοίκια', 'Λογαριασμοί', 'Περισσότερα']);
     expect(tester.takeException(), isNull);
   });
 }

@@ -27,16 +27,16 @@ class PageInfo {
 }
 
 const pages = [
-  PageInfo('home', 'Ο μήνας', Icons.home_rounded, 1),
+  PageInfo('home', 'Αρχική', Icons.home_rounded, 1),
   PageInfo('list', 'Κινήσεις', Icons.receipt_long_rounded, 2),
   PageInfo('rent', 'Ενοίκια', Icons.key_rounded, 3),
-  PageInfo('money', 'Χρήματα', Icons.account_balance_wallet_rounded, 4),
+  PageInfo('money', 'Λογαριασμοί', Icons.account_balance_wallet_rounded, 4),
   PageInfo('recurring', 'Πάγια', Icons.repeat_rounded, 2),
   PageInfo('tax', 'Εφορία', Icons.account_balance_rounded, 3),
   PageInfo('people', 'Οφειλές', Icons.handshake_rounded, 3),
   PageInfo('cars', 'Αυτοκίνητα', Icons.directions_car_rounded, 3),
   PageInfo('field', 'Χωράφι', Icons.grass_rounded, 3),
-  PageInfo('year', 'Η χρονιά', Icons.calendar_month_rounded, 4),
+  PageInfo('year', 'Έτος', Icons.calendar_month_rounded, 4),
   PageInfo('history', 'Ιστορικό', Icons.show_chart_rounded, 4),
   PageInfo('settings', 'Ρυθμίσεις', Icons.tune_rounded, 1),
 ];
@@ -223,7 +223,8 @@ class AppState extends ChangeNotifier {
   void refresh() => notifyListeners();
 
   // ---------- πρώτο άνοιγμα ----------
-  Future<void> startFresh() async { db = Db(defaultData()); await persist(); page = 'home'; notifyListeners(); }
+  /// Και τα καινούργια δεδομένα περνούν από το normalize: αλλιώς λείπουν κομμάτια (π.χ. χωράφι) μέχρι την επόμενη εκκίνηση.
+  Future<void> startFresh() async { db = Db(normalize(defaultData())); await persist(); page = 'home'; notifyListeners(); }
 
   Future<void> loadDemo() async {
     final text = await rootBundle.loadString('assets/demo/demo-data.json');

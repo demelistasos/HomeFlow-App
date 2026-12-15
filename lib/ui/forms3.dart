@@ -200,6 +200,7 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
   final d = db.tenantDraft(t);
   final name = TextEditingController(text: d.name), prop = TextEditingController(text: d.property), rent = TextEditingController(text: d.rentStr);
   final due = TextEditingController(text: '${d.dueDay}'), share = TextEditingController(text: d.shareStr), opening = TextEditingController(text: d.openingStr), note = TextEditingController(text: d.note);
+  var more = false; // «Περισσότερα στοιχεία»
   return _show(
     context,
     FormShell(
@@ -215,37 +216,58 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
           _field(ctx, 'Ημέρα πληρωμής', _tf(due, number: true, width: 72, suffix: 'κάθε μήνα'), width: 220),
         ]),
         if (d.id != null) fHint(ctx, 'Αν αλλάξει το ενοίκιο, το νέο ποσό ισχύει από τον τρέχοντα μήνα. Οι προηγούμενοι μήνες δεν αλλάζουν.'),
-        fLabel(ctx, 'Μερίδιό μας στο ενοίκιο'),
-        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          _tf(share, number: true, width: 90, suffix: '%'),
-          HfChip('Όλο (100%)', sel: share.text == '100', onTap: () => set(() => share.text = '100')),
-          HfChip('Μισό (50%)', sel: share.text == '50', onTap: () => set(() => share.text = '50')),
-        ]),
-        fHint(ctx, 'Σε ακίνητο με συνιδιοκτησία, στα έσοδα καταχωρείται μόνο το μερίδιό μας από κάθε πληρωμή. Η οφειλή του ενοικιαστή υπολογίζεται πάντα στο συνολικό ενοίκιο.'),
-        _row([
-          _field(ctx, 'Μήνας έναρξης', _monthBtn(ctx, d.start, (m) => set(() => d.start = m), title: 'Μήνας έναρξης')),
-          _field(ctx, 'Προηγούμενη οφειλή', _tf(opening, decimal: true, width: 160, hint: '0', suffix: '€'), width: 200),
-        ]),
-        fHint(ctx, 'Αν δεν υπάρχει οφειλή, αφήστε το κενό.'),
-        _row([
-          _field(ctx, 'Λήξη συμβολαίου (προαιρετικά)', Wrap(spacing: 4, children: [
-            _dayBtn(ctx, d.leaseEnd, (v) => set(() => d.leaseEnd = v), empty: '—'),
-            if (d.leaseEnd.isNotEmpty) IconButton(tooltip: 'Χωρίς', onPressed: () => set(() => d.leaseEnd = ''), icon: const Icon(Icons.close_rounded)),
-          ])),
-          _field(ctx, 'Επόμενη αναπροσαρμογή (προαιρετικά)', Wrap(spacing: 4, children: [
-            _dayBtn(ctx, d.adjust, (v) => set(() => d.adjust = v), empty: '—'),
-            if (d.adjust.isNotEmpty) IconButton(tooltip: 'Χωρίς', onPressed: () => set(() => d.adjust = ''), icon: const Icon(Icons.close_rounded)),
-          ])),
-        ]),
-        fHint(ctx, 'Θα εμφανιστεί υπενθύμιση έναν μήνα πριν.'),
-        fLabel(ctx, 'Σημείωση (προαιρετικά)'),
-        _tf(note),
-        if (d.id != null) ...[
-          fLabel(ctx, 'Αποχώρηση: τελευταίος μήνας χρέωσης'),
-          Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            _monthBtn(ctx, d.end, (m) => set(() => d.end = m), empty: 'Χωρίς αποχώρηση'),
-            if (d.end.isNotEmpty) TextButton(onPressed: () => set(() => d.end = ''), child: const Text('✕ Χωρίς αποχώρηση')),
+        const SizedBox(height: 14),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            onPressed: () => set(() => more = !more),
+            icon: Icon(more ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+            label: Text(more ? 'Λιγότερα στοιχεία' : 'Περισσότερα στοιχεία'),
+          ),
+        ),
+        // κλειστό: φαίνεται τι ισχύει, για να μη μένει κάτι κρυφό
+        if (!more)
+          fHint(ctx, [
+            if (d.start.length == 7) 'Έναρξη: ${ymLabel(d.start)}',
+            'μερίδιο ${share.text.trim().isEmpty ? '100' : share.text.trim()}%',
+            if (opening.text.trim().isNotEmpty && opening.text.trim() != '0') 'προηγούμενη οφειλή ${opening.text.trim()} €',
+            if (d.leaseEnd.isNotEmpty) 'λήξη συμβολαίου ${shortDate(d.leaseEnd)}',
+            if (d.adjust.isNotEmpty) 'αναπροσαρμογή ${shortDate(d.adjust)}',
+            if (d.end.isNotEmpty) 'αποχώρηση ${ymLabel(d.end)}',
+          ].join(' · ')),
+        if (more) ...[
+          fLabel(ctx, 'Μερίδιό μας στο ενοίκιο'),
+          Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            _tf(share, number: true, width: 90, suffix: '%'),
+            HfChip('Όλο (100%)', sel: share.text == '100', onTap: () => set(() => share.text = '100')),
+            HfChip('Μισό (50%)', sel: share.text == '50', onTap: () => set(() => share.text = '50')),
           ]),
+          fHint(ctx, 'Σε ακίνητο με συνιδιοκτησία, στα έσοδα καταχωρείται μόνο το μερίδιό μας από κάθε πληρωμή. Η οφειλή του ενοικιαστή υπολογίζεται πάντα στο συνολικό ενοίκιο.'),
+          _row([
+            _field(ctx, 'Μήνας έναρξης', _monthBtn(ctx, d.start, (m) => set(() => d.start = m), title: 'Μήνας έναρξης')),
+            _field(ctx, 'Προηγούμενη οφειλή', _tf(opening, decimal: true, width: 160, hint: '0', suffix: '€'), width: 200),
+          ]),
+          fHint(ctx, 'Αν δεν υπάρχει οφειλή, αφήστε το κενό.'),
+          _row([
+            _field(ctx, 'Λήξη συμβολαίου (προαιρετικά)', Wrap(spacing: 4, children: [
+              _dayBtn(ctx, d.leaseEnd, (v) => set(() => d.leaseEnd = v), empty: '—'),
+              if (d.leaseEnd.isNotEmpty) IconButton(tooltip: 'Χωρίς', onPressed: () => set(() => d.leaseEnd = ''), icon: const Icon(Icons.close_rounded)),
+            ])),
+            _field(ctx, 'Επόμενη αναπροσαρμογή (προαιρετικά)', Wrap(spacing: 4, children: [
+              _dayBtn(ctx, d.adjust, (v) => set(() => d.adjust = v), empty: '—'),
+              if (d.adjust.isNotEmpty) IconButton(tooltip: 'Χωρίς', onPressed: () => set(() => d.adjust = ''), icon: const Icon(Icons.close_rounded)),
+            ])),
+          ]),
+          fHint(ctx, 'Θα εμφανιστεί υπενθύμιση έναν μήνα πριν.'),
+          fLabel(ctx, 'Σημείωση (προαιρετικά)'),
+          _tf(note),
+          if (d.id != null) ...[
+            fLabel(ctx, 'Αποχώρηση: τελευταίος μήνας χρέωσης'),
+            Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              _monthBtn(ctx, d.end, (m) => set(() => d.end = m), empty: 'Χωρίς αποχώρηση'),
+              if (d.end.isNotEmpty) TextButton(onPressed: () => set(() => d.end = ''), child: const Text('✕ Χωρίς αποχώρηση')),
+            ]),
+          ],
         ],
       ],
       onSave: () {
@@ -258,7 +280,7 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
           ..openingStr = opening.text.trim()
           ..note = note.text.trim();
         final err = db.saveTenant(d);
-        if (err != null) return err;
+        if (err != null) { if (d.name.isNotEmpty && !err.contains('ενοίκιο')) more = true; return err; } // το λάθος μπορεί να είναι στα κρυφά πεδία
         app.changed();
         app.toast(d.id != null ? 'Τα στοιχεία αποθηκεύτηκαν.' : 'Νέος ενοικιαστής: ${d.name}');
         return null;

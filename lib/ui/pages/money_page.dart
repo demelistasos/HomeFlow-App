@@ -21,7 +21,7 @@ class MoneyPage extends StatelessWidget {
     final c = context.hf;
     final db = app.db!;
     final accs = db.openAccounts, closed = db.closedAccounts;
-    final head = pageHead(context, const Text('Χρήματα'), [
+    final head = pageHead(context, const Text('Λογαριασμοί'), [
       smallBtn(context, '+ Νέος λογαριασμός', () => openAccForm(context, app), primary: true),
       if (db.cashAccounts().isEmpty) smallBtn(context, '+ 💵 Μετρητά', () => newCashAccount(context, app)),
       smallBtn(context, '📊 Excel', () => exportSummary(app)),

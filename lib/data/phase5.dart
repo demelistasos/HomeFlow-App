@@ -340,7 +340,7 @@ extension Phase5 on Db {
     // Χρήματα
     if (accounts.isNotEmpty) {
       final rate = settings['usdPerEur'] == null ? 'undefined' : jsNum(settings['usdPerEur']).replaceFirst('.', ',');
-      final rows = xHeadRows('Χρήματα', 'Τελευταίο υπόλοιπο κάθε λογαριασμού. Ισοτιμία: 1 € = $rate \$');
+      final rows = xHeadRows('Λογαριασμοί', 'Τελευταίο υπόλοιπο κάθε λογαριασμού. Ισοτιμία: 1 € = $rate \$');
       rows.add(['Είδος', 'Τράπεζα', 'Λογαριασμός', 'Δικαιούχος', 'Νόμισμα', 'Υπόλοιπο', 'Ημερομηνία', 'Σε €'].map(xh).toList());
       double tot = 0;
       for (final (k, l, _) in accKinds) {
@@ -352,7 +352,7 @@ extension Phase5 on Db {
         }
       }
       rows.add([xtt('Σύνολο σε €'), null, null, null, null, null, null, xmb(tot)]);
-      sheets.add(XSheet('Χρήματα', rows, [24, 14, 22, 14, 9, 15, 12, 15], freeze: 4, key: 'money'));
+      sheets.add(XSheet('Λογαριασμοί', rows, [24, 14, 22, 14, 9, 15, 12, 15], freeze: 4, key: 'money'));
     }
     // Ανά άτομο
     {

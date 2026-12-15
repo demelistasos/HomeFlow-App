@@ -324,6 +324,9 @@ class _TxFormState extends State<TxForm> {
 
   bool get isExp => f.type == 'expense';
 
+  /// Αλλάζει τον λογαριασμό· αν είναι τα μετρητά, συμπληρώνεται και ο τρόπος πληρωμής
+  void _setAcc(String v) { f.method = db.methodForAcc(f.accountId, v, f.method); f.accountId = v; }
+
   Future<void> _close() async {
     if (f.id == null && (f.amountStr.isNotEmpty || f.categoryId.isNotEmpty)) {
       if (!await confirmBox(context, 'Να κλείσει χωρίς αποθήκευση;', body: 'Οι αλλαγές δεν θα αποθηκευτούν.', ok: 'Ναι, κλείσιμο', danger: true)) { amountFocus.requestFocus(); return; }
@@ -404,7 +407,7 @@ class _TxFormState extends State<TxForm> {
         onSelect: (id) => setState(() {
           f.categoryId = id;
           error = '';
-          if (f.id == null && !f.accTouched) f.accountId = db.suggestAcc(id);
+          if (f.id == null && !f.accTouched) _setAcc(db.suggestAcc(id));
         }),
         more: few
             ? OutlinedButton(
@@ -458,14 +461,18 @@ class _TxFormState extends State<TxForm> {
           }),
         ]),
         if (!f.dayKnown) _hint(context, 'Από το Excel: ξέρουμε μόνο τον μήνα (${months[int.parse(f.date.substring(5, 7)) - 1]}).'),
-        AccPicker(db: db, type: f.type, sel: f.accountId, onSelect: (v) => setState(() { f.accountId = v; f.accTouched = true; })),
+        AccPicker(db: db, type: f.type, sel: f.accountId, onSelect: (v) => setState(() { _setAcc(v); f.accTouched = true; })),
         if (persons.isNotEmpty) ...[
           _label(context, '👤 Πρόσωπο'),
           Wrap(spacing: 8, runSpacing: 8, children: [for (final p in ['', ...persons]) HfChip(p.isEmpty ? 'Κοινό' : p, sel: f.person == p, onTap: () => setState(() => f.person = p))]),
         ],
         if (methods.isNotEmpty) ...[
           _label(context, '🪙 Τρόπος πληρωμής'),
-          Wrap(spacing: 8, runSpacing: 8, children: [for (final m in ['', ...methods]) HfChip(m.isEmpty ? '—' : m, sel: f.method == m, onTap: () => setState(() => f.method = m))]),
+          Wrap(spacing: 8, runSpacing: 8, children: [for (final m in ['', ...methods]) HfChip(m.isEmpty ? '—' : m, sel: f.method == m, onTap: () => setState(() {
+            f.method = m;
+            final a = db.accForMethod(f.accountId, m);
+            if (a != f.accountId) { f.accountId = a; f.accTouched = true; }
+          }))]),
         ],
         _label(context, '📎 Συνημμένα έγγραφα'),
         AttBlock(app: widget.app, list: f.attachments ?? const [], title: 'Επιλέξτε αρχείο (π.χ. απόδειξη, λογαριασμός)', onChanged: (n) => setState(() => f.attachments = n)),
@@ -583,7 +590,7 @@ class _RecFormState extends State<RecForm> {
               controlAffinity: ListTileControlAffinity.leading,
               value: d.variable,
               onChanged: (v) => setState(() => d.variable = v == true),
-              title: const Text('Μεταβλητό ποσό (π.χ. ΔΕΗ). Το ακριβές ποσό ζητείται όταν πατάτε «✓ Έγινε».'),
+              title: const Text('Μεταβλητό ποσό (π.χ. ΔΕΗ). Το ακριβές ποσό ζητείται όταν πατάτε «✓ Καταχώρηση».'),
             ),
             _label(context, 'Κατηγορία'),
             CatGrid(cats: db.formCats(d.type, d.categoryId), sel: d.categoryId, color: col, onSelect: (id) => setState(() { d.categoryId = id; error = ''; })),
@@ -622,8 +629,8 @@ class _RecFormState extends State<RecForm> {
               Wrap(spacing: 8, runSpacing: 8, children: [for (final p in ['', ...persons]) HfChip(p.isEmpty ? 'Κοινό' : p, sel: d.person == p, onTap: () => setState(() => d.person = p))]),
             ],
             _label(context, 'Τρόπος πληρωμής'),
-            Wrap(spacing: 8, runSpacing: 8, children: [for (final m in ['', ...methods]) HfChip(m.isEmpty ? '—' : m, sel: d.method == m, onTap: () => setState(() => d.method = m))]),
-            AccPicker(db: db, type: d.type, sel: d.accountId, onSelect: (v) => setState(() => d.accountId = v)),
+            Wrap(spacing: 8, runSpacing: 8, children: [for (final m in ['', ...methods]) HfChip(m.isEmpty ? '—' : m, sel: d.method == m, onTap: () => setState(() { d.method = m; d.accountId = db.accForMethod(d.accountId, m); }))]),
+            AccPicker(db: db, type: d.type, sel: d.accountId, onSelect: (v) => setState(() { d.method = db.methodForAcc(d.accountId, v, d.method); d.accountId = v; })),
             if (error.isNotEmpty) _errorBox(context, error),
           ]),
         ),
