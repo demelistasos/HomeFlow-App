@@ -15,4 +15,4 @@
 
 ## Για τον προγραμματιστή
 - `flutter test`: έλεγχοι, μαζί με σύγκριση αριθμών με την παλιά έκδοση σε ψεύτικα δεδομένα (`test/parity/fixture.json`)
-- Κάθε αλλαγή στο `main` βγάζει νέα έκδοση 0.2.N (`.github/workflows/release.yml`)
+- Κάθε αλλαγή στο `main` περνάει από ελέγχους. Νέα έκδοση 0.2.N βγαίνει μόνο όταν ζητηθεί: Actions → «Έκδοση» → Run workflow, ή ετικέτα `release-*` (`.github/workflows/release.yml`)

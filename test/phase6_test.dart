@@ -45,6 +45,30 @@ void main() {
     expect(pickRelease([{'tag_name': 'v0.3.0', 'html_url': 'x', 'assets': []}], '0.2.0')!.canAutoWindows, isFalse);
   });
 
+  test('«τι άλλαξε»: μόνο οι γραμμές «- », και από τις ενδιάμεσες εκδόσεις, νεότερες πρώτες', () {
+    final rel = [
+      {'tag_name': 'v0.2.9', 'html_url': 'u', 'body': '- Δύο\n- Ένα\n\nWindows: κείμενο', 'assets': []},
+      {'tag_name': 'v0.2.10', 'html_url': 'u', 'body': '- Τρία\r\n- Δύο\r\n', 'assets': []},
+      {'tag_name': 'v0.2.8', 'html_url': 'u', 'body': '- Παλιό', 'assets': []},
+      {'tag_name': 'v0.2.11', 'html_url': 'u', 'draft': true, 'body': '- Πρόχειρο', 'assets': []},
+    ];
+    expect(pickRelease(rel, '0.2.8')!.changes, ['Τρία', 'Δύο', 'Ένα']);
+    expect(pickRelease(rel, '0.2.9')!.changes, ['Τρία', 'Δύο']);
+    expect(changesOf(null), isEmpty);
+    expect(changesOf('Νέα έκδοση του HomeFlow.'), isEmpty);
+  });
+
+  test('ώρες ειδοποιήσεων: 9 το πρωί αν δεν έχουν οριστεί, αλλιώς με σειρά και χωρίς λάθη', () {
+    final db = Db(normalize(defaultData()));
+    expect(db.noticeTimes, ['09:00']);
+    db.noticeTimes = ['20:30', '08:15', '20:30'];
+    expect(db.noticeTimes, ['08:15', '20:30']);
+    db.settings['notifyTimes'] = ['25:00', 'x', null, '07:00'];
+    expect(db.noticeTimes, ['07:00']);
+    db.settings['notifyTimes'] = <String>[];
+    expect(db.noticeTimes, ['09:00']);
+  });
+
   test('όταν το GitHub δεν απαντά: η νεότερη έκδοση από τη σελίδα releases/latest', () {
     expect(tagFromLocation('https://github.com/x/y/releases/tag/v0.2.12'), '0.2.12');
     expect(tagFromLocation('https://github.com/x/y/releases'), isNull);

@@ -3,6 +3,10 @@
 # Έλεγχοι → Windows (zip) + Android (APK) → «αποτυπώματα» SHA256SUMS.txt → GitHub Release v0.2.N
 # Η εφαρμογή ελέγχει τα releases του repo και προτείνει την ενημέρωση (lib/app/updater.dart).
 #
+# Κάθε αλλαγή στο main περνάει μόνο από ελέγχους. Νέα έκδοση βγαίνει ΜΟΝΟ όταν ζητηθεί:
+#   · GitHub → Actions → «Έκδοση» → Run workflow, ή
+#   · git tag release-ΗΗΗΗ-ΜΜ-ΕΕ && git push origin release-…
+#
 # Secrets που χρειάζονται (Settings → Secrets → Actions), για να υπογράφεται το APK πάντα με το ίδιο κλειδί:
 #   ANDROID_KEYSTORE_BASE64   το .jks σε base64
 #   ANDROID_KEYSTORE_PASSWORD
@@ -14,7 +18,12 @@ name: Έκδοση
 on:
   push:
     branches: [main]
+    tags: ['release-*']
   workflow_dispatch:
+    inputs:
+      changes:
+        description: 'Τι άλλαξε (χωρίστε με «;»). Κενό = οι τίτλοι των αλλαγών από την προηγούμενη έκδοση'
+        required: false
 
 permissions:
   contents: write
@@ -43,6 +52,7 @@ jobs:
 
   windows:
     needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/release-')
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
@@ -66,6 +76,7 @@ jobs:
 
   android:
     needs: test
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/release-')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -105,6 +116,9 @@ jobs:
     needs: [windows, android]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # χρειάζονται οι παλιές εκδόσεις για το «Τι άλλαξε»
       - uses: actions/download-artifact@v5
         with:
           merge-multiple: true
@@ -113,8 +127,18 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANGES: ${{ inputs.changes }}
         run: |
+          # οι γραμμές «- …» εμφανίζονται στη μπάρα ενημέρωσης της εφαρμογής (changesOf στο updater.dart)
+          if [ -n "$CHANGES" ]; then
+            printf '%s\n' "$CHANGES" | tr ';' '\n' | sed 's/^ */- /' > notes.md
+          else
+            prev=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || true)
+            git log --no-merges --format='- %s' ${prev:+"$prev"..}HEAD | head -20 > notes.md
+          fi
+          printf '\nWindows: ενημερώνεται μόνο του από την εφαρμογή. Android: κατεβάστε το APK, αν υπάρχει.\n' >> notes.md
+          cat notes.md
           gh release create "v${HF_VERSION}" HomeFlow-* SHA256SUMS.txt \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "HomeFlow ${HF_VERSION}" \
-            --notes "Νέα έκδοση του HomeFlow. Windows: ενημερώνεται μόνο του από την εφαρμογή. Android: κατεβάστε το APK."
+            --notes-file notes.md

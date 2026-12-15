@@ -1,6 +1,5 @@
-// HomeFlow · Εξαγωγές: συγκεντρωτικό Excel, κινήσεις σε Excel, η χρονιά σε CSV, PDF του μήνα
+// HomeFlow · Εξαγωγές: συγκεντρωτικό Excel, κινήσεις σε Excel, PDF του μήνα
 // και η αυτόματη σύνοψη στον φάκελο «Μηνιαίες συνόψεις» (κλείσιμο μήνα)
-import 'dart:convert';
 import 'dart:typed_data';
 
 import '../app/state.dart';
@@ -47,15 +46,6 @@ Future<void> exportTx(AppState app, List<J> list, String title, String name) asy
   final sorted = [...list]..sort((a, b) => strOf(a['date']).compareTo(strOf(b['date'])));
   final r = await saveAndOpen(buildXlsx(db.txBook(sorted, title)), name, ext: 'xlsx', dialogTitle: 'Αποθήκευση Excel');
   _report(app, r, 'Το Excel αποθηκεύτηκε και ανοίγει…');
-}
-
-/// Η χρονιά ανά κατηγορία σε CSV (με BOM για να ανοίγει σωστά τα ελληνικά στο Excel)
-Future<void> exportYearCsv(AppState app, int year) async {
-  final db = app.db;
-  if (db == null) return;
-  final bytes = Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(db.yearCsv(year))]);
-  final r = await saveAndOpen(bytes, 'HomeFlow-$year.csv', ext: 'csv', dialogTitle: 'Αποθήκευση CSV');
-  _report(app, r, 'Αποθηκεύτηκε: ${r.path}');
 }
 
 /// «📄 PDF μήνα»: μία σελίδα με τη σύνοψη του μήνα, για αρχείο ή για τον λογιστή

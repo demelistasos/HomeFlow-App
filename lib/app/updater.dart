@@ -37,12 +37,20 @@ bool newerVersion(String a, String b) {
 
 /// Μια νεότερη έκδοση στο GitHub
 class Release {
-  Release(this.version, this.url, {this.zipName, this.zipUrl, this.zipSize = 0, this.sumsUrl, this.apkName, this.apkUrl});
+  Release(this.version, this.url, {this.zipName, this.zipUrl, this.zipSize = 0, this.sumsUrl, this.apkName, this.apkUrl, this.changes = const []});
   final String version, url;
+  /// «Τι άλλαξε» από την έκδοση που έχει ο χρήστης ως αυτήν (οι νεότερες αλλαγές πρώτες)
+  final List<String> changes;
   final String? zipName, zipUrl, sumsUrl, apkName, apkUrl;
   final int zipSize;
   bool get canAutoWindows => zipUrl != null && sumsUrl != null;
 }
+
+/// Οι αλλαγές είναι οι γραμμές «- …» στο κείμενο της έκδοσης (τις γράφει το release.yml)
+List<String> changesOf(Object? body) => [
+      for (final l in const LineSplitter().convert(body is String ? body : ''))
+        if (l.trimLeft().startsWith('- ') && l.trim().length > 2) l.trim().substring(2).trim(),
+    ];
 
 /// Από τη λίστα εκδόσεων του GitHub: η νεότερη, αν είναι νεότερη από την [current]
 Release? pickRelease(List<dynamic> releases, String current) {
@@ -58,6 +66,11 @@ Release? pickRelease(List<dynamic> releases, String current) {
     }
   }
   if (best == null || bestV == null || !newerVersion(bestV, current)) return null;
+  // αν ο χρήστης έχασε ενδιάμεσες εκδόσεις, φαίνονται και οι δικές τους αλλαγές
+  final newer = [for (final r in releases.whereType<Map>()) if (r['draft'] != true) (v: _tag.firstMatch('${r['tag_name']}')?[1], body: r['body'])]
+      .where((x) => x.v != null && newerVersion(x.v!, current)).toList()
+    ..sort((a, b) => newerVersion(a.v!, b.v!) ? -1 : 1);
+  final changes = {for (final x in newer) ...changesOf(x.body)}.toList();
   final assets = ((best['assets'] as List?) ?? const []).whereType<Map>().toList();
   Map? find(String name) => assets.where((a) => a['name'] == name).firstOrNull;
   final zipName = 'HomeFlow-Windows-$bestV.zip', apkName = 'HomeFlow-Android-$bestV.apk';
@@ -68,7 +81,8 @@ Release? pickRelease(List<dynamic> releases, String current) {
       zipSize: (zip?['size'] as num?)?.toInt() ?? 0,
       sumsUrl: sums?['browser_download_url'] as String?,
       apkName: apk != null ? apkName : null,
-      apkUrl: apk?['browser_download_url'] as String?);
+      apkUrl: apk?['browser_download_url'] as String?,
+      changes: changes);
 }
 
 /// SHA256SUMS.txt → όνομα αρχείου → αποτύπωμα

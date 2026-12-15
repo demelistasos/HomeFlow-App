@@ -121,9 +121,6 @@ void main() {
         }
       }
     });
-    test('η χρονιά σε CSV', () {
-      expect(db.yearCsv(2026), p5['csv']['text']);
-    });
   });
 
   group('κατηγορίες', () {

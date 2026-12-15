@@ -6,12 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeflow/app/state.dart';
+import 'package:homeflow/app/updater.dart';
 import 'package:homeflow/core/format.dart';
 import 'package:homeflow/data/phase3.dart';
+import 'package:homeflow/data/notify_plan.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/data/tx.dart';
 import 'package:homeflow/main.dart';
 import 'package:homeflow/ui/forms.dart';
+import 'package:homeflow/ui/notice_panel.dart';
+import 'package:homeflow/ui/theme.dart';
+import 'package:homeflow/ui/update_ui.dart';
 
 void main() {
   setUpAll(() async {
@@ -85,6 +90,35 @@ void main() {
     expect(db.methodForAcc('', '', 'Μετρητά'), 'Μετρητά');
     db.settings['methods'] = ['Κάρτα'];
     expect(db.cashMethod, '');
+  });
+
+  testWidgets('ειδοποιήσεις: προσθήκη, αλλαγή και αφαίρεση ώρας', (t) async {
+    final app = await fresh(t);
+    await t.pumpWidget(MaterialApp(theme: buildTheme(Hf.light), home: Scaffold(body: ListenableBuilder(listenable: app, builder: (_, _) => NoticePanelBody(app: app)))));
+    expect(find.text('09:00'), findsOneWidget);
+    expect(find.byIcon(Icons.clear), findsNothing, reason: 'η μόνη ώρα δεν αφαιρείται');
+    await t.tap(find.text('+ Νέα ώρα'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    expect(app.db!.noticeTimes, ['09:00', '20:00']);
+    expect(find.text('20:00'), findsOneWidget);
+    await t.tap(find.byTooltip('Αφαίρεση').first);
+    await t.pumpAndSettle();
+    expect(app.db!.noticeTimes, ['20:00']);
+    await t.tap(find.byType(Switch));
+    await t.pumpAndSettle();
+    expect(find.text('Ώρες'), findsNothing);
+  });
+
+  testWidgets('μπάρα νέας έκδοσης: δείχνει ως 3 αλλαγές', (t) async {
+    final app = await fresh(t);
+    app..update = Release('0.2.20', 'u', changes: ['Α', 'Β', 'Γ', 'Δ'])..updStatus = 'available';
+    await t.pumpWidget(MaterialApp(theme: buildTheme(Hf.light), home: Scaffold(body: UpdateBar(app: app))));
+    expect(find.text('• Γ'), findsOneWidget);
+    expect(find.text('• Δ'), findsNothing);
+    expect(find.text('και 1 ακόμα'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('φόρμα ενοικιαστή: πρώτα τα βασικά', (t) async {
