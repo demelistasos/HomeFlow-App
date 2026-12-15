@@ -245,6 +245,64 @@ class StatCard extends StatelessWidget {
   }
 }
 
+/// Στενή οθόνη (κινητό): πιο μαζεμένη διάταξη
+bool isPhone(BuildContext context) => MediaQuery.sizeOf(context).width < 600;
+
+/// Ένα από τα δύο μικρότερα ποσά της [TotalsCard]
+class TotalsPart {
+  const TotalsPart({required this.label, required this.value, this.color, this.sub, this.onTap, this.tooltip});
+  final String label, value;
+  final Color? color;
+  final String? sub, tooltip;
+  final VoidCallback? onTap;
+}
+
+/// Στο κινητό: μία κάρτα με το βασικό ποσό και δύο μικρότερα, στη θέση τριών [StatCard]
+class TotalsCard extends StatelessWidget {
+  const TotalsCard({super.key, required this.label, required this.value, this.color, this.note, this.noteColor, required this.left, required this.right});
+  final String label, value;
+  final Color? color, noteColor;
+  final String? note;
+  final TotalsPart left, right;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    const tab = [FontFeature.tabularFigures()];
+    Widget part(TotalsPart p) {
+      final body = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+        Text(p.label, style: TextStyle(color: c.ink3, fontSize: 13)),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+            child: Text(p.value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: p.color ?? c.ink, fontFeatures: tab))),
+        if (p.sub != null) Text(p.sub!, style: TextStyle(color: c.ink3, fontSize: 13)),
+      ]);
+      if (p.onTap == null) return body;
+      return Tooltip(
+        message: p.tooltip ?? '',
+        child: InkWell(borderRadius: BorderRadius.circular(10), onTap: p.onTap, child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 48), child: body)),
+      );
+    }
+
+    return Panel(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(label, style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600)),
+        Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+              child: Text(value, style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -.5, color: color ?? c.ink, fontFeatures: tab))),
+          if (note != null) Text(note!, style: TextStyle(color: noteColor ?? c.ink3, fontSize: 14, fontWeight: noteColor != null ? FontWeight.w700 : null)),
+        ]),
+        Divider(height: 22, thickness: 1, color: c.line),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: part(left)),
+          const SizedBox(width: 16),
+          Expanded(child: part(right)),
+        ]),
+      ]),
+    );
+  }
+}
+
 /// Πίνακας (.data): επικεφαλίδες και γραμμές· στα στενά κυλάει οριζόντια
 class HfTable extends StatelessWidget {
   const HfTable({super.key, required this.headers, required this.rows, this.right = const {}, this.minWidth = 0, this.onTap});

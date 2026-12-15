@@ -45,6 +45,7 @@ class MoneyPage extends StatelessWidget {
     final t = db.moneyTotals(), t0 = db.moneyTotals('${now.year}-01-01');
     final lastUpd = (accs.map((a) => db.lastBal(a)?.date).whereType<String>().toList()..sort()).lastOrNull;
     final diffYear = t.all - t0.all;
+    final phone = isPhone(context);
     final groups = [
       for (final (k, label, icon) in accKinds)
         if (db.accountsOfKind(k).isNotEmpty) TabItem(k, shortKind(label), icon: icon, count: db.accountsOfKind(k).length),
@@ -54,7 +55,23 @@ class MoneyPage extends StatelessWidget {
 
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
       head,
-      Wrap(spacing: 12, children: [
+      if (phone)
+        TotalsCard(
+          label: 'Σύνολο σε ευρώ',
+          value: eur0(t.all),
+          color: c.brand,
+          note: t0.all != 0 ? '${diffYear >= 0 ? '+' : '−'}${eur0(diffYear.abs())} φέτος' : null,
+          noteColor: diffYear < 0 ? c.exp : c.inc,
+          left: TotalsPart(label: 'Σε ευρώ', value: eur0(t.eur)),
+          right: TotalsPart(
+            label: 'Σε δολάρια · 1 € = ${'${db.usdPerEur}'.replaceAll('.', ',')} \$ ✎',
+            value: usd0(t.usd),
+            tooltip: 'Αλλαγή ισοτιμίας',
+            onTap: () => openRate(context, app),
+          ),
+        )
+      else
+        Wrap(spacing: 12, children: [
         StatCard(
           label: 'Σύνολο σε ευρώ',
           value: eur0(t.all),
@@ -76,10 +93,18 @@ class MoneyPage extends StatelessWidget {
           ]),
         ),
       ]),
-      if (lastUpd != null)
+      if (lastUpd != null && phone)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(children: [
+            Flexible(child: Text('Τελευταία ενημέρωση: ${shortDate(lastUpd)}', style: TextStyle(color: c.ink3, fontSize: 14))),
+            IconButton(tooltip: 'Πώς λειτουργεί', onPressed: () => _howTo(context), icon: Icon(Icons.help_outline_rounded, size: 22, color: c.brand)),
+          ]),
+        )
+      else if (lastUpd != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text('Τελευταία ενημέρωση υπολοίπου: ${shortDate(lastUpd)}. Πατήστε έναν λογαριασμό για να δείτε τις κινήσεις του ή να καταχωρήσετε κατάθεση, ανάληψη ή μεταφορά. Όσα έσοδα και έξοδα έχουν λογαριασμό ενημερώνουν αυτόματα το υπόλοιπο.',
+          child: Text('Τελευταία ενημέρωση υπολοίπου: ${shortDate(lastUpd)}. $_howToText',
               style: TextStyle(color: c.ink3, fontSize: 14)),
         ),
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('money', k)),
@@ -88,6 +113,18 @@ class MoneyPage extends StatelessWidget {
       if (tab != 'summary' && tab != 'closed') _group(context, db, tab),
     ]);
   }
+
+  static const _howToText = 'Πατήστε έναν λογαριασμό για να δείτε τις κινήσεις του ή να καταχωρήσετε κατάθεση, ανάληψη ή μεταφορά. '
+      'Όσα έσοδα και έξοδα έχουν λογαριασμό ενημερώνουν αυτόματα το υπόλοιπο.';
+
+  void _howTo(BuildContext context) => showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Πώς λειτουργεί'),
+          content: const Text(_howToText),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Εντάξει'))],
+        ),
+      );
 
   List<Widget> _summary(BuildContext context, Db db) {
     final c = context.hf;

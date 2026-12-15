@@ -1,5 +1,6 @@
 // HomeFlow · Το πλαίσιο: πλαϊνή μπάρα (υπολογιστής) ή κάτω μπάρα με «Περισσότερα» (κινητό)
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'help_dialog.dart';
 import 'update_ui.dart';
 import 'exports.dart';
@@ -49,15 +50,13 @@ class Shell extends StatelessWidget {
         autofocus: true,
         child: wide
             ? Scaffold(body: SafeArea(child: Row(children: [_Sidebar(app: app, onNew: (t) => _newTx(context, t)), Expanded(child: body)])))
-            : Scaffold(
-                body: SafeArea(bottom: false, child: body),
-                floatingActionButton: FloatingActionButton(
-                  tooltip: 'Νέα κίνηση',
-                  onPressed: () => _newSheet(context),
-                  child: const Icon(Icons.add_rounded, size: 32),
-                ),
+            : _HideOnScroll(
+                page: app.page,
+                builder: (hideFab, watch) => Scaffold(
+                body: SafeArea(bottom: false, child: watch(body)),
+                floatingActionButton: _HidingFab(hide: hideFab, onPressed: () => _newSheet(context)),
                 bottomNavigationBar: _BottomBar(app: app),
-              ),
+              )),
       ),
     );
   }
@@ -102,6 +101,66 @@ class Shell extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Κινητό: το «+» κρύβεται όσο κατεβαίνει η σελίδα, για να μη σκεπάζει ποσά, και ξαναβγαίνει μόλις ανέβει.
+class _HideOnScroll extends StatefulWidget {
+  const _HideOnScroll({required this.page, required this.builder});
+  final String page;
+  final Widget Function(bool hide, Widget Function(Widget) watch) builder;
+  @override
+  State<_HideOnScroll> createState() => _HideOnScrollState();
+}
+
+class _HideOnScrollState extends State<_HideOnScroll> {
+  bool _hide = false;
+
+  void _set(bool v) { if (mounted && v != _hide) setState(() => _hide = v); }
+
+  @override
+  void didUpdateWidget(_HideOnScroll old) {
+    super.didUpdateWidget(old);
+    if (old.page != widget.page) _hide = false;
+  }
+
+  Widget _watch(Widget child) => NotificationListener<ScrollMetricsNotification>(
+        // άλλαξε το περιεχόμενο (π.χ. καρτέλα) και η σελίδα είναι στην αρχή ή χωράει ολόκληρη
+        onNotification: (n) {
+          if (n.metrics.axis == Axis.vertical && n.depth == 0 && (n.metrics.pixels <= 0 || n.metrics.maxScrollExtent <= 0)) _set(false);
+          return false;
+        },
+        child: NotificationListener<UserScrollNotification>(
+          onNotification: (n) {
+            if (n.metrics.axis != Axis.vertical || n.depth != 0) return false;
+            if (n.direction == ScrollDirection.reverse) _set(true);
+            if (n.direction == ScrollDirection.forward) _set(false);
+            return false;
+          },
+          child: child,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_hide, _watch);
+}
+
+class _HidingFab extends StatelessWidget {
+  const _HidingFab({required this.hide, required this.onPressed});
+  final bool hide;
+  final VoidCallback onPressed;
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+        ignoring: hide,
+        child: ExcludeSemantics(
+          excluding: hide,
+          child: AnimatedScale(
+            scale: hide ? 0 : 1,
+            duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
+            curve: Curves.easeOut,
+            child: FloatingActionButton(tooltip: 'Νέα κίνηση', onPressed: onPressed, child: const Icon(Icons.add_rounded, size: 32)),
+          ),
+        ),
+      );
 }
 
 class _Sidebar extends StatelessWidget {

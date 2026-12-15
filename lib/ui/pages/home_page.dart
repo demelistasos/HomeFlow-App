@@ -172,6 +172,36 @@ class HomePage extends StatelessWidget {
         ? const TextSpan()
         : TextSpan(text: p > 0 ? '▲ +$p%' : '▼ −${p.abs()}%', style: TextStyle(fontWeight: FontWeight.w800, color: p > 0 ? c.exp : c.inc));
     const b = TextStyle(fontWeight: FontWeight.w800);
+    if (isPhone(context)) {
+      Widget row(String label, double last, int? p) => SizedBox(
+            width: double.infinity,
+            child: Wrap(alignment: WrapAlignment.spaceBetween, spacing: 10, children: [
+              Text(label, style: TextStyle(color: c.ink, fontSize: 14, fontWeight: FontWeight.w600)),
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Text('πέρσι ${eur0(last)}', style: TextStyle(color: c.ink2, fontSize: 14)),
+                if (p != null)
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 64),
+                    alignment: Alignment.centerRight,
+                    child: Text.rich(chip(p), style: const TextStyle(fontSize: 14)),
+                  ),
+              ]),
+            ]),
+          );
+      // ίδιοι μήνες και στα δύο έτη: ολόκληρο έτος μόνο τον Δεκέμβριο· τον Ιανουάριο είναι ίδιο με τον μήνα
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Έξοδα σε σχέση με πέρσι', style: TextStyle(color: c.ink3, fontSize: 13)),
+          const SizedBox(height: 4),
+          if (ly != null) row(months[month - 1], ly, tE != 0 ? pct(tE, ly) : null),
+          if (lyYtd != 0 && month > 1) ...[
+            const SizedBox(height: 4),
+            row(month == 12 ? 'Όλο το έτος' : '${monthsShort[0]}–${monthsShort[month - 1]}', lyYtd, pct(ytdE, lyYtd)),
+          ],
+        ]),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Text.rich(TextSpan(style: TextStyle(color: c.ink2, fontSize: 14), children: [
