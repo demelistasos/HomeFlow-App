@@ -208,6 +208,8 @@ class _BottomBar extends StatelessWidget {
     final main = shown.where((p) => p.key != 'settings').take(4).toList();
     final idx = main.indexWhere((p) => p.key == app.page);
     return NavigationBar(
+      // μικρότερα γράμματα: «Λογαριασμοί» και «Περισσότερα» δίπλα δίπλα χωρούν και σε στενό κινητό
+      labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(fontSize: 10.5, letterSpacing: 0, fontWeight: st.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600, color: context.hf.ink)),
       selectedIndex: idx >= 0 ? idx : main.length,
       onDestinationSelected: (i) => i < main.length ? app.go(main[i].key) : _more(context, main),
       destinations: [

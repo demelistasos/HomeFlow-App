@@ -1,0 +1,116 @@
+// Καινούργια αρχή (κινητό): όλες οι σελίδες ανοίγουν αμέσως, χωρίς επανεκκίνηση.
+// Μετρητά: λογαριασμός και τρόπος πληρωμής πάνε μαζί. Φόρμα ενοικιαστή: «Περισσότερα στοιχεία».
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homeflow/app/state.dart';
+import 'package:homeflow/core/format.dart';
+import 'package:homeflow/data/phase3.dart';
+import 'package:homeflow/data/storage.dart';
+import 'package:homeflow/data/tx.dart';
+import 'package:homeflow/main.dart';
+import 'package:homeflow/ui/forms.dart';
+
+void main() {
+  setUpAll(() async {
+    clock = () => DateTime(2026, 12, 12, 10);
+    await (FontLoader('Commissioner')..addFont(rootBundle.load('assets/fonts/Commissioner.ttf'))).load();
+  });
+
+  Future<AppState> fresh(WidgetTester t) async {
+    t.view.physicalSize = const Size(400, 1600);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final dir = Directory.systemTemp.createTempSync('hf-fresh-');
+    addTearDown(() { try { dir.deleteSync(recursive: true); } catch (_) {} });
+    final app = AppState(Storage.at(dir.path));
+    await t.runAsync(() async { await app.init(timers: false); await app.startFresh(); });
+    await t.pumpWidget(HomeFlowApp(app: app));
+    await t.pump(const Duration(seconds: 1));
+    expect(t.takeException(), isNull);
+    return app;
+  }
+
+  void addAcc(AppState app, String id, String kind, String name) => app.db!.accounts.add({
+        'id': id, 'bank': '', 'name': name, 'owner': '', 'currency': 'EUR', 'kind': kind, 'archived': false, 'order': 0, 'history': <dynamic>[], 'moves': <dynamic>[]});
+  bool sel(WidgetTester t, String label, int i) => t.widgetList<HfChip>(find.widgetWithText(HfChip, label)).elementAt(i).sel;
+
+  testWidgets('όλες οι σελίδες ανοίγουν αμέσως μετά το «από την αρχή»', (t) async {
+    final app = await fresh(t);
+    for (final p in pages) {
+      app.go(p.key);
+      await t.pump(const Duration(milliseconds: 400));
+      expect(t.takeException(), isNull, reason: p.key);
+    }
+    app.go('home');
+    for (final k in ['remind', 'planned', 'cal', 'recent', 'spent']) {
+      app.setTab('home', k);
+      await t.pump(const Duration(milliseconds: 400));
+      expect(t.takeException(), isNull, reason: k);
+    }
+  });
+
+  testWidgets('μετρητά: ο λογαριασμός συμπληρώνει τον τρόπο και αντίστροφα', (t) async {
+    final app = await fresh(t);
+    addAcc(app, 'a1', 'cash', 'Πορτοφόλι');
+    addAcc(app, 'a2', 'current', 'Τρεχούμενος');
+    app.db!.transactions.add({'id': 't1', 'date': '2026-12-01', 'type': 'expense', 'amount': 5, 'categoryId': app.db!.activeCats('expense').first['id'], 'accountId': 'a2'});
+    app.hooks!.openTx('expense');
+    await t.pump(const Duration(seconds: 1));
+
+    Future<void> tap(String s) async {
+      await t.ensureVisible(find.widgetWithText(HfChip, s));
+      await t.pump();
+      await t.tap(find.widgetWithText(HfChip, s));
+      await t.pump();
+    }
+    await tap('Πορτοφόλι');
+    expect(sel(t, 'Μετρητά', 0), isTrue);
+    await tap('Τρεχούμενος');
+    expect(sel(t, 'Μετρητά', 0), isFalse);
+    await tap('Μετρητά');
+    expect(sel(t, 'Πορτοφόλι', 0), isTrue);
+    await tap('Κάρτα');
+    expect(sel(t, 'Πορτοφόλι', 0), isFalse);
+    expect(sel(t, 'Χωρίς λογαριασμό', 0), isTrue);
+    await tap('Τρεχούμενος');
+    expect(sel(t, 'Κάρτα', 0), isTrue, reason: 'ο άλλος τρόπος πληρωμής δεν πειράζεται');
+  });
+
+  testWidgets('μετρητά χωρίς λογαριασμό μετρητών: μένει μόνο ο τρόπος', (t) async {
+    final db = (await fresh(t)).db!;
+    expect(db.accForMethod('', 'Μετρητά'), '');
+    expect(db.methodForAcc('', '', 'Μετρητά'), 'Μετρητά');
+    db.settings['methods'] = ['Κάρτα'];
+    expect(db.cashMethod, '');
+  });
+
+  testWidgets('φόρμα ενοικιαστή: πρώτα τα βασικά', (t) async {
+    final app = await fresh(t);
+    app.hooks!.openP3('tenant-edit', {});
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('Μηνιαίο ενοίκιο'), findsOneWidget);
+    expect(find.text('Μερίδιό μας στο ενοίκιο'), findsNothing);
+    expect(find.textContaining('μερίδιο 100%'), findsOneWidget);
+    await t.enterText(find.byType(TextField).at(0), 'Δοκιμή');
+    await t.enterText(find.byType(TextField).at(2), '300');
+    await t.tap(find.text('Περισσότερα στοιχεία'));
+    await t.pump();
+    expect(find.text('Μερίδιό μας στο ενοίκιο'), findsOneWidget);
+    // λάθος σε κρυφό πεδίο: η ενότητα ανοίγει μόνη της
+    await t.enterText(find.byType(TextField).at(4), '500');
+    await t.tap(find.text('Λιγότερα στοιχεία'));
+    await t.pump();
+    await t.tap(find.text('✓ Αποθήκευση'));
+    await t.pump();
+    expect(find.text('Μερίδιό μας στο ενοίκιο'), findsOneWidget);
+    await t.enterText(find.byType(TextField).at(4), '50');
+    await t.tap(find.text('✓ Αποθήκευση'));
+    await t.pump(const Duration(seconds: 1));
+    expect(app.db!.tenants.single['share'], 50);
+    expect(app.db!.tenantPayDraft(app.db!.tenants.single).method, '');
+    await t.pump(const Duration(seconds: 5));
+  });
+}

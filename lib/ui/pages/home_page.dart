@@ -319,7 +319,7 @@ class HomePage extends StatelessWidget {
     return Panel(
       title: '📌 Προγραμματισμένα',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Αναμενόμενες πληρωμές και εισπράξεις. Πατήστε «Έγινε» όταν πραγματοποιηθούν.', style: TextStyle(color: c.ink3, fontSize: 14)),
+        Text('Αναμενόμενες πληρωμές και εισπράξεις. Πατήστε «Καταχώρηση» όταν πραγματοποιηθούν.', style: TextStyle(color: c.ink3, fontSize: 14)),
         for (final t in list)
           () {
             final rec = db.recurring.where((r) => r['id'] == t['recurringId']).firstOrNull;
@@ -335,7 +335,7 @@ class HomePage extends StatelessWidget {
               amountColor: income ? c.inc : c.exp,
               actions: [
                 smallBtn(context, '✎ Αλλαγή', () => app.hooks?.openTx('', id: strOf(t['id']))),
-                smallBtn(context, '✓ Έγινε', () => _confirm(context, strOf(t['id'])), primary: true),
+                smallBtn(context, '✓ Καταχώρηση', () => _confirm(context, strOf(t['id'])), primary: true),
               ],
             );
           }(),

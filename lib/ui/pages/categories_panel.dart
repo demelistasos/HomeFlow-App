@@ -72,7 +72,7 @@ class CategoriesPanel extends StatelessWidget {
       title: isExp ? '📂 Κατηγορίες εξόδων' : '💶 Κατηγορίες εσόδων',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (isExp) ...[
-          Text('«Πρόβλεψη» είναι τα αναμενόμενα έξοδα της χρονιάς (εμφανίζεται στη σελίδα «Η χρονιά»). Τα «Έκτακτα» δεν υπολογίζονται στα «Έξοδα χωρίς έκτακτα». '
+          Text('«Πρόβλεψη» είναι τα αναμενόμενα έξοδα της χρονιάς (εμφανίζεται στη σελίδα «Έτος»). Τα «Έκτακτα» δεν υπολογίζονται στα «Έξοδα χωρίς έκτακτα». '
               'Οι κρυφές κατηγορίες δεν εμφανίζονται στη νέα καταχώρηση.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 10),
           Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [

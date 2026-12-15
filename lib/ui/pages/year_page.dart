@@ -33,7 +33,7 @@ class YearPage extends StatelessWidget {
     ];
     final tab = items.any((i) => i.k == app.tabs['year']) ? app.tabs['year']! : 'exp';
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
-      pageHead(context, yearNav(context, 'Η χρονιά $year', () => app.setYearView(year - 1), () => app.setYearView(year + 1)), [
+      pageHead(context, yearNav(context, 'Έτος $year', () => app.setYearView(year - 1), () => app.setYearView(year + 1)), [
         smallBtn(context, '✨ Απολογισμός έτους', () => openYearReview(context, app, year), primary: true),
         smallBtn(context, '💡 Προβλέψεις από το ${now.year - 1}', () => suggestBudgets(context, app)),
         smallBtn(context, '📊 Excel', () => exportSummary(app)),

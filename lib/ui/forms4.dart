@@ -275,7 +275,7 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
         if (d.kind == 'cash') ...[
           fLabel(ctx, 'Όνομα'),
           _tf(name, hint: 'π.χ. Πορτοφόλι, Μετρητά σπιτιού', width: 320),
-          fHint(ctx, 'Όταν πληρώνετε με μετρητά, επιλέξτε αυτόν τον λογαριασμό ως «Λογαριασμό πληρωμής» στο έξοδο.'),
+          fHint(ctx, 'Όταν πληρώνετε με μετρητά, επιλέξτε στο έξοδο τα «Μετρητά», είτε στον λογαριασμό είτε στον τρόπο πληρωμής: το άλλο συμπληρώνεται μόνο του.'),
         ] else _row([
           _field(ctx, 'Τράπεζα', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _tf(bank, hint: 'π.χ. ΕΤΕ', width: 280, autofocus: a == null),

@@ -178,7 +178,7 @@ extension Reminders on Db {
         }
       }
       over.sort((a, b) => b.pct.compareTo(a.pct));
-      const goYear = Act('📅 Η χρονιά', 'goto-page', {'page': 'year'});
+      const goYear = Act('📅 Έτος', 'goto-page', {'page': 'year'});
       if (over.isNotEmpty && over.length <= 3) {
         for (final o in over) {
           out.add(Reminder(sort: 45, cls: o.pct > 100 ? 'late' : 'wait', icon: strOf(o.c['icon']),
@@ -197,7 +197,7 @@ extension Reminders on Db {
       final days = -daysUntil(lastDate);
       if (days > 60) {
         out.add(Reminder(sort: 35, cls: 'wait', icon: '💰', text: 'Ενημερώστε τα υπόλοιπα των λογαριασμών', sub: 'η τελευταία ενημέρωση ήταν ${shortDate(lastDate)}',
-            acts: [const Act('💰 Χρήματα', 'goto-page', {'page': 'money'})]));
+            acts: [const Act('💰 Λογαριασμοί', 'goto-page', {'page': 'money'})]));
       }
     }
     out.addAll(noteReminders());
@@ -232,7 +232,7 @@ extension Reminders on Db {
     final td = todayStr();
     for (final t in transactions.where((t) => t['planned'] == true && strOf(t['date']).substring(0, 7) == s)) {
       add(t['dayKnown'] == false ? '$s-01' : strOf(t['date']), CalEvent(catIcon(t['categoryId']), catName(t['categoryId']), numOf(t['amount']), strOf(t['type']),
-          lt(strOf(t['date']), td) ? 'late' : 'wait', 2, Act('✓ Έγινε', 'confirm-planned', {'id': t['id']}, true)));
+          lt(strOf(t['date']), td) ? 'late' : 'wait', 2, Act('✓ Καταχώρηση', 'confirm-planned', {'id': t['id']}, true)));
     }
     for (final n in notes) {
       final date = strOf(n['date']);

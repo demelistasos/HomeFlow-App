@@ -216,6 +216,9 @@ void main() {
       e(db.saveWater('2,5', '2026-12-12'));
       e(db.saveWater('0', '2026-12-12'));
       e(db.fieldPay(2026, amountStr: '60', date: '2026-12-12', addExpense: true, accountId: 'a3'));
+      // νέο (15/12/2026): πληρωμή από λογαριασμό μετρητών γράφει και τον τρόπο «Μετρητά»· το παλιό τον άφηνε κενό
+      expect(db.transactions.last['method'], 'Μετρητά');
+      db.transactions.last['method'] = '';
       // ΔΕΗ
       final pc = db.powerCfg();
       e(db.savePset(pc, PsetDraft()

@@ -119,12 +119,12 @@ class SearchGo {
 const searchCommands = <(String, String, String, SearchGo, String)>[
   ('➖', 'Νέο έξοδο', 'καταχωρηση εξοδο πληρωμη', SearchGo('form', {'type': 'expense'}), 'Ctrl+E'),
   ('➕', 'Νέο έσοδο', 'καταχωρηση εσοδο', SearchGo('form', {'type': 'income'}), 'Ctrl+I'),
-  ('🏠', 'Ο μήνας', 'αρχικη μηνας', SearchGo('page', {'page': 'home'}), 'Ctrl+1'),
+  ('🏠', 'Αρχική', 'αρχικη μηνας', SearchGo('page', {'page': 'home'}), 'Ctrl+1'),
   ('🔔', 'Υπενθυμίσεις', 'να θυμηθω υπενθυμισεις εκκρεμοτητες', SearchGo('page', {'page': 'home', 'tab': 'remind'}), ''),
   ('📌', 'Προγραμματισμένα', 'παγια εγινε', SearchGo('page', {'page': 'home', 'tab': 'planned'}), ''),
   ('📋', 'Κινήσεις', 'λιστα ολες', SearchGo('page', {'page': 'list'}), 'Ctrl+2'),
   ('🔑', 'Ενοίκια', 'ενοικιαστες', SearchGo('page', {'page': 'rent'}), 'Ctrl+3'),
-  ('💰', 'Χρήματα', 'τραπεζεσ λογαριασμοι υπολοιπα', SearchGo('page', {'page': 'money'}), 'Ctrl+4'),
+  ('💰', 'Λογαριασμοί', 'χρηματα τραπεζεσ λογαριασμοι υπολοιπα', SearchGo('page', {'page': 'money'}), 'Ctrl+4'),
   ('🔁', 'Πάγια', 'επαναλαμβανομενα', SearchGo('page', {'page': 'recurring'}), 'Ctrl+5'),
   ('🏛️', 'Εφορία', 'φοροι ενφια δοσεισ', SearchGo('page', {'page': 'tax'}), 'Ctrl+6'),
   ('🤝', 'Οφειλές', 'οφειλεσ χρωστανε δανεικα', SearchGo('page', {'page': 'people'}), 'Ctrl+7'),
@@ -132,7 +132,7 @@ const searchCommands = <(String, String, String, SearchGo, String)>[
   ('🌱', 'Χωράφι', 'ποτισμα', SearchGo('page', {'page': 'field'}), 'Ctrl+9'),
   ('🗓️', 'Ημερολόγιο πληρωμών', 'ημερολογιο πληρωμεσ μηνασ', SearchGo('page', {'page': 'home', 'tab': 'cal'}), ''),
   ('🛡️', 'Ασφάλειες και τέλη κυκλοφορίας', 'ασφαλεια τελη κυκλοφοριασ', SearchGo('page', {'page': 'recurring', 'tab': 'pol'}), ''),
-  ('📅', 'Η χρονιά', 'ετοσ πινακασ excel', SearchGo('page', {'page': 'year'}), ''),
+  ('📅', 'Έτος', 'χρονια ετοσ πινακασ excel', SearchGo('page', {'page': 'year'}), ''),
   ('📈', 'Ιστορικό χρόνων', 'παλια χρονια', SearchGo('page', {'page': 'history'}), ''),
   ('⚙️', 'Ρυθμίσεις', 'ρυθμισεισ', SearchGo('page', {'page': 'settings', 'tab': 'general'}), 'Ctrl+0'),
   ('🌙', 'Σκούρα / φωτεινή εμφάνιση', 'dark mode σκουρο θεμα εμφανιση', SearchGo('page', {'page': 'settings', 'tab': 'general'}), ''),
@@ -179,6 +179,28 @@ extension TxLogic on Db {
     final cur = accById(sel);
     if (cur != null && !top.contains(cur)) top.add(cur);
     return top;
+  }
+
+  // ---------- μετρητά: ο λογαριασμός και ο τρόπος πληρωμής πάνε μαζί ----------
+  bool isCashAcc(String id) => accById(id)?['kind'] == 'cash';
+  bool isCashMethod(String m) => normS(m).startsWith('μετρητ');
+  /// Πώς λέγονται τα μετρητά στους τρόπους πληρωμής του χρήστη ('' αν τα έχει σβήσει)
+  String get cashMethod => [for (final m in (settings['methods'] as List?) ?? const []) strOf(m)].where(isCashMethod).firstOrNull ?? '';
+
+  /// Ο τρόπος πληρωμής αφού άλλαξε ο λογαριασμός από [prev] σε [acc]
+  String methodForAcc(String prev, String acc, String method) {
+    if (isCashAcc(acc)) return isCashMethod(method) || cashMethod.isEmpty ? method : cashMethod;
+    return isCashMethod(method) && (acc.isNotEmpty || isCashAcc(prev)) ? '' : method;
+  }
+
+  /// Ο λογαριασμός αφού διαλέχτηκε ο τρόπος πληρωμής [method]
+  String accForMethod(String acc, String method) {
+    if (isCashMethod(method)) {
+      if (isCashAcc(acc)) return acc;
+      final cash = payAccounts().where((a) => a['kind'] == 'cash').firstOrNull;
+      return cash == null ? acc : strOf(cash['id']);
+    }
+    return method.isNotEmpty && isCashAcc(acc) ? '' : acc;
   }
 
   /// Ο λογαριασμός που χρησιμοποιήθηκε τελευταία για μια κατηγορία
