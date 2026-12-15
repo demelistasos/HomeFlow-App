@@ -9,11 +9,13 @@ import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/model.dart';
 import 'package:homeflow/data/reminders.dart';
 
+import 'parity/wording.dart';
+
 String strip(String s) => s.replaceAll(RegExp(r'<[^>]+>'), '');
 
 void main() {
   final fixtureText = File('test/parity/fixture.json').readAsStringSync();
-  final exp = jsonDecode(File('test/parity/expected.json').readAsStringSync()) as Map<String, dynamic>;
+  final exp = reword(jsonDecode(File('test/parity/expected.json').readAsStringSync())) as Map<String, dynamic>;
   late Db db;
 
   setUpAll(() {

@@ -188,7 +188,7 @@ class _ListPageState extends State<ListPage> {
         columnWidths: const {0: FixedColumnWidth(110), 1: FlexColumnWidth(2.2), 2: FlexColumnWidth(3), 3: FlexColumnWidth(1.4), 4: FlexColumnWidth(1.8), 5: FixedColumnWidth(140)},
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
-          TableRow(children: [th('Ημερομηνία', 0), th('Κατηγορία', 1), th('Σημείωση', 2), th('Ποιος', 3), th('Τρόπος', 4), th('Ποσό', 5, right: true)]),
+          TableRow(children: [th('Ημερομηνία', 0), th('Κατηγορία', 1), th('Σημείωση', 2), th('Πρόσωπο', 3), th('Τρόπος', 4), th('Ποσό', 5, right: true)]),
           for (final t in shown) row(t),
         ],
       ),

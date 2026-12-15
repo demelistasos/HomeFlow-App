@@ -176,14 +176,14 @@ extension Phase3 on Db {
     final rent = parseAmount(d.rentStr);
     if (_bad(rent) || rent! < 0) return 'Γράψτε το ενοίκιο τον μήνα.';
     final op = d.openingStr.isNotEmpty ? parseAmount(d.openingStr) : 0.0;
-    if (op != null && op.isNaN) return 'Το «χρωστούσε από πριν» δεν είναι σωστό ποσό.';
+    if (op != null && op.isNaN) return 'Η «Προηγούμενη οφειλή» δεν είναι σωστό ποσό.';
     final opening = op ?? 0;
-    if (!_isYm(d.start)) return 'Διαλέξτε από ποιον μήνα μετράμε.';
-    if (d.end.isNotEmpty && lt(d.end, d.start)) return 'Ο μήνας που έφυγε είναι πριν από την αρχή.';
+    if (!_isYm(d.start)) return 'Διαλέξτε μήνα έναρξης.';
+    if (d.end.isNotEmpty && lt(d.end, d.start)) return 'Ο μήνας αποχώρησης είναι πριν από την έναρξη.';
     final sv = double.tryParse(d.shareStr.trim().replaceFirst(',', '.')) ?? (d.shareStr.trim().isEmpty ? 0 : double.nan);
-    if (sv.isNaN) return 'Το «πόσο είναι δικό μας» πρέπει να είναι από 1 ως 100%.';
+    if (sv.isNaN) return 'Το μερίδιό μας πρέπει να είναι από 1 ως 100%.';
     final share = jsRound(sv);
-    if (!(share >= 1 && share <= 100)) return 'Το «πόσο είναι δικό μας» πρέπει να είναι από 1 ως 100%.';
+    if (!(share >= 1 && share <= 100)) return 'Το μερίδιό μας πρέπει να είναι από 1 ως 100%.';
     if (d.id != null) {
       final t = tenantById(d.id)!;
       final oldStart = strOf(t['start']);
@@ -327,7 +327,7 @@ extension Phase3 on Db {
   ({String? error, String msg}) savePbill(J c, PbillDraft d) {
     if (!_isDay(d.from) || !_isDay(d.to) || lt(d.to, d.from)) return (error: 'Ελέγξτε τις ημερομηνίες της περιόδου.', msg: '');
     final v = [d.kwhStr, d.energyStr, d.feesStr, d.r0Str, d.r1Str].map(parseAmount).toList();
-    if (v.any(_bad)) return (error: 'Συμπληρώστε όλα τα νούμερα.', msg: '');
+    if (v.any(_bad)) return (error: 'Συμπληρώστε όλα τα πεδία.', msg: '');
     final kwh = v[0]!, energy = v[1]!, fees = v[2]!, r0 = v[3]!, r1 = v[4]!;
     if (r1 < r0) return (error: 'Η ένδειξη στο τέλος είναι μικρότερη από την αρχή.', msg: '');
     final k = powerCalc(c, kwh: kwh, energy: energy, fees: fees, r0: r0, r1: r1);
@@ -429,7 +429,7 @@ extension Phase3 on Db {
   }
 
   String? saveService(J c, ServiceDraft d) {
-    if (d.work.isEmpty) return 'Γράψτε τι έγινε.';
+    if (d.work.isEmpty) return 'Γράψτε τις εργασίες.';
     final km = intOf(d.kmStr), nx = intOf(d.nextStr);
     final rec = <String, dynamic>{'date': d.date, 'km': (km == null || km == 0) ? 0 : km, 'work': d.work, 'nextKm': nx != null && nx != 0 && (km == null || km == 0 || nx > km) ? nx : null};
     final svs = listOf(c['services']);
@@ -561,10 +561,10 @@ extension Phase3 on Db {
   }
 
   String? saveTax(TaxDraft d) {
-    if (d.name.isEmpty) return 'Γράψτε τι είναι (π.χ. ΕΝΦΙΑ).';
+    if (d.name.isEmpty) return 'Γράψτε το είδος της οφειλής (π.χ. ΕΝΦΙΑ).';
     if (d.id != null) { taxById(d.id)!.addAll({'name': d.name, 'person': d.person}); return null; }
     final n = intOf(d.count), amt = parseAmount(d.amountStr);
-    if (n == null || n < 1) return 'Γράψτε πόσες δόσεις.';
+    if (n == null || n < 1) return 'Γράψτε τον αριθμό των δόσεων.';
     if (_bad(amt) || amt == 0) return 'Γράψτε το ποσό κάθε δόσης.';
     if (!_isYm(d.from)) return 'Διαλέξτε τον μήνα της πρώτης δόσης.';
     final inst = <J>[];
@@ -611,7 +611,7 @@ extension Phase3 on Db {
 
   String? saveWater(String hoursStr, String date) {
     final h = parseAmount(hoursStr);
-    if (_bad(h) || h! <= 0) return 'Γράψτε πόσες ώρες.';
+    if (_bad(h) || h! <= 0) return 'Γράψτε τις ώρες.';
     if (!_isDay(date)) return 'Η ημερομηνία δεν είναι σωστή.';
     field['waterings'] = listOf(field['waterings'])..add({'id': 'w${uid()}', 'date': date, 'hours': h});
     return null;

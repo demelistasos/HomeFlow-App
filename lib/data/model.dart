@@ -195,11 +195,11 @@ extension Model on Db {
     final due = tenantRent(t, s);
     final paid = tenantAlloc(t)[s]?.paid ?? 0;
     if (due == 0) return TenantStatus(due, paid, 'ok', 'Χωρίς ενοίκιο');
-    if (paid >= due - 0.005) return TenantStatus(due, paid, 'ok', '✓ Πλήρωσε');
+    if (paid >= due - 0.005) return TenantStatus(due, paid, 'ok', '✓ Εξοφλήθηκε');
     if (paid > 0) return TenantStatus(due, paid, 'part', 'Μερικώς: ${eur(paid)} από ${eur(due)}');
     final dueDay = truthy(t['dueDay']) ? numOf(t['dueDay']) : 1;
     final late = lt(s, curYM()) || (s == curYM() && now.day > dueDay + 5);
-    return TenantStatus(due, paid, late ? 'late' : 'wait', late ? '✗ Δεν πλήρωσε' : 'Δεν πλήρωσε ακόμα');
+    return TenantStatus(due, paid, late ? 'late' : 'wait', late ? '✗ Ανεξόφλητο' : 'Εκκρεμεί');
   }
 
   // ======================= λογαριασμοί =======================

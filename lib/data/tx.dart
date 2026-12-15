@@ -120,7 +120,7 @@ const searchCommands = <(String, String, String, SearchGo, String)>[
   ('➖', 'Νέο έξοδο', 'καταχωρηση εξοδο πληρωμη', SearchGo('form', {'type': 'expense'}), 'Ctrl+E'),
   ('➕', 'Νέο έσοδο', 'καταχωρηση εσοδο', SearchGo('form', {'type': 'income'}), 'Ctrl+I'),
   ('🏠', 'Ο μήνας', 'αρχικη μηνας', SearchGo('page', {'page': 'home'}), 'Ctrl+1'),
-  ('🔔', 'Να θυμηθώ', 'υπενθυμισεις εκκρεμοτητες', SearchGo('page', {'page': 'home', 'tab': 'remind'}), ''),
+  ('🔔', 'Υπενθυμίσεις', 'να θυμηθω υπενθυμισεις εκκρεμοτητες', SearchGo('page', {'page': 'home', 'tab': 'remind'}), ''),
   ('📌', 'Προγραμματισμένα', 'παγια εγινε', SearchGo('page', {'page': 'home', 'tab': 'planned'}), ''),
   ('📋', 'Κινήσεις', 'λιστα ολες', SearchGo('page', {'page': 'list'}), 'Ctrl+2'),
   ('🔑', 'Ενοίκια', 'ενοικιαστες', SearchGo('page', {'page': 'rent'}), 'Ctrl+3'),
@@ -142,9 +142,9 @@ const searchCommands = <(String, String, String, SearchGo, String)>[
   ('🔔', 'Νέα υπενθύμιση', 'υπενθυμιση σημειωση θυμηθω', SearchGo('note'), ''),
   ('📊', 'Συγκεντρωτικό Excel', 'εκτυπωση excel αρχειο', SearchGo('excel'), 'Ctrl+P'),
   ('📄', 'PDF μήνα (σύνοψη για αρχείο ή λογιστή)', 'εκτυπωση pdf συνοψη μηνα λογιστησ', SearchGo('pdf'), ''),
-  ('❓', 'Βοήθεια: Πώς κάνω…;', 'βοηθεια οδηγιεσ πωσ', SearchGo('help'), 'F1'),
+  ('❓', 'Βοήθεια', 'βοηθεια οδηγιεσ πωσ', SearchGo('help'), 'F1'),
 ];
-const _quick = ['Νέο έξοδο', 'Νέο έσοδο', 'Να θυμηθώ', 'Ημερολόγιο πληρωμών', 'Ενοίκια', 'Συγκεντρωτικό Excel', 'Βοήθεια: Πώς κάνω…;'];
+const _quick = ['Νέο έξοδο', 'Νέο έσοδο', 'Υπενθυμίσεις', 'Ημερολόγιο πληρωμών', 'Ενοίκια', 'Συγκεντρωτικό Excel', 'Βοήθεια'];
 
 extension TxLogic on Db {
   // ======================= ενοίκια, λογαριασμοί =======================
@@ -253,7 +253,7 @@ extension TxLogic on Db {
     final n = jsRound(amt / due).clamp(2, 6);
     List<String> span(String from, int k) => [for (var i = 0; i < k; i++) addMonths(from, i)];
     String name(List<String> arr) => arr.map((x) => months[int.parse(x.substring(5)) - 1]).join(' + ');
-    final opts = [(k: '', label: 'Ενοίκιο ${months[int.parse(s.substring(5)) - 1]} + έξτρα για παλιά οφειλή')];
+    final opts = [(k: '', label: 'Ενοίκιο ${months[int.parse(s.substring(5)) - 1]} + παλιά οφειλή')];
     final back = span(addMonths(s, -(n - 1)), n), fwd = span(s, n);
     opts.add((k: back.join(','), label: name(back)));
     if (fwd.join(',') != back.join(',')) opts.add((k: fwd.join(','), label: '${name(fwd)} (προπληρωμή)'));
@@ -264,7 +264,7 @@ extension TxLogic on Db {
   String? checkTx(TxDraft f) {
     final amt = parseAmount(f.amountStr);
     if (amt == null || amt.isNaN || amt <= 0) return 'Γράψτε ένα ποσό μεγαλύτερο από 0.';
-    if (f.categoryId.isEmpty) return 'Διαλέξτε «Για τι;».';
+    if (f.categoryId.isEmpty) return 'Διαλέξτε κατηγορία.';
     if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(f.date)) return 'Η ημερομηνία δεν είναι σωστή.';
     return null;
   }
@@ -359,9 +359,9 @@ extension TxLogic on Db {
   String? checkRec(RecDraft d) {
     final amt = parseAmount(d.amountStr);
     if (amt == null || amt.isNaN || amt <= 0) return 'Γράψτε ένα ποσό μεγαλύτερο από 0.';
-    if (d.categoryId.isEmpty) return 'Διαλέξτε για τι είναι.';
-    if (!RegExp(r'^\d{4}-\d{2}$').hasMatch(d.from)) return 'Διαλέξτε από ποιον μήνα.';
-    if (d.until.isNotEmpty && lt(d.until, d.from)) return 'Ο τελευταίος μήνας είναι πριν από την αρχή.';
+    if (d.categoryId.isEmpty) return 'Διαλέξτε κατηγορία.';
+    if (!RegExp(r'^\d{4}-\d{2}$').hasMatch(d.from)) return 'Διαλέξτε μήνα έναρξης.';
+    if (d.until.isNotEmpty && lt(d.until, d.from)) return 'Ο τελευταίος μήνας είναι πριν από την έναρξη.';
     final total = d.totalStr.isEmpty ? null : int.tryParse(d.totalStr);
     if (d.totalStr.isNotEmpty && !(total != null && total >= 1)) return 'Οι δόσεις πρέπει να είναι αριθμός.';
     if (total != null && d.until.isEmpty) return 'Για τις δόσεις, διαλέξτε και τον μήνα της τελευταίας δόσης.';
@@ -404,7 +404,7 @@ extension TxLogic on Db {
 
   // ======================= δικές μου υπενθυμίσεις =======================
   String? checkNote(String text, String date, String amountStr) {
-    if (text.trim().isEmpty) return 'Γράψτε τι να θυμηθείτε.';
+    if (text.trim().isEmpty) return 'Γράψτε περιγραφή.';
     if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(date)) return 'Διαλέξτε ημερομηνία.';
     final amt = amountStr.trim().isEmpty ? null : parseAmount(amountStr);
     if (amountStr.trim().isNotEmpty && (amt == null || amt.isNaN)) return 'Το ποσό δεν είναι σωστό.';
@@ -451,7 +451,7 @@ extension TxLogic on Db {
   String txCsv(List<J> list) {
     String cell(dynamic v) { final s = strOf(v); return RegExp('[;"\n]').hasMatch(s) ? '"${s.replaceAll('"', '""')}"' : s; }
     final rows = <List<dynamic>>[
-      ['Ημερομηνία', 'Τύπος', 'Κατηγορία', 'Σημείωση', 'Ποιος', 'Τρόπος', 'Λογαριασμός', 'Ενοικιαστής', 'Ποσό', 'Προγραμματισμένο'],
+      ['Ημερομηνία', 'Τύπος', 'Κατηγορία', 'Σημείωση', 'Πρόσωπο', 'Τρόπος', 'Λογαριασμός', 'Ενοικιαστής', 'Ποσό', 'Προγραμματισμένο'],
       for (final t in [...list]..sort((a, b) => strOf(a['date']).compareTo(strOf(b['date']))))
         [
           t['dayKnown'] == false ? strOf(t['date']).substring(0, 7) : t['date'], t['type'] == 'income' ? 'Έσοδο' : 'Έξοδο', catName(t['categoryId']), t['note'], t['person'], t['method'],
@@ -490,7 +490,7 @@ extension TxLogic on Db {
       if (!hit('${t['name']} ${strOf(t['property'])} ενοικιαστησ ενοικιο')) continue;
       final b = tenantLedger(t).balance;
       out.add(SearchHit('Ενοικιαστές', '🏠', strOf(t['name']),
-          sub: '${strOf(t['property'])}${truthy(t['end']) && lt(strOf(t['end']), curYM()) ? ' · έφυγε' : ''}', amt: b > 0.005 ? 'χρωστάει ${eur(b)}' : '✓', go: const SearchGo('page', {'page': 'rent'})));
+          sub: '${strOf(t['property'])}${truthy(t['end']) && lt(strOf(t['end']), curYM()) ? ' · αποχώρησε' : ''}', amt: b > 0.005 ? 'οφειλή ${eur(b)}' : '✓', go: const SearchGo('page', {'page': 'rent'})));
     }
     for (final p in people) { if (hit('${p['name']} ${strOf(p['note'])} οφειλη')) out.add(SearchHit('Οφειλές', '🤝', strOf(p['name']), go: const SearchGo('page', {'page': 'people'}))); }
     for (final p in policies) {

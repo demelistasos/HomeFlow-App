@@ -44,11 +44,11 @@ class RecurringPage extends StatelessWidget {
       Panel(
         color: c.brandSoft,
         padding: const EdgeInsets.all(16),
-        child: const BoldText('Πάγια είναι τα ποσά που επαναλαμβάνονται, όπως ΔΕΗ, τηλέφωνο, δόσεις, σύνταξη. Τα γράφετε μία φορά εδώ και κάθε μήνα εμφανίζονται μόνα τους στον «Μήνα», στα <b>📌 Προγραμματισμένα</b>, για να πατήσετε <b>«✓ Έγινε»</b>.'),
+        child: const BoldText('Πάγια είναι τα ποσά που επαναλαμβάνονται, όπως ΔΕΗ, τηλέφωνο, δόσεις, σύνταξη. Καταχωρούνται μία φορά και εμφανίζονται αυτόματα κάθε μήνα στον «Μήνα», στα <b>📌 Προγραμματισμένα</b>, για να πατήσετε <b>«✓ Έγινε»</b>.'),
       ),
       Wrap(spacing: 12, runSpacing: 12, children: [
-        _card(context, 'Πάγια έξοδα τον μήνα (περίπου)', eur(db.recMonthly('expense')), c.exp),
-        _card(context, 'Πάγια έσοδα τον μήνα (περίπου)', eur(db.recMonthly('income')), c.inc),
+        _card(context, 'Μηνιαία πάγια έξοδα (κατά προσέγγιση)', eur(db.recMonthly('expense')), c.exp),
+        _card(context, 'Μηνιαία πάγια έσοδα (κατά προσέγγιση)', eur(db.recMonthly('income')), c.inc),
       ]),
       const SizedBox(height: 14),
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('recurring', k)),
@@ -57,7 +57,7 @@ class RecurringPage extends StatelessWidget {
       else
         Panel(
           child: list.isEmpty
-              ? const EmptyNote('Κανένα ακόμα.')
+              ? const EmptyNote('Δεν υπάρχουν ακόμα πάγια.')
               : Column(children: [for (final r in list) _row(context, db, r)]),
         ),
     ]);
@@ -85,7 +85,7 @@ class RecurringPage extends StatelessWidget {
     String untilLine = '';
     if (until.isNotEmpty) {
       untilLine = db.recEnded(r)
-          ? '<b>Τελείωσε ✓</b> (τελευταία $what: ${ymLabel(until)})'
+          ? '<b>Ολοκληρώθηκε ✓</b> (τελευταία $what: ${ymLabel(until)})'
           : '${total > 0 && inst != null ? 'Δόση <b>$inst από $total</b> · ' : ''}τελευταία $what: <b>${ymLabel(until)}</b>'
               '${total > 0 && inst != null ? ' · μένουν ${total - inst + 1} (${eur((total - inst + 1) * numOf(r['amount']))})' : ''}';
     }
@@ -96,18 +96,18 @@ class RecurringPage extends StatelessWidget {
         title: Text.rich(TextSpan(children: [
           TextSpan(text: db.catName(r['categoryId']), style: const TextStyle(fontWeight: FontWeight.w700)),
           if (truthy(r['note'])) TextSpan(text: ' — ${r['note']}', style: TextStyle(color: c.ink3)),
-          if (!active) TextSpan(text: '  σταματημένο', style: TextStyle(fontSize: 12, color: c.warn, fontWeight: FontWeight.w700)),
+          if (!active) TextSpan(text: '  σε διακοπή', style: TextStyle(fontSize: 12, color: c.warn, fontWeight: FontWeight.w700)),
         ])),
         sub: '${db.freqText(r)}${active && nd != null ? ' · επόμενο: ${ymLabel(nd)}' : ''}${truthy(r['person']) ? ' · ${r['person']}' : ''}',
         amount: '${income ? '+' : '−'} ${r['variable'] == true ? '≈ ' : ''}${eur(numOf(r['amount']))}',
         amountColor: income ? c.inc : c.exp,
         actions: [
           smallBtn(context, '✎ Αλλαγή', () => openRecDialog(context, app, r: r)),
-          if (active) smallBtn(context, 'Σταμάτημα', () => _stop(context, db, r)),
+          if (active) smallBtn(context, 'Διακοπή', () => _stop(context, db, r)),
           if (!active) smallBtn(context, '▶ Συνέχεια', () => app.resumeRec(r)),
           if (!active)
             IconButton(tooltip: 'Διαγραφή', color: c.exp, icon: const Icon(Icons.delete_outline_rounded), onPressed: () async {
-              if (await confirmBox(context, 'Να διαγραφεί εντελώς το πάγιο «${db.catName(r['categoryId'])}»;', body: 'Οι πληρωμές που έγιναν μένουν.', ok: 'Διαγραφή', danger: true)) app.deleteRec(r);
+              if (await confirmBox(context, 'Να διαγραφεί εντελώς το πάγιο «${db.catName(r['categoryId'])}»;', body: 'Οι καταχωρημένες πληρωμές διατηρούνται.', ok: 'Διαγραφή', danger: true)) app.deleteRec(r);
             }),
         ],
       ),
@@ -127,10 +127,10 @@ class RecurringPage extends StatelessWidget {
         ]),
         Padding(
           padding: const EdgeInsets.only(top: 6, bottom: 8),
-          child: BoldText('Γράψτε κάθε ασφάλεια και τα τέλη κυκλοφορίας με την ημερομηνία της επόμενης πληρωμής. Θα σας θυμίζει έναν μήνα πριν. Όταν πληρώσετε, πατήστε «✓ Πληρώθηκε»: μπαίνει στα έξοδα και η ημερομηνία πάει μόνη της στην επόμενη φορά.${ps.isNotEmpty ? ' Σύνολο τον χρόνο: <b>${eur(db.polYearly())}</b>.' : ''}',
+          child: BoldText('Καταχωρήστε τις ασφάλειες και τα τέλη κυκλοφορίας με την ημερομηνία της επόμενης πληρωμής. Θα εμφανίζεται υπενθύμιση έναν μήνα πριν. Όταν πληρώσετε, πατήστε «✓ Πληρωμή»: το ποσό καταχωρείται στα έξοδα και η ημερομηνία ενημερώνεται αυτόματα.${ps.isNotEmpty ? ' Σύνολο τον χρόνο: <b>${eur(db.polYearly())}</b>.' : ''}',
               style: TextStyle(color: c.ink3, fontSize: 14)),
         ),
-        if (ps.isEmpty) const EmptyNote('Δεν έχετε γράψει ακόμα ασφάλειες ή τέλη. Πατήστε «+ Νέα ασφάλεια / τέλος».'),
+        if (ps.isEmpty) const EmptyNote('Δεν υπάρχουν ακόμα ασφάλειες ή τέλη. Πατήστε «+ Νέα ασφάλεια / τέλος».'),
         for (final p in ps) _polRow(context, p),
       ]),
     );
@@ -163,15 +163,15 @@ class RecurringPage extends StatelessWidget {
       amountColor: c.exp,
       actions: [
         smallBtn(context, '✎ Αλλαγή', () => openPolForm(context, app, p)),
-        smallBtn(context, '✓ Πληρώθηκε', () => openPolPay(context, app, p), primary: true),
+        smallBtn(context, '✓ Πληρωμή', () => openPolPay(context, app, p), primary: true),
       ],
     );
   }
 
   Future<void> _stop(BuildContext context, Db db, J r) async {
     final pending = db.recPending(r);
-    if (await confirmBox(context, 'Να σταματήσει το πάγιο «${db.catName(r['categoryId'])}»;',
-        body: pending > 0 ? 'Θα σβηστούν και $pending προγραμματισμένες που δεν έχουν γίνει ακόμα.' : '', ok: 'Σταμάτημα')) {
+    if (await confirmBox(context, 'Να διακοπεί το πάγιο «${db.catName(r['categoryId'])}»;',
+        body: pending > 0 ? 'Θα διαγραφούν και $pending προγραμματισμένες που δεν έχουν πραγματοποιηθεί.' : '', ok: 'Διακοπή')) {
       app.stopRec(r);
     }
   }

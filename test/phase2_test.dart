@@ -10,9 +10,11 @@ import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/model.dart';
 import 'package:homeflow/data/tx.dart';
 
+import 'parity/wording.dart';
+
 void main() {
   final fixtureText = File('test/parity/fixture.json').readAsStringSync();
-  final exp = jsonDecode(File('test/parity/expected.json').readAsStringSync()) as Map<String, dynamic>;
+  final exp = reword(jsonDecode(File('test/parity/expected.json').readAsStringSync())) as Map<String, dynamic>;
   late Db db;
   final y = 2026;
 
@@ -97,7 +99,7 @@ void main() {
     test('λάθη: ποσό, κατηγορία, ημερομηνία', () {
       expect(db.checkTx(TxDraft(type: 'expense')), contains('ποσό'));
       expect(db.checkTx(TxDraft(type: 'expense')..amountStr = 'abc'), contains('ποσό'));
-      expect(db.checkTx(TxDraft(type: 'expense')..amountStr = '5'), contains('Για τι'));
+      expect(db.checkTx(TxDraft(type: 'expense')..amountStr = '5'), contains('κατηγορία'));
       expect(db.checkTx(TxDraft(type: 'expense')..amountStr = '5'..categoryId = 'x'..date = '2026-1'), contains('ημερομηνία'));
     });
 

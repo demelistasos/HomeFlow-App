@@ -40,7 +40,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
               const SizedBox(height: 8),
               Wrap(spacing: 16, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
                 Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text('Υπόλοιπο τώρα', style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600)),
+                  Text('Τρέχον υπόλοιπο', style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600)),
                   Text(lb != null ? money(lb.bal, cur) : '—', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()])),
                 ]),
                 Wrap(spacing: 8, runSpacing: 8, children: [
@@ -55,8 +55,8 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                 Padding(
                   padding: const EdgeInsets.only(top: 14),
                   child: Wrap(spacing: 28, runSpacing: 10, children: [
-                    _kpi(ctx, 'Επένδυσα (από ${shortDate(st.from)})', money(st.put, cur)),
-                    _kpi(ctx, 'Αξία τώρα', money(st.now, cur)),
+                    _kpi(ctx, 'Επενδυμένο κεφάλαιο (από ${shortDate(st.from)})', money(st.put, cur)),
+                    _kpi(ctx, 'Τρέχουσα αξία', money(st.now, cur)),
                     _kpi(ctx, st.gain >= 0 ? 'Κέρδος' : 'Ζημιά', '${_signed(st.gain, cur)} (${st.gain >= 0 ? '+' : '−'}${pctStr(st.pct.abs())}%)', color: st.gain >= 0 ? c.inc : c.exp),
                   ]),
                 ),
@@ -78,7 +78,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                 const EmptyNote('Δεν υπάρχουν ακόμα κινήσεις.')
               else ...[
                 HfTable(
-                  headers: const ['Ημερομηνία', 'Τι', 'Ποσό', 'Υπόλοιπο', ''],
+                  headers: const ['Ημερομηνία', 'Περιγραφή', 'Ποσό', 'Υπόλοιπο', ''],
                   right: const {2, 3},
                   minWidth: 560,
                   rows: [
@@ -86,7 +86,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                       r.snap != null
                           ? [
                               Text(shortDate(r.date)),
-                              const Text('📌 Γράφτηκε υπόλοιπο'),
+                              const Text('📌 Καταχώρηση υπολοίπου'),
                               const Text(''),
                               Text(money(r.bal, cur), style: const TextStyle(fontWeight: FontWeight.w800)),
                               const SizedBox.shrink(),
@@ -97,7 +97,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                               Text(_signed(r.amount, cur), style: TextStyle(color: r.amount < 0 ? c.exp : c.inc, fontWeight: FontWeight.w700)),
                               Text(r.started ? money(r.bal, cur) : ''),
                               r.move != null
-                                  ? IconButton(tooltip: 'Σβήσιμο', icon: const Icon(Icons.delete_outline_rounded, size: 20), onPressed: () => _delMove(ctx, app, a, r.move!))
+                                  ? IconButton(tooltip: 'Διαγραφή', icon: const Icon(Icons.delete_outline_rounded, size: 20), onPressed: () => _delMove(ctx, app, a, r.move!))
                                   : const SizedBox.shrink(),
                             ],
                   ],
@@ -110,7 +110,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                 ),
                 if (rows.length > shown.length) Padding(padding: const EdgeInsets.only(top: 10), child: Align(alignment: Alignment.centerLeft, child: smallBtn(ctx, 'Παλαιότερα (${rows.length - shown.length})', () => set(() => limit += 200)))),
               ],
-              fHint(ctx, 'Όταν γράφετε ένα έξοδο ή έσοδο, διαλέξτε «Από ποιον λογαριασμό» / «Σε ποιον λογαριασμό» και το υπόλοιπο αλλάζει μόνο του. Αν δείτε στο βιβλιάριο άλλο ποσό, πατήστε «✎ Νέο υπόλοιπο»: από εκεί και πέρα μετράει αυτό.'),
+              fHint(ctx, 'Όταν γράφετε ένα έξοδο ή έσοδο, διαλέξτε λογαριασμό και το υπόλοιπο ενημερώνεται αυτόματα. Αν το βιβλιάριο δείχνει άλλο ποσό, πατήστε «✎ Νέο υπόλοιπο»: στο εξής οι υπολογισμοί ξεκινούν από αυτό.'),
             ]);
           },
         ),
@@ -127,8 +127,8 @@ Widget _kpi(BuildContext context, String label, String value, {Color? color}) =>
 
 Future<void> _delMove(BuildContext context, AppState app, J a, J m) async {
   final cur = strOf(a['currency']);
-  if (!await confirmBox(context, 'Να σβηστεί η κίνηση ${money(numOf(m['amount']).abs(), cur)} της ${shortDate(strOf(m['date']))};',
-      body: truthy(m['pair']) ? 'Σβήνεται και από τον άλλο λογαριασμό της μεταφοράς.' : '', ok: 'Σβήσιμο', danger: true)) {
+  if (!await confirmBox(context, 'Να διαγραφεί η κίνηση ${money(numOf(m['amount']).abs(), cur)} της ${shortDate(strOf(m['date']))};',
+      body: truthy(m['pair']) ? 'Διαγράφεται και από τον άλλο λογαριασμό της μεταφοράς.' : '', ok: 'Διαγραφή', danger: true)) {
     return;
   }
   app.db!.deleteAccMove(m);
@@ -158,10 +158,10 @@ Future<void> openAccMove(BuildContext context, AppState app, J a, String k, {Str
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final e in kk.entries) HfChip('${e.value.$2} ${e.value.$1}', sel: d.k == e.key, onTap: () => setOuter(() => d.k = e.key)),
           ]),
-          fLabel(ctx, 'Πόσα;'),
+          fLabel(ctx, 'Ποσό'),
           AmountField(ctl: amount, autofocus: true, suffix: curSym(cur)),
           if (d.k == 'transfer') ...[
-            fLabel(ctx, 'Προς ποιον λογαριασμό;'),
+            fLabel(ctx, 'Λογαριασμός προορισμού'),
             DropdownButtonFormField<String>(
               initialValue: d.to.isEmpty ? null : d.to,
               isExpanded: true,
@@ -171,10 +171,10 @@ Future<void> openAccMove(BuildContext context, AppState app, J a, String k, {Str
             ),
           ],
           _row([
-            _field(ctx, 'Πότε;', _dayBtn(ctx, d.date, (v) => set(() => d.date = v))),
+            _field(ctx, 'Ημερομηνία', _dayBtn(ctx, d.date, (v) => set(() => d.date = v))),
             _field(ctx, 'Σημείωση (προαιρετικά)', _tf(note, hint: d.k == 'in' ? 'π.χ. κατάθεση μετρητών' : d.k == 'out' ? 'π.χ. ανάληψη από ATM' : 'π.χ. για την προθεσμιακή', width: 300), width: 300),
           ]),
-          fHint(ctx, 'Οι καταθέσεις, αναλήψεις και μεταφορές αλλάζουν μόνο τα υπόλοιπα. Δεν μετράνε στα έσοδα και τα έξοδα του μήνα.'),
+          fHint(ctx, 'Οι καταθέσεις, αναλήψεις και μεταφορές αλλάζουν μόνο τα υπόλοιπα. Δεν υπολογίζονται στα έσοδα και τα έξοδα του μήνα.'),
         ],
         onSave: () {
           d
@@ -217,13 +217,13 @@ Future<void> openBal(BuildContext context, AppState app, J a) {
         final diff = db.balDiff(a, parseAmount(amount.text));
         return [
           if (lb != null) Padding(padding: const EdgeInsets.only(top: 10), child: BoldText('Τελευταίο υπόλοιπο: <b>${money(lb.balance, cur)}</b> στις ${shortDate(lb.date)}', style: const TextStyle(fontSize: 17))),
-          fLabel(ctx, 'Πόσα έχει τώρα ο λογαριασμός;'),
+          fLabel(ctx, 'Νέο υπόλοιπο'),
           AmountField(ctl: amount, autofocus: true, suffix: curSym(cur), onChanged: (_) => set(() {})),
           if (diff != null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: diff.d.abs() < 0.005
-                  ? const Text('Ίδιο με πριν.')
+                  ? const Text('Καμία μεταβολή.')
                   : Text.rich(TextSpan(children: [
                       TextSpan(text: '${diff.d > 0 ? 'Αύξηση' : 'Μείωση'} '),
                       TextSpan(text: '${money(diff.d.abs(), cur)}${diff.pct != null ? ' (${diff.d > 0 ? '+' : '−'}${pctStr(diff.pct!.abs())}%)' : ''}', style: TextStyle(fontWeight: FontWeight.w800, color: diff.d > 0 ? c.inc : c.exp)),
@@ -231,7 +231,7 @@ Future<void> openBal(BuildContext context, AppState app, J a) {
                     ])),
             ),
           if (lb != null) ...[
-            fLabel(ctx, '…ή γράψτε πόσο % άλλαξε (π.χ. 3,5 ή −2 για μετοχές)'),
+            fLabel(ctx, 'ή ποσοστό μεταβολής % (π.χ. 3,5 ή −2)'),
             SizedBox(
               width: 160,
               child: TextField(
@@ -270,12 +270,12 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
       controllers: [bank, name, owner, amount],
       body: (ctx, set) => [
         // πρώτα το είδος: για «Μετρητά» δεν χρειάζεται τράπεζα
-        fLabel(ctx, 'Τι είναι;'),
+        fLabel(ctx, 'Είδος'),
         Wrap(spacing: 8, runSpacing: 8, children: [for (final (k, l, i) in accKinds) HfChip('$i $l', sel: d.kind == k, onTap: () => set(() => d.kind = k))]),
         if (d.kind == 'cash') ...[
           fLabel(ctx, 'Όνομα'),
           _tf(name, hint: 'π.χ. Πορτοφόλι, Μετρητά σπιτιού', width: 320),
-          fHint(ctx, 'Γράψτε πόσα μετρητά έχετε· όταν πληρώνετε με μετρητά, διαλέξτε αυτόν τον λογαριασμό στο έξοδο.'),
+          fHint(ctx, 'Όταν πληρώνετε με μετρητά, επιλέξτε αυτόν τον λογαριασμό ως «Λογαριασμό πληρωμής» στο έξοδο.'),
         ] else _row([
           _field(ctx, 'Τράπεζα', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _tf(bank, hint: 'π.χ. ΕΤΕ', width: 280, autofocus: a == null),
@@ -283,7 +283,7 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
           ]), width: 300),
           _field(ctx, 'Όνομα ή αριθμός λογαριασμού', _tf(name, hint: 'π.χ. 795 ή Μισθοδοσία', width: 280), width: 300),
         ]),
-        fLabel(ctx, 'Ποιανού;'),
+        fLabel(ctx, 'Δικαιούχος'),
         _tf(owner),
         if (owners.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Wrap(spacing: 6, runSpacing: 6, children: [for (final o in owners) HfChip(o, small: true, sel: owner.text == o, onTap: () => set(() => owner.text = o))])),
         fLabel(ctx, 'Νόμισμα'),
@@ -291,14 +291,14 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
           HfChip('€ Ευρώ', sel: d.currency == 'EUR', onTap: () => set(() => d.currency = 'EUR')),
           HfChip(r'$ Δολάρια', sel: d.currency == 'USD', onTap: () => set(() => d.currency = 'USD')),
         ]),
-        if (a == null) ...[fLabel(ctx, d.kind == 'cash' ? 'Πόσα μετρητά έχετε σήμερα;' : 'Υπόλοιπο σήμερα'), SizedBox(width: 260, child: AmountField(ctl: amount, big: false, suffix: curSym(d.currency), hint: '0,00'))],
+        if (a == null) ...[fLabel(ctx, d.kind == 'cash' ? 'Διαθέσιμα μετρητά σήμερα' : 'Υπόλοιπο σήμερα'), SizedBox(width: 260, child: AmountField(ctl: amount, big: false, suffix: curSym(d.currency), hint: '0,00'))],
         if (d.kind == 'deposit') ...[
-          fLabel(ctx, 'Πότε λήγει η προθεσμιακή;'),
+          fLabel(ctx, 'Ημερομηνία λήξης'),
           Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             _dayBtn(ctx, d.maturity, (v) => set(() => d.maturity = v), empty: 'Χωρίς ημερομηνία'),
             if (d.maturity.isNotEmpty) smallBtn(ctx, '✕ Χωρίς ημερομηνία', () => set(() => d.maturity = '')),
           ]),
-          fHint(ctx, 'Θα σας θυμίσει μία εβδομάδα πριν, για να αποφασίσετε αν θα την ανανεώσετε.'),
+          fHint(ctx, 'Θα εμφανιστεί υπενθύμιση μία εβδομάδα πριν από τη λήξη.'),
         ],
         if (a != null) ...[
           fLabel(ctx, 'Ιστορικό υπολοίπων'),
@@ -313,10 +313,10 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
                     Text(money(numOf(h['balance']), strOf(a['currency'])), style: const TextStyle(fontWeight: FontWeight.w800)),
                     listOf(a['history']).length > 1
                         ? IconButton(
-                            tooltip: 'Σβήσιμο',
+                            tooltip: 'Διαγραφή',
                             icon: const Icon(Icons.delete_outline_rounded, size: 20),
                             onPressed: () async {
-                              if (!await confirmBox(ctx, 'Να σβηστεί το υπόλοιπο ${money(numOf(h['balance']), strOf(a['currency']))} της ${shortDate(strOf(h['date']))};', ok: 'Σβήσιμο', danger: true)) return;
+                              if (!await confirmBox(ctx, 'Να διαγραφεί το υπόλοιπο ${money(numOf(h['balance']), strOf(a['currency']))} της ${shortDate(strOf(h['date']))};', ok: 'Διαγραφή', danger: true)) return;
                               db.deleteAccHist(a, i);
                               app.changed();
                               set(() {});
@@ -326,7 +326,7 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
                 }(),
             ]),
           ),
-          _check('Ο λογαριασμός έκλεισε (να μη μετράει στα σύνολα)', d.archived, (v) => set(() => d.archived = v)),
+          _check('Κλειστός λογαριασμός (δεν υπολογίζεται στα σύνολα)', d.archived, (v) => set(() => d.archived = v)),
         ],
       ],
       onSave: () {
@@ -358,7 +358,7 @@ Future<void> closeZeroAccounts(BuildContext context, AppState app) async {
   final z = db.zeroAccounts();
   if (z.isEmpty) return;
   if (!await confirmBox(context, 'Να κλείσουν ${z.length} λογαριασμοί με 0 €;',
-      body: '${z.map(db.accLabel).join('\n')}\n\nΔεν σβήνονται: πάνε στους «Κλειστούς» και μπορούν να ξανανοίξουν από το ⚙.')) {
+      body: '${z.map(db.accLabel).join('\n')}\n\nΔεν διαγράφονται: μεταφέρονται στους «Κλειστούς» και μπορούν να ανοίξουν ξανά από το ⚙.')) {
     return;
   }
   final closed = db.closeZeroAccounts();
@@ -375,7 +375,7 @@ Future<void> openRate(BuildContext context, AppState app) {
       title: '💱 Ισοτιμία ευρώ – δολαρίου',
       controllers: [ctl],
       body: (ctx, set) => [
-        fLabel(ctx, '1 ευρώ = πόσα δολάρια;'),
+        fLabel(ctx, 'Δολάρια ανά 1 ευρώ'),
         _tf(ctl, decimal: true, width: 180, autofocus: true, suffix: r'$'),
         fHint(ctx, 'Π.χ. 1,16. Τη βρίσκετε σε οποιαδήποτε τράπεζα ή στο Google («ευρώ σε δολάριο»).'),
       ],
@@ -403,7 +403,7 @@ Future<void> openPolForm(BuildContext context, AppState app, [J? p]) {
       title: p != null ? '🛡️ Ασφάλεια / τέλος' : '🛡️ Νέα ασφάλεια / τέλος',
       controllers: [name, what, co, num, amount],
       body: (ctx, set) => [
-        fLabel(ctx, 'Τι είναι;'),
+        fLabel(ctx, 'Είδος'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final (k, i, l) in polKinds)
             HfChip('$i $l', sel: d.pk == k, onTap: () => set(() {
@@ -414,24 +414,24 @@ Future<void> openPolForm(BuildContext context, AppState app, [J? p]) {
         ]),
         _row([
           _field(ctx, 'Όνομα', _tf(name, width: 280), width: 300),
-          _field(ctx, 'Για ποιο; (π.χ. το αυτοκίνητο, το σπίτι, ένα πρόσωπο)', _tf(what, width: 280), width: 300),
+          _field(ctx, 'Αφορά (π.χ. αυτοκίνητο, σπίτι, πρόσωπο)', _tf(what, width: 280), width: 300),
         ]),
         _row([
           _field(ctx, 'Εταιρεία (προαιρετικά)', _tf(co, width: 280), width: 300),
           _field(ctx, 'Αριθμός συμβολαίου (προαιρετικά)', _tf(num, width: 280), width: 300),
         ]),
         _row([
-          _field(ctx, 'Ποσό κάθε φορά', AmountField(ctl: amount, big: false, hint: '—'), width: 200),
+          _field(ctx, 'Ποσό ανά πληρωμή', AmountField(ctl: amount, big: false, hint: '—'), width: 200),
           _field(ctx, 'Επόμενη πληρωμή', Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
             _dayBtn(ctx, d.next, (v) => set(() => d.next = v), empty: 'Χωρίς ημερομηνία'),
             if (d.next.isNotEmpty) IconButton(tooltip: 'Χωρίς ημερομηνία', onPressed: () => set(() => d.next = ''), icon: const Icon(Icons.close_rounded)),
           ])),
         ]),
-        fLabel(ctx, 'Πόσο συχνά;'),
+        fLabel(ctx, 'Συχνότητα'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final (n, l) in const [(12, 'Μία φορά τον χρόνο'), (6, 'Κάθε 6 μήνες'), (3, 'Κάθε 3 μήνες'), (1, 'Κάθε μήνα')]) HfChip(l, sel: d.every == n, onTap: () => set(() => d.every = n)),
         ]),
-        fLabel(ctx, 'Στα έξοδα μπαίνει στην κατηγορία'),
+        fLabel(ctx, 'Κατηγορία εξόδων'),
         DropdownButtonFormField<String>(
           initialValue: d.cat,
           isExpanded: true,
@@ -459,7 +459,7 @@ Future<void> openPolForm(BuildContext context, AppState app, [J? p]) {
       onDelete: p == null
           ? null
           : () async {
-              if (!await confirmBox(context, 'Να διαγραφεί αυτή η ασφάλεια / τέλος;', body: 'Ό,τι έχει μπει στα έξοδα μένει.', ok: 'Διαγραφή', danger: true)) return false;
+              if (!await confirmBox(context, 'Να διαγραφεί αυτή η ασφάλεια / τέλος;', body: 'Οι πληρωμές που έχουν καταχωρηθεί στα έξοδα διατηρούνται.', ok: 'Διαγραφή', danger: true)) return false;
               db.deletePol(p);
               app.changed();
               return true;
@@ -483,11 +483,11 @@ Future<void> openPolPay(BuildContext context, AppState app, J p) {
       body: (ctx, set) => [
         fLabel(ctx, 'Ποσό'),
         AmountField(ctl: amount, autofocus: true),
-        fLabel(ctx, 'Πότε πληρώθηκε'),
+        fLabel(ctx, 'Ημερομηνία πληρωμής'),
         Align(alignment: Alignment.centerLeft, child: _dayBtn(ctx, date, (v) => set(() => date = v))),
         const SizedBox(height: 8),
-        _check('Να μπει και στα έξοδα${truthy(p['categoryId']) ? ' (${db.catName(p['categoryId'] as String?)})' : ''}', add, (v) => set(() => add = v)),
-        BoldText('Η επόμενη πληρωμή θα γίνει <b>$next</b>.'),
+        _check('Καταχώρηση και στα έξοδα${truthy(p['categoryId']) ? ' (${db.catName(p['categoryId'] as String?)})' : ''}', add, (v) => set(() => add = v)),
+        BoldText('Επόμενη πληρωμή: <b>$next</b>.'),
       ],
       onSave: () {
         final err = db.payPol(p, amountStr: amount.text, date: date, addExpense: add);
@@ -508,7 +508,7 @@ Future<void> openYearReview(BuildContext context, AppState app, int year) {
   return _show(
     context,
     FormShell(
-      title: '✨ Η χρονιά σου: $year',
+      title: '✨ Απολογισμός έτους $year',
       body: (ctx, set) {
         final c = ctx.hf;
         Widget card(String label, String val, String sub, Color col) => SizedBox(
@@ -530,17 +530,17 @@ Future<void> openYearReview(BuildContext context, AppState app, int year) {
         return [
           const SizedBox(height: 10),
           Wrap(spacing: 12, runSpacing: 12, children: [
-            card('Μπήκαν', eur0(r.tI), '', c.inc),
-            card('Βγήκαν', eur0(r.tE), r.lastE != 0 ? '${r.tE > r.lastE ? '▲' : '▼'} ${((r.tE - r.lastE) / r.lastE * 100).abs().round()}% από ${r.upto < 12 ? 'τους ίδιους μήνες του ${year - 1}' : 'το ${year - 1}'}' : '', c.exp),
-            card(bal >= 0 ? 'Έμειναν' : 'Λείπουν', eur0(bal.abs()), r.tI != 0 ? 'το ${(bal.abs() / r.tI * 100).round()}% των εσόδων' : '', bal >= 0 ? c.inc : c.exp),
+            card('Έσοδα', eur0(r.tI), '', c.inc),
+            card('Έξοδα', eur0(r.tE), r.lastE != 0 ? '${r.tE > r.lastE ? '▲' : '▼'} ${((r.tE - r.lastE) / r.lastE * 100).abs().round()}% από ${r.upto < 12 ? 'τους ίδιους μήνες του ${year - 1}' : 'το ${year - 1}'}' : '', c.exp),
+            card(bal >= 0 ? 'Υπόλοιπο' : 'Έλλειμμα', eur0(bal.abs()), r.tI != 0 ? 'το ${(bal.abs() / r.tI * 100).round()}% των εσόδων' : '', bal >= 0 ? c.inc : c.exp),
             if (r.m0 != 0 || r.m1 != 0) card('Περιουσία', eur0(r.m1), '${diffM >= 0 ? '+' : '−'}${eur0(diffM.abs())} από 1/1', diffM >= 0 ? c.inc : c.exp),
           ]),
-          if (r.isCur) fHint(ctx, 'Η χρονιά δεν έχει τελειώσει: τα νούμερα είναι ως σήμερα.'),
+          if (r.isCur) fHint(ctx, 'Η χρονιά δεν έχει ολοκληρωθεί: τα ποσά υπολογίζονται έως σήμερα.'),
           Wrap(spacing: 30, runSpacing: 0, children: [
             SizedBox(
               width: 330,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                h3('Πού πήγαν τα περισσότερα'),
+                h3('Κυριότερες κατηγορίες εξόδων'),
                 if (r.top.isEmpty) const Text('—'),
                 for (final t in r.top)
                   Padding(
@@ -556,13 +556,13 @@ Future<void> openYearReview(BuildContext context, AppState app, int year) {
             SizedBox(
               width: 330,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                h3('Οι μήνες'),
-                if (r.maxM != null) BoldText('📈 Ο πιο ακριβός μήνας: <b>${months[r.maxM!.i]}</b> με ${eur0(r.maxM!.v)}.'),
-                if (r.minM != null && r.minM != r.maxM) BoldText('📉 Ο πιο οικονομικός: <b>${months[r.minM!.i]}</b> με ${eur0(r.minM!.v)}.'),
-                if (r.monthsN > 0) BoldText('Κατά μέσο όρο <b>${eur0(r.tE / r.monthsN)}</b> τον μήνα.'),
+                h3('Μηνιαία στοιχεία'),
+                if (r.maxM != null) BoldText('📈 Υψηλότερα έξοδα: <b>${months[r.maxM!.i]}</b>, ${eur0(r.maxM!.v)}.'),
+                if (r.minM != null && r.minM != r.maxM) BoldText('📉 Χαμηλότερα έξοδα: <b>${months[r.minM!.i]}</b>, ${eur0(r.minM!.v)}.'),
+                if (r.monthsN > 0) BoldText('Μέσος όρος εξόδων: <b>${eur0(r.tE / r.monthsN)}</b> τον μήνα.'),
                 if (r.rentC != 0 || r.rentX != 0) ...[
                   h3('Ενοίκια'),
-                  BoldText('Ενοίκια συμβολαίου (δικό μας): <b>${eur0(r.rentC)}</b>${r.rentX != 0 ? '\nΈξτρα για παλιές οφειλές: <b>${eur0(r.rentX)}</b>' : ''}'),
+                  BoldText('Ενοίκια συμβολαίου (μερίδιό μας): <b>${eur0(r.rentC)}</b>${r.rentX != 0 ? '\nΕισπράξεις παλαιών οφειλών: <b>${eur0(r.rentX)}</b>' : ''}'),
                 ],
               ]),
             ),
@@ -570,7 +570,7 @@ Future<void> openYearReview(BuildContext context, AppState app, int year) {
           if (r.big.isNotEmpty) ...[
             h3('Τα 5 μεγαλύτερα έξοδα'),
             HfTable(
-              headers: const ['Ημερομηνία', 'Τι', 'Ποσό'],
+              headers: const ['Ημερομηνία', 'Περιγραφή', 'Ποσό'],
               right: const {2},
               rows: [
                 for (final t in r.big)
@@ -598,7 +598,7 @@ Future<void> suggestBudgets(BuildContext context, AppState app) async {
   final y = now.year - 1;
   final sug = db.budgetSuggestions(y);
   if (sug.isEmpty) { app.toast('Δεν υπάρχουν έξοδα για το $y.'); return; }
-  if (!await confirmBox(context, 'Να μπουν ως προβλέψεις τα ποσά του $y σε ${sug.length} κατηγορίες;', body: 'Αλλάζουν και όσες έχουν ήδη πρόβλεψη. Μπορείτε να το αναιρέσετε.')) return;
+  if (!await confirmBox(context, 'Να οριστούν ως προβλέψεις τα ποσά του $y σε ${sug.length} κατηγορίες;', body: 'Αλλάζουν και όσες έχουν ήδη πρόβλεψη. Μπορείτε να το αναιρέσετε.')) return;
   final before = db.applyBudgets(sug);
   app.changed();
   app.toast('Προβλέψεις από το $y: ${sug.length} κατηγορίες', undo: () { for (final (c, b) in before) { c['budget'] = b; } app.changed(); });
@@ -638,7 +638,7 @@ Future<void> showMonthClose(BuildContext context, AppState app, CloseSummary x, 
   return _show(
     context,
     FormShell(
-      title: '🎉 Ο $name έκλεισε',
+      title: '📅 Κλείσιμο μήνα: $name',
       body: (ctx, set) {
         final c = ctx.hf;
         Widget tot(String l, double v, Color col) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -651,7 +651,7 @@ Future<void> showMonthClose(BuildContext context, AppState app, CloseSummary x, 
             );
         return [
           const SizedBox(height: 10),
-          Wrap(spacing: 30, runSpacing: 10, children: [tot('Μπήκαν', x.tI, c.inc), tot('Βγήκαν', x.tE, c.exp), tot('Έμειναν', x.bal, x.bal < 0 ? c.exp : c.inc)]),
+          Wrap(spacing: 30, runSpacing: 10, children: [tot('Έσοδα', x.tI, c.inc), tot('Έξοδα', x.tE, c.exp), tot('Υπόλοιπο', x.bal, x.bal < 0 ? c.exp : c.inc)]),
           if (diff != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -664,19 +664,19 @@ Future<void> showMonthClose(BuildContext context, AppState app, CloseSummary x, 
                 style: const TextStyle(fontSize: 17),
               ),
             ),
-          if (x.top.isNotEmpty) ...[fLabel(ctx, 'Τα περισσότερα πήγαν σε'), for (final t in x.top) row('${db.catIcon(t.id)} ${db.catName(t.id)}', eur(t.v))],
+          if (x.top.isNotEmpty) ...[fLabel(ctx, 'Κυριότερες κατηγορίες εξόδων'), for (final t in x.top) row('${db.catIcon(t.id)} ${db.catName(t.id)}', eur(t.v))],
           if (x.unpaid.isNotEmpty) ...[
-            fLabel(ctx, 'Δεν πλήρωσαν όλο το ενοίκιο'),
+            fLabel(ctx, 'Ενοίκια με υπόλοιπο'),
             for (final u in x.unpaid) row('🔑 ${u.t['name']}', eur(round2(u.st.due - u.st.paid)), col: c.exp),
           ] else
             Padding(padding: const EdgeInsets.only(top: 14), child: Text('✓ Όλα τα ενοίκια του μήνα πληρώθηκαν.', style: TextStyle(color: c.inc, fontSize: 16, fontWeight: FontWeight.w700))),
           const SizedBox(height: 14),
           if (saved?.path != null)
-            fHint(ctx, '📄 Η σύνοψη σε PDF αποθηκεύτηκε στον φάκελο «Μηνιαίες συνόψεις»${saved!.copies.isNotEmpty ? ' και στο ${saved.copies.map((k) => k == 'usb' ? 'USB' : 'cloud').join(' και στο ')}' : ''}.${more > 0 ? ' Μπήκαν και $more ακόμα μήνες που είχαν μείνει πίσω.' : ''}')
+            fHint(ctx, '📄 Η σύνοψη σε PDF αποθηκεύτηκε στον φάκελο «Μηνιαίες συνόψεις»${saved!.copies.isNotEmpty ? ' και στο ${saved.copies.map((k) => k == 'usb' ? 'USB' : 'cloud').join(' και στο ')}' : ''}.${more > 0 ? ' Αποθηκεύτηκαν και $more προηγούμενοι μήνες που εκκρεμούσαν.' : ''}')
           else if (saved?.error != null)
             fHint(ctx, '⚠️ Το PDF δεν αποθηκεύτηκε: ${saved!.error}')
           else if (more > 0)
-            fHint(ctx, 'Έκλεισαν και $more ακόμα μήνες που είχαν μείνει πίσω.'),
+            fHint(ctx, 'Έκλεισαν και $more προηγούμενοι μήνες που εκκρεμούσαν.'),
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             OutlinedButton(
@@ -690,7 +690,7 @@ Future<void> showMonthClose(BuildContext context, AppState app, CloseSummary x, 
               },
               child: const Text('📄 Άνοιγμα PDF'),
             ),
-            if (isDesktop) OutlinedButton(onPressed: () => openDir(app.storage.monthsDir), child: const Text('📂 Οι μηνιαίες συνόψεις')),
+            if (isDesktop) OutlinedButton(onPressed: () => openDir(app.storage.monthsDir), child: const Text('📂 Μηνιαίες συνόψεις')),
           ]),
         ];
       },

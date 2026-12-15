@@ -15,6 +15,8 @@ import 'package:homeflow/ui/report_pdf.dart';
 
 import 'phase4_test.dart' show near;
 
+import 'parity/wording.dart';
+
 /// Σύγκριση δομών JSON με ανοχή στους αριθμούς (π.χ. 1200 και 1200.0)
 void same(dynamic a, dynamic b, String path) {
   if (a is XC) a = a.toJson();
@@ -38,7 +40,7 @@ void same(dynamic a, dynamic b, String path) {
 
 void main() {
   final fixtureText = File('test/parity/fixture.json').readAsStringSync();
-  final exp = jsonDecode(File('test/parity/expected.json').readAsStringSync()) as Map<String, dynamic>;
+  final exp = reword(jsonDecode(File('test/parity/expected.json').readAsStringSync())) as Map<String, dynamic>;
   final p5 = exp['p5'] as Map<String, dynamic>;
   late Db db;
 

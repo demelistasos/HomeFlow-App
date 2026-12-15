@@ -33,9 +33,9 @@ class RentPage extends StatelessWidget {
         head,
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Δεν έχετε βάλει ενοικιαστές ακόμα.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const Text('Δεν υπάρχουν ακόμα ενοικιαστές.', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            Text('Για κάθε ενοικιαστή γράφετε το όνομα και το ενοίκιο. Μετά, κάθε φορά που πληρώνει, πατάτε «Πλήρωσε». Η εφαρμογή βρίσκει μόνη της ποιος χρωστάει και πόσα, και η πληρωμή μπαίνει αυτόματα στα έσοδα.', style: TextStyle(color: c.ink2)),
+            Text('Για κάθε ενοικιαστή γράφετε το όνομα και το ενοίκιο. Κάθε φορά που πληρώνει, πατάτε «Πληρωμή». Η οφειλή υπολογίζεται αυτόματα και η πληρωμή καταχωρείται στα έσοδα.', style: TextStyle(color: c.ink2)),
             const SizedBox(height: 14),
             FilledButton(onPressed: () => openTenantForm(context, app), child: const Text('+ Νέος ενοικιαστής')),
           ]),
@@ -47,20 +47,20 @@ class RentPage extends StatelessWidget {
     final pc = db.powerOwedCount();
     final items = [
       TabItem('all', 'Όλοι', icon: '🏠', count: active.length),
-      TabItem('unpaid', 'Δεν πλήρωσαν τον μήνα', icon: '⏳', count: unpaid.length, alert: unpaid.isNotEmpty),
-      TabItem('owing', 'Χρωστάνε', icon: '💶', count: owing.length, alert: owing.isNotEmpty),
-      if (gone.isNotEmpty) TabItem('gone', 'Έφυγαν', icon: '🚪', count: gone.length),
+      TabItem('unpaid', 'Εκκρεμή ενοίκια μήνα', icon: '⏳', count: unpaid.length, alert: unpaid.isNotEmpty),
+      TabItem('owing', 'Με οφειλή', icon: '💶', count: owing.length, alert: owing.isNotEmpty),
+      if (gone.isNotEmpty) TabItem('gone', 'Πρώην ενοικιαστές', icon: '🚪', count: gone.length),
       const TabItem('decl', 'Για τη δήλωση', icon: '🧾'),
-      TabItem('power', db.powers.length > 1 ? 'ΔΕΗ μοιράσματα' : (db.powers.isNotEmpty ? strOf(db.powers.first['name']) : 'ΔΕΗ'), icon: '⚡', count: pc, alert: pc > 0),
+      TabItem('power', db.powers.length > 1 ? 'Επιμερισμοί ΔΕΗ' : (db.powers.isNotEmpty ? strOf(db.powers.first['name']) : 'ΔΕΗ'), icon: '⚡', count: pc, alert: pc > 0),
     ];
     final tab = items.any((i) => i.k == app.tabs['rent']) ? app.tabs['rent']! : 'all';
     final list = switch (tab) { 'unpaid' => unpaid, 'owing' => owing, 'gone' => gone, _ => active };
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
       head,
       Wrap(spacing: 12, children: [
-        StatCard(label: 'Ενοίκια ${months[now.month - 1]}', value: eur(sum.expect), sub: 'όσα πρέπει να μπουν αυτόν τον μήνα'),
-        StatCard(label: 'Πληρώθηκαν ως τώρα', value: eur(sum.got), color: c.inc, sub: sum.gotExtra > 0.005 ? 'ενοίκιο ${eur(sum.got - sum.gotExtra)} + ${eur(sum.gotExtra)} για παλιές οφειλές' : 'μέσα σε αυτόν τον μήνα'),
-        StatCard(label: 'Χρωστάνε συνολικά', value: eur(sum.owed), color: c.exp, sub: 'μαζί με παλιές οφειλές'),
+        StatCard(label: 'Ενοίκια ${monthsGen[now.month - 1]}', value: eur(sum.expect), sub: 'αναμενόμενα για τον μήνα'),
+        StatCard(label: 'Εισπράχθηκαν', value: eur(sum.got), color: c.inc, sub: sum.gotExtra > 0.005 ? 'ενοίκιο ${eur(sum.got - sum.gotExtra)} + ${eur(sum.gotExtra)} για παλιές οφειλές' : 'εντός του μήνα'),
+        StatCard(label: 'Συνολικές οφειλές', value: eur(sum.owed), color: c.exp, sub: 'μαζί με τις παλιές'),
       ]),
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('rent', k)),
       if (tab == 'decl')
@@ -68,7 +68,7 @@ class RentPage extends StatelessWidget {
       else if (tab == 'power')
         _PowerPanel(app: app)
       else if (list.isEmpty)
-        const Panel(child: EmptyNote('Κανείς εδώ ✓'))
+        const Panel(child: EmptyNote('Δεν υπάρχουν εγγραφές ✓'))
       else
         cardGrid([for (final t in list) _tenantCard(context, db, t, s)]),
     ]);
@@ -93,24 +93,24 @@ class RentPage extends StatelessWidget {
               Text('${truthy(t['property']) ? '${t['property']} · ' : ''}Ενοίκιο ${eur(db.currentRent(t))} τον μήνα', style: TextStyle(color: c.ink3)),
             ]),
           ),
-          st != null ? statusPill(context, st.text, st.cls) : statusPill(context, 'Έφυγε', 'wait'),
+          st != null ? statusPill(context, st.text, st.cls) : statusPill(context, 'Αποχώρησε', 'wait'),
         ]),
         const SizedBox(height: 10),
         balanceText(context, led.balance),
         const SizedBox(height: 4),
         Text(last != null ? 'Τελευταία πληρωμή: ${eur(db.paidOf(last))} ${last['dayKnown'] == false ? 'τον' : 'στις'} ${dateLabel(last)}' : 'Δεν έχει καταγραφεί πληρωμή.', style: small),
-        if (share != 100) Text('Δικό μας το ${jsNumS(share)}%: ${eur(db.currentRent(t) * share / 100)} τον μήνα', style: small),
+        if (share != 100) Text('Μερίδιό μας ${jsNumS(share)}%: ${eur(db.currentRent(t) * share / 100)} τον μήνα', style: small),
         if (truthy(t['leaseEnd']) || truthy(t['adjust']))
           Text([
             if (truthy(t['leaseEnd'])) '📄 Συμβόλαιο ως ${d(strOf(t['leaseEnd']))}',
             if (truthy(t['adjust'])) '📈 Αναπροσαρμογή ${d(strOf(t['adjust']))}',
           ].join(' · '), style: small.copyWith(color: [strOf(t['leaseEnd']), strOf(t['adjust'])].any((x) => x.isNotEmpty && daysUntil(x) <= 30) ? c.exp : null)),
-        if (leftGone) Text('🚪 Έφυγε· τελευταίος μήνας ${ymLabel(strOf(t['end']))}. Ξενοίκιαστο από ${ymLabel(addMonths(strOf(t['end']), 1))}.', style: small),
+        if (leftGone) Text('🚪 Αποχώρησε· τελευταίος μήνας ${ymLabel(strOf(t['end']))}. Κενό από ${ymLabel(addMonths(strOf(t['end']), 1))}.', style: small),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (!(leftGone && led.balance <= 0.005)) smallBtn(context, '💶 Πλήρωσε', () => payTenant(app, t), primary: true, color: c.inc),
+          if (!(leftGone && led.balance <= 0.005)) smallBtn(context, '💶 Πληρωμή', () => payTenant(app, t), primary: true, color: c.inc),
           smallBtn(context, '📒 Καρτέλα', () => app.openTenant(strOf(t['id']))),
-          leftGone ? smallBtn(context, '↩ Δεν έφυγε', () => unleaveTenant(context, app, t)) : smallBtn(context, '🚪 Ξενοικιάστηκε', () => openLeave(context, app, t)),
+          leftGone ? smallBtn(context, '↩ Ακύρωση αποχώρησης', () => unleaveTenant(context, app, t)) : smallBtn(context, '🚪 Αποχώρηση', () => openLeave(context, app, t)),
         ]),
       ]),
     );
@@ -140,31 +140,31 @@ class TenantView extends StatelessWidget {
         IconButton(tooltip: 'Όλοι οι ενοικιαστές', onPressed: () => app.openTenant(null), icon: const Icon(Icons.arrow_back_rounded)),
         Flexible(child: NameText('🏠 ${t['name']}', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
       ]), [
-        smallBtn(context, '💶 Πλήρωσε', () => payTenant(app, t), primary: true, color: c.inc),
+        smallBtn(context, '💶 Πληρωμή', () => payTenant(app, t), primary: true, color: c.inc),
         smallBtn(context, '✎ Στοιχεία', () => openTenantForm(context, app, t)),
-        gone ? smallBtn(context, '↩ Δεν έφυγε', () => unleaveTenant(context, app, t)) : smallBtn(context, '🚪 Ξενοικιάστηκε', () => openLeave(context, app, t)),
+        gone ? smallBtn(context, '↩ Ακύρωση αποχώρησης', () => unleaveTenant(context, app, t)) : smallBtn(context, '🚪 Αποχώρηση', () => openLeave(context, app, t)),
       ]),
       Wrap(spacing: 12, children: [
-        StatCard(label: 'Σήμερα', valueWidget: balanceText(context, led.balance, size: 22)),
+        StatCard(label: 'Τρέχουσα κατάσταση', valueWidget: balanceText(context, led.balance, size: 22)),
         StatCard(
           label: 'Ενοίκιο',
           value: eur(db.currentRent(t)),
-          sub: '${strOf(t['property'])}${truthy(t['dueDay']) ? ' · πληρώνει στις ${jsNumS(numOf(t['dueDay']))} του μήνα' : ''}${share != 100 ? '\nΔικό μας το ${jsNumS(share)}%: ${eur(db.currentRent(t) * share / 100)}' : ''}',
+          sub: '${strOf(t['property'])}${truthy(t['dueDay']) ? ' · πληρωμή στις ${jsNumS(numOf(t['dueDay']))} του μήνα' : ''}${share != 100 ? '\nΜερίδιό μας ${jsNumS(share)}%: ${eur(db.currentRent(t) * share / 100)}' : ''}',
         ),
-        StatCard(label: 'Από', value: ymLabel(strOf(t['start'])), sub: '${truthy(t['end']) ? 'Έφυγε: ${ymLabel(strOf(t['end']))}' : ''}${opening != 0 ? '${truthy(t['end']) ? ' · ' : ''}Παλιό υπόλοιπο: ${eur(opening)}' : ''}'),
+        StatCard(label: 'Έναρξη', value: ymLabel(strOf(t['start'])), sub: '${truthy(t['end']) ? 'Αποχώρηση: ${ymLabel(strOf(t['end']))}' : ''}${opening != 0 ? '${truthy(t['end']) ? ' · ' : ''}Παλιό υπόλοιπο: ${eur(opening)}' : ''}'),
       ]),
       if (ys.contract != 0 || ys.extra != 0)
         Panel(
           color: c.brandSoft,
           padding: const EdgeInsets.all(14),
-          child: BoldText('<b>${now.year}:</b> ενοίκια συμβολαίου ${eur(ys.contract)} · πλήρωσε για ενοίκιο <b>${eur(ys.rent)}</b>${ys.extra != 0 ? ' · και <b>${eur(ys.extra)}</b> έξτρα για παλιές οφειλές' : ''}. Στον λογιστή δίνετε τα ενοίκια του συμβολαίου (Ενοίκια › Για τη δήλωση).'),
+          child: BoldText('<b>${now.year}:</b> ενοίκια συμβολαίου ${eur(ys.contract)} · πληρωμές ενοικίου <b>${eur(ys.rent)}</b>${ys.extra != 0 ? ' · και <b>${eur(ys.extra)}</b> για παλιές οφειλές' : ''}. Για τον λογιστή ισχύουν τα ενοίκια του συμβολαίου (Ενοίκια › Για τη δήλωση).'),
         ),
       if (truthy(t['note'])) Panel(color: c.warnSoft, padding: const EdgeInsets.all(14), child: Text(strOf(t['note']))),
       Panel(
         padding: const EdgeInsets.all(12),
         child: HfTable(
           minWidth: 860,
-          headers: const ['Μήνας', 'Ενοίκιο', 'Πλήρωσε για ενοίκιο', '+ Για παλιά οφειλή', 'Πότε', 'Κατάσταση', 'Χρωστάει'],
+          headers: const ['Μήνας', 'Ενοίκιο', 'Πληρωμή ενοικίου', '+ Παλιά οφειλή', 'Ημερομηνία', 'Κατάσταση', 'Οφειλή'],
           right: const {1, 2, 3, 6},
           rows: [
             for (final r in rows)
@@ -222,7 +222,7 @@ class _DeclPanel extends StatelessWidget {
         else ...[
           HfTable(
             minWidth: 820,
-            headers: const ['Ενοικιαστής', 'Ενοίκιο × μήνες', 'Ενοίκια χρονιάς', 'Δικό μας', 'Εισπράχθηκαν για ενοίκιο', '+ Για παλιές οφειλές'],
+            headers: const ['Ενοικιαστής', 'Ενοίκιο × μήνες', 'Ενοίκια χρονιάς', 'Μερίδιό μας', 'Εισπράξεις ενοικίου', '+ Παλιές οφειλές'],
             right: const {1, 2, 3, 4, 5},
             rows: [
               for (final r in rows)
@@ -231,7 +231,7 @@ class _DeclPanel extends StatelessWidget {
                     Text(strOf(r.t['name']), style: const TextStyle(fontWeight: FontWeight.w800)),
                     if (truthy(r.t['property'])) Text(strOf(r.t['property']), style: TextStyle(color: c.ink3, fontSize: 13.5)),
                   ]),
-                  r.months != 0 ? Text('${r.rents.map(eur).join(' → ')} × ${r.months}', textAlign: TextAlign.right) : Text('δεν ήταν νοικιασμένο', style: TextStyle(color: c.ink3)),
+                  r.months != 0 ? Text('${r.rents.map(eur).join(' → ')} × ${r.months}', textAlign: TextAlign.right) : Text('χωρίς μίσθωση', style: TextStyle(color: c.ink3)),
                   Text(eur(r.contract)),
                   Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text(eur(r.ours), style: const TextStyle(fontWeight: FontWeight.w800)),
@@ -251,7 +251,7 @@ class _DeclPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          Text('«Ενοίκια χρονιάς» = ενοίκιο × μήνες που ήταν νοικιασμένο, όπως το υπολογίζατε στο Excel. «Δικό μας ποσό» είναι αυτό που αναλογεί σε εμάς με το ποσοστό. Η τελευταία στήλη δείχνει τι πληρώθηκε πραγματικά μέσα στη χρονιά (κόκκινο αν πληρώθηκαν λιγότερα).',
+          Text('«Ενοίκια χρονιάς» = ενοίκιο × μήνες μίσθωσης. «Μερίδιό μας» είναι το ποσό που μας αναλογεί βάσει ποσοστού. Οι εισπράξεις είναι όσα πληρώθηκαν μέσα στη χρονιά (με κόκκινο αν υπολείπονται).',
               style: TextStyle(color: c.ink3, fontSize: 14)),
         ],
       ]),
@@ -281,17 +281,17 @@ class _PowerPanel extends StatelessWidget {
         if (payer)
           Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
             if (truthy(p['paid'])) ...[
-              statusPill(context, '✓ Τα έδωσε', 'ok'),
-              IconButton(tooltip: 'Δεν τα έδωσε', visualDensity: VisualDensity.compact, onPressed: () { db.pbPaid(cfg, strOf(b['id']), k, false); app.changed(); }, icon: const Icon(Icons.undo_rounded, size: 18)),
+              statusPill(context, '✓ Πληρώθηκε', 'ok'),
+              IconButton(tooltip: 'Αναίρεση πληρωμής', visualDensity: VisualDensity.compact, onPressed: () { db.pbPaid(cfg, strOf(b['id']), k, false); app.changed(); }, icon: const Icon(Icons.undo_rounded, size: 18)),
             ] else
-              smallBtn(context, '✓ Τα έδωσε', () {
+              smallBtn(context, '✓ Πληρωμή', () {
                 db.pbPaid(cfg, strOf(b['id']), k, true);
                 app.changed();
-                app.toast('${p['who']}: τα έδωσε (${eur(numOf(p['amount']))})');
+                app.toast('${p['who']}: πληρώθηκε (${eur(numOf(p['amount']))})');
               }, primary: true, color: c.inc),
           ])
         else if (isRest)
-          Text('ξενοίκιαστο: εμείς${g != 0 ? ' · Γιώργος ${jsNumS(g)}%: ${eur(numOf(p['amount']) * g / 100)}' : ''}', style: TextStyle(color: c.ink3, fontSize: 13.5)),
+          Text('κενό: βαρύνει εμάς${g != 0 ? ' · Γιώργος ${jsNumS(g)}%: ${eur(numOf(p['amount']) * g / 100)}' : ''}', style: TextStyle(color: c.ink3, fontSize: 13.5)),
       ]);
     }
 
@@ -301,7 +301,7 @@ class _PowerPanel extends StatelessWidget {
         child: Wrap(spacing: 8, runSpacing: 8, children: [
           for (final p in db.powers) ChoiceChip(label: Text('⚡ ${p['name']}'), selected: p['id'] == cfg['id'], onSelected: (_) { app.powerId = strOf(p['id']); app.refresh(); }),
           ActionChip(
-            label: const Text('+ Νέο μοίρασμα ΔΕΗ (άλλο ακίνητο)'),
+            label: const Text('+ Νέος επιμερισμός ΔΕΗ (άλλο ακίνητο)'),
             onPressed: () {
               final n = db.newPowerCfg('ΔΕΗ ${db.powers.length + 1}');
               db.powers.add(n);
@@ -323,13 +323,13 @@ class _PowerPanel extends StatelessWidget {
           ]),
           const SizedBox(height: 8),
           BoldText(
-              'Ο λογαριασμός μοιράζεται έτσι: <b>${db.pwWho(cfg['meteredTenantId'], strOf(cfg['meteredName']))}</b> πληρώνει όσες kWh δείχνει ο υπομετρητής × την τιμή της kWh, και δημοτικά τέλη για ${numFmt(numOf(cfg['meteredM2']))} τ.μ. από τα ${numFmt(numOf(cfg['totalM2']))}. '
-              'Τα υπόλοιπα πάνε στο <b>${cfg['restName']}</b>: ${truthy(cfg['restTenantId']) ? 'τα πληρώνει ο/η <b>${db.pwWho(cfg['restTenantId'], '')}</b>' : 'είναι <b>ξενοίκιαστο</b>, τα πληρώνουμε εμείς${g != 0 ? ' (μισά με τον Γιώργο)' : ''}'}.',
+              'Τρόπος επιμερισμού: <b>${db.pwWho(cfg['meteredTenantId'], strOf(cfg['meteredName']))}</b> πληρώνει όσες kWh δείχνει ο υπομετρητής × την τιμή της kWh, και δημοτικά τέλη για ${numFmt(numOf(cfg['meteredM2']))} τ.μ. από τα ${numFmt(numOf(cfg['totalM2']))}. '
+              'Τα υπόλοιπα βαρύνουν: <b>${cfg['restName']}</b>: ${truthy(cfg['restTenantId']) ? 'τα πληρώνει ο/η <b>${db.pwWho(cfg['restTenantId'], '')}</b>' : 'είναι <b>ξενοίκιαστο</b>, τα πληρώνουμε εμείς${g != 0 ? ' (μισά με τον Γιώργο)' : ''}'}.',
               style: TextStyle(color: c.ink2)),
-          if (owed > 0.005) Padding(padding: const EdgeInsets.only(top: 10), child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: c.warnSoft, borderRadius: BorderRadius.circular(14)), child: BoldText('Χρωστάνε για ρεύμα: <b>${eur(owed)}</b>'))),
+          if (owed > 0.005) Padding(padding: const EdgeInsets.only(top: 10), child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: c.warnSoft, borderRadius: BorderRadius.circular(14)), child: BoldText('Οφειλές ρεύματος: <b>${eur(owed)}</b>'))),
           const SizedBox(height: 10),
           if (bills.isEmpty)
-            const EmptyNote('Δεν έχει γραφτεί λογαριασμός ακόμα. Όταν έρθει ο λογαριασμός της ΔΕΗ, πατήστε «+ Νέος λογαριασμός ΔΕΗ» και γράψτε τις kWh, την αξία ρεύματος, τα δημοτικά τέλη και την ένδειξη του υπομετρητή. Η εφαρμογή βγάζει μόνη της ποιος πληρώνει τι.')
+            const EmptyNote('Δεν υπάρχουν ακόμα λογαριασμοί. Όταν έρθει ο λογαριασμός της ΔΕΗ, πατήστε «+ Νέος λογαριασμός ΔΕΗ» και γράψτε τις kWh, την αξία ρεύματος, τα δημοτικά τέλη και την ένδειξη του υπομετρητή. Ο επιμερισμός υπολογίζεται αυτόματα.')
           else
             HfTable(
               minWidth: 820,

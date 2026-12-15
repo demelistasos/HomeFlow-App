@@ -38,10 +38,10 @@ class HomePage extends StatelessWidget {
         ? strOf(db.settings['callMe'])
         : who.replaceFirst(RegExp(r'ος$'), 'ο').replaceFirst(RegExp(r'ης$'), 'η').replaceFirst(RegExp(r'ας$'), 'α');
     final msg = tI == 0 && tE == 0
-        ? (isCurrent ? 'Δεν έχει γραφτεί τίποτα αυτόν τον μήνα ακόμα.' : 'Δεν υπάρχουν κινήσεις αυτόν τον μήνα.')
+        ? (isCurrent ? 'Δεν υπάρχουν ακόμα κινήσεις αυτόν τον μήνα.' : 'Δεν υπάρχουν κινήσεις αυτόν τον μήνα.')
         : bal < 0
-            ? '${isCurrent ? 'Αυτόν τον μήνα' : 'Εκείνο τον μήνα'} βγήκαν περισσότερα απ’ όσα μπήκαν.'
-            : '${isCurrent ? 'Αυτόν τον μήνα' : 'Εκείνο τον μήνα'} έμειναν ${eur(bal)}.';
+            ? 'Τα έξοδα ξεπερνούν τα έσοδα του μήνα.'
+            : 'Τα έσοδα καλύπτουν τα έξοδα του μήνα.';
     final s0 = ymOf(year, month);
     final remAll = isCurrent ? db.reminders(backup: app.backup) : <Reminder>[];
     final rentTs = db.tenants.where((t) => db.tenantActiveIn(t, s0)).toList();
@@ -52,14 +52,14 @@ class HomePage extends StatelessWidget {
     final balanceCard = Panel(
       color: bal < 0 ? c.expSoft : null,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Έμειναν ${isCurrent ? 'αυτόν τον μήνα' : 'τον ${mName.replaceFirst(RegExp(r'ς$'), '')}'}', style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600)),
+        Text('Υπόλοιπο ${monthsGen[month - 1]}', style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600)),
         FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
             child: Text(bal < 0 ? '−${eur(-bal)}' : eur(bal), style: TextStyle(fontSize: 44, fontWeight: FontWeight.w800, color: bal < 0 ? c.exp : c.inc, letterSpacing: -1))),
         Text(msg, style: TextStyle(color: c.ink2)),
         const SizedBox(height: 14),
         Wrap(spacing: 28, runSpacing: 10, children: [
-          _flow(context, 'Μπήκαν', tI, ytdI, c.inc),
-          _flow(context, 'Βγήκαν', tE, ytdE, c.exp),
+          _flow(context, 'Έσοδα', tI, ytdI, c.inc),
+          _flow(context, 'Έξοδα', tE, ytdE, c.exp),
         ]),
         if (tI != 0 || tE != 0) ...[
           const SizedBox(height: 12),
@@ -78,14 +78,14 @@ class HomePage extends StatelessWidget {
 
     final attnCard = Panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(attn.isNotEmpty || rentOpenTs.isNotEmpty ? 'Θέλουν προσοχή' : 'Όλα εντάξει', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        Text(attn.isNotEmpty || rentOpenTs.isNotEmpty ? 'Εκκρεμότητες' : 'Χωρίς εκκρεμότητες', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
         if (rentOpenTs.isNotEmpty)
-          _attnRow(context, '🔑', '<b>${rentOpenTs.length == 1 ? '1 ενοίκιο' : '${rentOpenTs.length} ενοίκια'}</b> δεν πληρώθηκε${rentOpenTs.length == 1 ? '' : 'καν'} ακόμα',
+          _attnRow(context, '🔑', '<b>${rentOpenTs.length == 1 ? '1 ενοίκιο' : '${rentOpenTs.length} ενοίκια'}</b> σε εκκρεμότητα',
               rentOpenTs.map((t) => strOf(t['name'])).join(', '), false, () => app.setTab('home', 'rent')),
         for (final r in attn) _attnRow(context, r.icon, r.text, r.sub, r.cls == 'late', () => app.setTab('home', 'remind')),
         if (attn.isEmpty && rentOpenTs.isEmpty)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text('✓  ${isCurrent ? 'Δεν υπάρχει κάτι να θυμηθείτε τώρα.' : 'Τίποτα ανοιχτό για αυτόν τον μήνα.'}', style: TextStyle(color: c.inc, fontWeight: FontWeight.w600))),
+          Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text('✓  ${isCurrent ? 'Δεν υπάρχουν υπενθυμίσεις.' : 'Δεν υπάρχουν εκκρεμότητες για αυτόν τον μήνα.'}', style: TextStyle(color: c.inc, fontWeight: FontWeight.w600))),
         if (remAll.length > attn.length)
           Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => app.setTab('home', 'remind'), child: Text('Όλες οι υπενθυμίσεις (${remAll.length}) →'))),
         if (plannedTx.isNotEmpty)
@@ -96,8 +96,8 @@ class HomePage extends StatelessWidget {
     // καρτέλες
     final rentOpen = rentTs.where((t) => db.tenantMonthStatus(t, s0).cls != 'ok').length;
     final items = [
-      const TabItem('spent', 'Πού πήγαν', icon: '📊'),
-      if (isCurrent) TabItem('remind', 'Να θυμηθώ', icon: '🔔', count: remAll.length, alert: remAll.any((r) => r.cls == 'late')),
+      const TabItem('spent', 'Ανάλυση εξόδων', icon: '📊'),
+      if (isCurrent) TabItem('remind', 'Υπενθυμίσεις', icon: '🔔', count: remAll.length, alert: remAll.any((r) => r.cls == 'late')),
       if (rentTs.isNotEmpty) TabItem('rent', 'Ενοίκια', icon: '🔑', count: rentOpen, alert: rentOpen > 0),
       TabItem('planned', 'Προγραμματισμένα', icon: '📌', count: plannedTx.length),
       const TabItem('cal', 'Ημερολόγιο', icon: '🗓️'),
@@ -160,7 +160,7 @@ class HomePage extends StatelessWidget {
     ]);
   }
 
-  /// «Πέρσι τον … βγήκαν …» (compare.js)
+  /// «Έξοδα Δεκεμβρίου 2025: …» (compare.js)
   Widget _compareLine(BuildContext context, Db db, int year, int month, double tE, double ytdE) {
     final c = context.hf;
     final arr = db.monthlyExpensesFor(year - 1);
@@ -175,7 +175,7 @@ class HomePage extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Text.rich(TextSpan(style: TextStyle(color: c.ink2, fontSize: 14), children: [
-        TextSpan(text: '📆 Πέρσι τον ${months[month - 1].replaceFirst(RegExp(r'ς$'), '')} βγήκαν '),
+        TextSpan(text: '📆 Έξοδα ${monthsGen[month - 1]} ${year - 1}: '),
         TextSpan(text: eur(ly ?? 0), style: b),
         if (tE != 0) ...[const TextSpan(text: ' · φέτος '), chip(pct(tE, ly))],
         if (lyYtd != 0) ...[
@@ -222,11 +222,11 @@ class HomePage extends StatelessWidget {
     final rows = byCat.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final max = rows.isEmpty ? 1.0 : rows.first.value;
     return Panel(
-      title: 'Πού πήγαν τα χρήματα',
+      title: 'Ανάλυση εξόδων',
       child: rows.isEmpty
           ? const EmptyNote('Δεν υπάρχουν έξοδα αυτόν τον μήνα ακόμα.')
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Πατήστε μια κατηγορία για να δείτε τι περιέχει.', style: TextStyle(color: c.ink3, fontSize: 14)),
+              Text('Πατήστε μια κατηγορία για να δείτε τις κινήσεις της.', style: TextStyle(color: c.ink3, fontSize: 14)),
               const SizedBox(height: 6),
               for (final e in rows)
                 () {
@@ -267,15 +267,15 @@ class HomePage extends StatelessWidget {
     );
   }
 
-  // ---------- Να θυμηθώ ----------
+  // ---------- Υπενθυμίσεις ----------
   Widget _remindPanel(BuildContext context, List<Reminder> rem) {
     final c = context.hf;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(bottom: 10), child: smallBtn(context, '+ Δική μου υπενθύμιση', () => app.hooks?.openNote(), primary: true))),
+      Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(bottom: 10), child: smallBtn(context, '+ Νέα υπενθύμιση', () => app.hooks?.openNote(), primary: true))),
       rem.isEmpty
-          ? const Panel(child: EmptyNote('Τίποτα να θυμηθείτε αυτή τη στιγμή ✓'))
+          ? const Panel(child: EmptyNote('Δεν υπάρχουν υπενθυμίσεις ✓'))
           : Panel(
-              title: '🔔 Να θυμηθώ',
+              title: '🔔 Υπενθυμίσεις',
               child: Column(children: [
                 for (final r in rem)
                   RowItem(icon: r.icon, title: BoldText(r.text), sub: r.sub, subColor: r.cls == 'late' ? c.exp : null,
@@ -304,7 +304,7 @@ class HomePage extends StatelessWidget {
                 Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(20)),
                     child: Text(st.text, style: TextStyle(color: fg, fontWeight: FontWeight.w700, fontSize: 14))),
                 smallBtn(context, 'Καρτέλα', () => app.openTenant(strOf(t['id']))),
-                if (st.cls != 'ok') smallBtn(context, '💶 Πλήρωσε', () => payTenant(app, t), primary: true, color: c.inc),
+                if (st.cls != 'ok') smallBtn(context, '💶 Πληρωμή', () => payTenant(app, t), primary: true, color: c.inc),
               ],
             );
           }(),
@@ -319,7 +319,7 @@ class HomePage extends StatelessWidget {
     return Panel(
       title: '📌 Προγραμματισμένα',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Πληρωμές που περιμένουμε. Πατήστε «Έγινε» όταν γίνουν.', style: TextStyle(color: c.ink3, fontSize: 14)),
+        Text('Αναμενόμενες πληρωμές και εισπράξεις. Πατήστε «Έγινε» όταν πραγματοποιηθούν.', style: TextStyle(color: c.ink3, fontSize: 14)),
         for (final t in list)
           () {
             final rec = db.recurring.where((r) => r['id'] == t['recurringId']).firstOrNull;
@@ -349,7 +349,7 @@ class HomePage extends StatelessWidget {
     return Panel(
       title: 'Τελευταίες καταχωρήσεις',
       child: recent.isEmpty
-          ? const EmptyNote('Τίποτα ακόμα. Πατήστε «Νέο έξοδο».')
+          ? const EmptyNote('Δεν υπάρχουν ακόμα κινήσεις. Πατήστε «Νέο έξοδο».')
           : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               for (final t in recent.take(8)) TxRow(db: db, t: t, onTap: () => app.hooks?.openTx('', id: strOf(t['id']))),
               const SizedBox(height: 8),
@@ -379,14 +379,14 @@ class HomePage extends StatelessWidget {
           Navigator.pop(ctx, a);
         }
         return AlertDialog(
-          title: Text('${db.catIcon(t['categoryId'])} ${db.catName(t['categoryId'])}: πόσο ήταν;'),
+          title: Text('${db.catIcon(t['categoryId'])} ${db.catName(t['categoryId'])}: ακριβές ποσό'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             TextField(controller: ctl, autofocus: true, keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
-                decoration: InputDecoration(labelText: 'Το ποσό αυτή τη φορά', errorText: err, suffixText: '€'), onSubmitted: (_) => ok()),
+                decoration: InputDecoration(labelText: 'Ποσό', errorText: err, suffixText: '€'), onSubmitted: (_) => ok()),
             const SizedBox(height: 8),
-            Text('Το ${strOf(rec['note']).isEmpty ? 'ποσό' : rec['note']} αλλάζει κάθε φορά. Γράψτε όσο ήταν στον λογαριασμό.'),
+            Text('Το ${strOf(rec['note']).isEmpty ? 'ποσό' : rec['note']} έχει μεταβλητό ποσό. Γράψτε το ποσό του λογαριασμού.'),
           ]),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Άκυρο')), FilledButton(onPressed: ok, child: const Text('Αποθήκευση'))],
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Ακύρωση')), FilledButton(onPressed: ok, child: const Text('Αποθήκευση'))],
         );
       }),
     );
@@ -488,7 +488,7 @@ class CalendarPanel extends StatelessWidget {
 
     Widget dayList() {
       final daysWith = ev.keys.toList()..sort();
-      if (daysWith.isEmpty) return const EmptyNote('Τίποτα αυτόν τον μήνα.');
+      if (daysWith.isEmpty) return const EmptyNote('Δεν υπάρχουν πληρωμές αυτόν τον μήνα.');
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final d in daysWith) ...[
           Padding(
@@ -509,8 +509,8 @@ class CalendarPanel extends StatelessWidget {
         ])),
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Text('Πατήστε μια μέρα για να δείτε τι έχει.', style: TextStyle(color: c.ink3, fontSize: 14)),
-          for (final (k, l) in [('late', 'έληξε'), ('wait', 'έρχεται'), ('ok', 'έγινε')])
+          Text('Πατήστε μια ημέρα για λεπτομέρειες.', style: TextStyle(color: c.ink3, fontSize: 14)),
+          for (final (k, l) in [('late', 'έληξε'), ('wait', 'αναμένεται'), ('ok', 'έγινε')])
             Container(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2), decoration: BoxDecoration(color: clsBg(k), borderRadius: BorderRadius.circular(8)),
                 child: Text(l, style: TextStyle(fontSize: 13, color: clsColor(k), fontWeight: FontWeight.w700))),
         ]),
@@ -518,9 +518,9 @@ class CalendarPanel extends StatelessWidget {
         LayoutBuilder(builder: (ctx, bc) => bc.maxWidth >= 640 ? grid() : dayList()),
         const SizedBox(height: 10),
         Text.rich(TextSpan(style: TextStyle(color: c.ink2), children: [
-          const TextSpan(text: 'Μένουν να πληρωθούν τον μήνα: '),
+          const TextSpan(text: 'Προς πληρωμή τον μήνα: '),
           TextSpan(text: eur(outE), style: TextStyle(fontWeight: FontWeight.w800, color: c.exp)),
-          const TextSpan(text: ' · να εισπραχθούν: '),
+          const TextSpan(text: ' · προς είσπραξη: '),
           TextSpan(text: eur(inE), style: TextStyle(fontWeight: FontWeight.w800, color: c.inc)),
         ])),
       ]),
@@ -530,7 +530,7 @@ class CalendarPanel extends StatelessWidget {
   Widget _eventRow(BuildContext context, CalEvent e, Color Function(String) clsColor) => RowItem(
         icon: e.icon,
         title: Text(e.text, style: const TextStyle(fontWeight: FontWeight.w700)),
-        sub: e.cls == 'late' ? 'έληξε / δεν έγινε' : e.cls == 'ok' ? '✓ έγινε' : 'έρχεται',
+        sub: e.cls == 'late' ? 'εκπρόθεσμο' : e.cls == 'ok' ? '✓ έγινε' : 'αναμένεται',
         subColor: e.cls == 'wait' || e.cls == 'part' ? null : clsColor(e.cls),
         amount: e.amt != 0 ? eur(e.amt) : null,
         amountColor: e.type == 'income' ? context.hf.inc : context.hf.exp,

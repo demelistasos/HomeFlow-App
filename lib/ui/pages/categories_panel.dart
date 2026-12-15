@@ -72,12 +72,12 @@ class CategoriesPanel extends StatelessWidget {
       title: isExp ? '📂 Κατηγορίες εξόδων' : '💶 Κατηγορίες εσόδων',
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (isExp) ...[
-          Text('«Πρόβλεψη» είναι πόσα υπολογίζουμε να ξοδέψουμε τη χρονιά (φαίνεται στη σελίδα «Η χρονιά»). «Έκτακτο» σημαίνει ότι δεν μετράει στα «έξοδα χωρίς έκτακτα». '
+          Text('«Πρόβλεψη» είναι τα αναμενόμενα έξοδα της χρονιάς (εμφανίζεται στη σελίδα «Η χρονιά»). Τα «Έκτακτα» δεν υπολογίζονται στα «Έξοδα χωρίς έκτακτα». '
               'Οι κρυφές κατηγορίες δεν εμφανίζονται στη νέα καταχώρηση.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 10),
           Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
             smallBtn(context, '💡 Πρόταση προβλέψεων από το ${now.year - 1}', () => suggestBudgets(context, app)),
-            Text('βάζει σε κάθε κατηγορία όσα ξοδέψατε πέρσι (στρογγυλεμένα)', style: TextStyle(color: c.ink3)),
+            Text('ορίζει σε κάθε κατηγορία τα περσινά έξοδα, στρογγυλοποιημένα', style: TextStyle(color: c.ink3)),
           ]),
           const SizedBox(height: 12),
         ] else ...[
@@ -119,8 +119,8 @@ class CategoriesPanel extends StatelessWidget {
             ]),
           if (isExp) check('Έκτακτο', 'extra'),
           check('Κρυφή', 'archived'),
-          IconButton(tooltip: 'Πιο πάνω', onPressed: i == 0 ? null : () { db.moveCat(cat, -1); app.changed(); }, icon: const Icon(Icons.arrow_upward)),
-          IconButton(tooltip: 'Πιο κάτω', onPressed: i == n - 1 ? null : () { db.moveCat(cat, 1); app.changed(); }, icon: const Icon(Icons.arrow_downward)),
+          IconButton(tooltip: 'Μετακίνηση πάνω', onPressed: i == 0 ? null : () { db.moveCat(cat, -1); app.changed(); }, icon: const Icon(Icons.arrow_upward)),
+          IconButton(tooltip: 'Μετακίνηση κάτω', onPressed: i == n - 1 ? null : () { db.moveCat(cat, 1); app.changed(); }, icon: const Icon(Icons.arrow_downward)),
           if (count > 0)
             Text('$count κιν.', style: TextStyle(color: c.ink3, fontSize: 14))
           else
@@ -131,7 +131,7 @@ class CategoriesPanel extends StatelessWidget {
                   builder: (ctx) => AlertDialog(
                     title: Text('Να διαγραφεί η κατηγορία «${strOf(cat['name'])}»;'),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Άκυρο')),
+                      TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ακύρωση')),
                       FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Διαγραφή')),
                     ],
                   ),
@@ -139,7 +139,7 @@ class CategoriesPanel extends StatelessWidget {
                 if (ok == true && db.deleteCat(cat)) app.changed();
               },
               style: TextButton.styleFrom(foregroundColor: c.exp),
-              child: const Text('🗑 Σβήσιμο'),
+              child: const Text('🗑 Διαγραφή'),
             ),
         ]),
       ),
@@ -162,7 +162,7 @@ class CategoriesPanel extends StatelessWidget {
         return AlertDialog(
           title: Text(type == 'expense' ? 'Νέα κατηγορία εξόδων' : 'Νέα κατηγορία εσόδων'),
           content: TextField(controller: ctl, autofocus: true, onSubmitted: (_) => ok(), decoration: InputDecoration(labelText: 'Όνομα', errorText: err)),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Άκυρο')), FilledButton(onPressed: ok, child: const Text('✓ Αποθήκευση'))],
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Ακύρωση')), FilledButton(onPressed: ok, child: const Text('✓ Αποθήκευση'))],
         );
       }),
     );
@@ -198,7 +198,7 @@ class CategoriesPanel extends StatelessWidget {
               Padding(padding: const EdgeInsets.only(top: 14, bottom: 6), child: Text('Δεν το βρίσκετε; Γράψτε ή επικολλήστε δικό σας', style: TextStyle(fontWeight: FontWeight.w700, color: c.ink2))),
               Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 SizedBox(width: 90, child: TextField(controller: own, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22))),
-                OutlinedButton(onPressed: () => Navigator.pop(ctx, '\u0000${own.text}'), child: const Text('✓ Αυτό')),
+                OutlinedButton(onPressed: () => Navigator.pop(ctx, '\u0000${own.text}'), child: const Text('✓ Επιλογή')),
                 Text('Στα Windows: πλήκτρο Windows + τελεία (.)', style: TextStyle(color: c.ink3)),
               ]),
             ]),

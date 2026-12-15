@@ -177,8 +177,8 @@ extension Phase5 on Db {
           if (tenantActiveIn(t, s) && tenantRent(t, s) != 0)
             () {
               final st = tenantMonthStatus(t, s), bal = tenantLedger(t).balance;
-              final state = st.due == 0 ? '—' : st.paid >= st.due - 0.005 ? 'Πλήρωσε' : st.paid > 0 ? 'Μερικώς' : 'Δεν πλήρωσε';
-              return RptRent(t, st, bal, state, state != 'Πλήρωσε' && state != '—');
+              final state = st.due == 0 ? '—' : st.paid >= st.due - 0.005 ? 'Εξοφλήθηκε' : st.paid > 0 ? 'Μερικώς' : 'Ανεξόφλητο';
+              return RptRent(t, st, bal, state, state != 'Εξοφλήθηκε' && state != '—');
             }(),
       ];
 
@@ -197,7 +197,7 @@ extension Phase5 on Db {
     }
     for (final t in txIn(year, month, planned: true)) {
       final d = strOf(t['date']);
-      items.add(RptTodo(d, '${catName(t['categoryId'])}${truthy(t['note']) ? ' – ${strOf(t['note'])}' : ''} (${t['type'] == 'expense' ? 'έξοδο' : 'έσοδο'}, δεν έχει γίνει)',
+      items.add(RptTodo(d, '${catName(t['categoryId'])}${truthy(t['note']) ? ' – ${strOf(t['note'])}' : ''} (${t['type'] == 'expense' ? 'έξοδο' : 'έσοδο'}, εκκρεμεί)',
           shortDate(d), numOf(t['amount']), lt(d, td)));
     }
     final seen = items.map((x) => x.text).toSet();
@@ -235,7 +235,7 @@ extension Phase5 on Db {
     final a = yearAgg(year);
     final data = a.byCat[type == 'expense' ? 'exp' : 'inc']!, pl = a.byCat[type == 'expense' ? 'expPl' : 'incPl']!;
     final isExp = type == 'expense';
-    final rows = xHeadRows('${isExp ? 'Έξοδα' : 'Έσοδα'} $year ανά κατηγορία', 'Τα ποσά των προγραμματισμένων (που δεν έχουν γίνει ακόμα) δεν μετράνε.');
+    final rows = xHeadRows('${isExp ? 'Έξοδα' : 'Έσοδα'} $year ανά κατηγορία', 'Τα ποσά των προγραμματισμένων (που δεν έχουν πραγματοποιηθεί) δεν υπολογίζονται.');
     rows.add([xh('Κατηγορία'), ...monthsShort.map(xh), xh('Σύνολο'), if (isExp) ...[xh('Πρόβλεψη'), xh('Διαφορά')]]);
     final tot = List.filled(12, 0.0);
     final cats = stableSorted(categories.where((c) => c['type'] == type), (x, y) => numOf(x['order']).compareTo(numOf(y['order'])));
@@ -273,7 +273,7 @@ extension Phase5 on Db {
     // 1. Σύνοψη
     {
       final rows = xHeadRows('Σύνοψη $year');
-      rows.add([xh('Μήνας'), xh('Έσοδα'), xh('Έξοδα'), xh('Έμειναν'), xh('Έξοδα χωρίς έκτακτα')]);
+      rows.add([xh('Μήνας'), xh('Έσοδα'), xh('Έξοδα'), xh('Υπόλοιπο'), xh('Έξοδα χωρίς έκτακτα')]);
       double ti = 0, te = 0, tn = 0;
       for (var m = 0; m < 12; m++) {
         ti += a.mInc[m];
@@ -282,21 +282,21 @@ extension Phase5 on Db {
         rows.add([months[m], xm(a.mInc[m]), xm(a.mExp[m]), a.mInc[m] != 0 || a.mExp[m] != 0 ? XC(round2(a.mInc[m] - a.mExp[m]), 'money') : null, xm(a.mExpNoExtra[m])]);
       }
       rows.add([xtt('Σύνολο'), xmb(ti), xmb(te), xmb(ti - te), xmb(tn)]);
-      rows.addAll([[], [xb('Με μια ματιά (σήμερα)')]]);
+      rows.addAll([[], [xb('Συνοπτική εικόνα (σήμερα)')]]);
       final mt = moneyTotals(td);
       final owed = tenants.fold<double>(0, (x, t) => x + math.max(0, tenantLedger(t).balance));
       final taxLeft = taxInst().where((x) => !truthy(x.i['paid']) && int.parse(strOf(x.i['due']).substring(0, 4)) == year).fold<double>(0, (s, x) => s + numOf(x.i['amount']));
       final taxLate = taxInst().where((x) => !truthy(x.i['paid']) && lt(strOf(x.i['due']), td)).length;
-      rows.add(['Όλα τα χρήματα (σε €)', xmz(mt.all)]);
-      rows.add(['Ενοίκια που χρωστάνε', xmz(owed)]);
-      rows.add(['Εφορία: μένουν για το $year', xmz(taxLeft), taxLate != 0 ? '$taxLate ληξιπρόθεσμες δόσεις' : '']);
+      rows.add(['Σύνολο χρημάτων (σε €)', xmz(mt.all)]);
+      rows.add(['Οφειλές ενοικίων', xmz(owed)]);
+      rows.add(['Εφορία: υπόλοιπο για το $year', xmz(taxLeft), taxLate != 0 ? '$taxLate ληξιπρόθεσμες δόσεις' : '']);
       for (final p in people) {
         final b = personBalance(p);
-        rows.add(['${strOf(p['name'])}: ${b >= 0 ? 'μας χρωστάνε' : 'τους χρωστάμε'}', xmz(b.abs())]);
+        rows.add(['${strOf(p['name'])}: ${b >= 0 ? 'μας οφείλουν' : 'οφείλουμε'}', xmz(b.abs())]);
       }
       final rem = reminders(backup: backup);
       if (rem.isNotEmpty) {
-        rows.addAll([[], [xb('Να θυμηθώ')]]);
+        rows.addAll([[], [xb('Υπενθυμίσεις')]]);
         for (final r in rem) { rows.add([_strip(r.text), _strip(r.sub)]); }
       }
       sheets.add(XSheet('Σύνοψη $year', rows, [52, 16, 16, 16, 20], freeze: 4, key: 'home'));
@@ -306,7 +306,7 @@ extension Phase5 on Db {
     // Κινήσεις
     {
       final rows = xHeadRows('Κινήσεις $year', 'Όλες οι καταχωρήσεις της χρονιάς. Μπορείτε να τις φιλτράρετε από το Excel (Δεδομένα → Φίλτρο).');
-      rows.add(['Ημερομηνία', 'Μήνας', 'Κατηγορία', 'Σημείωση', 'Ποιος', 'Τρόπος', 'Έσοδο', 'Έξοδο', 'Κατάσταση'].map(xh).toList());
+      rows.add(['Ημερομηνία', 'Μήνας', 'Κατηγορία', 'Σημείωση', 'Πρόσωπο', 'Τρόπος', 'Έσοδο', 'Έξοδο', 'Κατάσταση'].map(xh).toList());
       for (final t in stableSorted(transactions.where((t) => yOf(t) == year), (x, y) => strOf(x['date']).compareTo(strOf(y['date'])))) {
         rows.add(_txRow(t, months[mOf(t) - 1]));
       }
@@ -314,8 +314,8 @@ extension Phase5 on Db {
     }
     // Ενοίκια
     if (tenants.isNotEmpty) {
-      final rows = xHeadRows('Ενοίκια $year', 'Πληρωμές ανά μήνα (όλο το ποσό που έδωσε ο ενοικιαστής) και τι χρωστάει σήμερα.');
-      rows.add(['Ενοικιαστής', 'Ακίνητο', 'Ενοίκιο', 'Δικό μας %', ...monthsShort, 'Πλήρωσε', 'Χρωστάει σήμερα'].map(xh).toList());
+      final rows = xHeadRows('Ενοίκια $year', 'Πληρωμές ανά μήνα (ολόκληρο το ποσό του ενοικιαστή) και τρέχουσα οφειλή.');
+      rows.add(['Ενοικιαστής', 'Ακίνητο', 'Ενοίκιο', 'Μερίδιό μας %', ...monthsShort, 'Σύνολο πληρωμών', 'Τρέχουσα οφειλή'].map(xh).toList());
       for (final t in tenants) {
         final pm = List.filled(12, 0.0);
         for (final p in tenantPayments(t).where((p) => yOf(p) == year)) { pm[mOf(p) - 1] += paidOf(p); }
@@ -328,8 +328,8 @@ extension Phase5 on Db {
       }
       sheets.add(XSheet('Ενοίκια', rows, [26, 14, 12, 10, ...List.filled(12, 10), 13, 15], freeze: 4, key: 'rent', landscape: true));
       final dr = declRows(year);
-      final r2 = xHeadRows('Ενοίκια για τη δήλωση $year', 'Ενοίκιο × μήνες που ήταν νοικιασμένο, όπως στο παλιό Excel.');
-      r2.add(['Ενοικιαστής', 'Ακίνητο', 'Ενοίκιο τον μήνα', 'Μήνες', 'Ενοίκια χρονιάς', 'Δικό μας %', 'Δικό μας ποσό', 'Εισπράχθηκαν για ενοίκιο', 'Για παλιές οφειλές'].map(xh).toList());
+      final r2 = xHeadRows('Ενοίκια για τη δήλωση $year', 'Ενοίκιο × μήνες μίσθωσης.');
+      r2.add(['Ενοικιαστής', 'Ακίνητο', 'Μηνιαίο ενοίκιο', 'Μήνες', 'Ενοίκια χρονιάς', 'Μερίδιό μας %', 'Ποσό μεριδίου', 'Εισπράξεις ενοικίου', 'Παλιές οφειλές'].map(xh).toList());
       for (final r in dr) {
         r2.add([strOf(r.t['name']), strOf(r.t['property']), r.rents.map(eur).join(' → '), xn(r.months), xmz(r.contract), XC(r.share / 100, 'pct'), xmz(r.ours), xmz(r.rentPaid), xm(r.extra)]);
       }
@@ -341,7 +341,7 @@ extension Phase5 on Db {
     if (accounts.isNotEmpty) {
       final rate = settings['usdPerEur'] == null ? 'undefined' : jsNum(settings['usdPerEur']).replaceFirst('.', ',');
       final rows = xHeadRows('Χρήματα', 'Τελευταίο υπόλοιπο κάθε λογαριασμού. Ισοτιμία: 1 € = $rate \$');
-      rows.add(['Είδος', 'Τράπεζα', 'Λογαριασμός', 'Ποιανού', 'Νόμισμα', 'Υπόλοιπο', 'Ημερομηνία', 'Σε €'].map(xh).toList());
+      rows.add(['Είδος', 'Τράπεζα', 'Λογαριασμός', 'Δικαιούχος', 'Νόμισμα', 'Υπόλοιπο', 'Ημερομηνία', 'Σε €'].map(xh).toList());
       double tot = 0;
       for (final (k, l, _) in accKinds) {
         for (final ac in stableSorted(accounts.where((x) => x['kind'] == k && x['archived'] != true), (x, y) => numOf(x['order']).compareTo(numOf(y['order'])))) {
@@ -358,24 +358,24 @@ extension Phase5 on Db {
     {
       final pr = personYearRows(year);
       if (pr.length > 1 || (pr.isNotEmpty && pr[0].who.isNotEmpty)) {
-        final rows = xHeadRows('Ανά άτομο $year', 'Από το «Ποιος;» κάθε κίνησης. Τα προγραμματισμένα δεν μετράνε.');
-        rows.add(['Ποιος', 'Έσοδα', 'Έξοδα', 'Διαφορά', 'Τα περισσότερα έξοδα σε'].map(xh).toList());
+        final rows = xHeadRows('Ανά πρόσωπο $year', 'Από το πεδίο «Πρόσωπο» κάθε κίνησης. Τα προγραμματισμένα δεν υπολογίζονται.');
+        rows.add(['Πρόσωπο', 'Έσοδα', 'Έξοδα', 'Διαφορά', 'Κύρια κατηγορία εξόδων'].map(xh).toList());
         for (final r in pr) {
-          rows.add([r.who.isEmpty ? 'Κοινά (χωρίς άτομο)' : r.who, xmz(r.inc), xmz(r.exp), XC(round2(r.inc - r.exp), r.inc - r.exp < 0 ? 'moneyR' : 'moneyG'),
+          rows.add([r.who.isEmpty ? 'Κοινά (χωρίς πρόσωπο)' : r.who, xmz(r.inc), xmz(r.exp), XC(round2(r.inc - r.exp), r.inc - r.exp < 0 ? 'moneyR' : 'moneyG'),
             r.top.map((e) => '${catName(e.key)} ${eur0(e.value)}').join(' · ')]);
         }
-        sheets.add(XSheet('Ανά άτομο $year', rows, [26, 15, 15, 15, 60], freeze: 4, key: 'people-year'));
+        sheets.add(XSheet('Ανά πρόσωπο $year', rows, [26, 15, 15, 15, 60], freeze: 4, key: 'people-year'));
       }
     }
     // Κινήσεις λογαριασμών
     {
       final accs = accounts.where((a) => listOf(a['moves']).isNotEmpty || transactions.any((t) => t['accountId'] == a['id'] && t['planned'] != true)).toList();
       if (accs.isNotEmpty) {
-        final rows = xHeadRows('Κινήσεις λογαριασμών', 'Το υπόλοιπο μετά από κάθε κίνηση. «📌» = υπόλοιπο που γράφτηκε με το χέρι (ή από το Excel).');
-        rows.add(['Λογαριασμός', 'Ημερομηνία', 'Τι', 'Ποσό', 'Υπόλοιπο'].map(xh).toList());
+        final rows = xHeadRows('Κινήσεις λογαριασμών', 'Το υπόλοιπο μετά από κάθε κίνηση. «📌» = υπόλοιπο που καταχωρήθηκε χειροκίνητα (ή από το Excel).');
+        rows.add(['Λογαριασμός', 'Ημερομηνία', 'Περιγραφή', 'Ποσό', 'Υπόλοιπο'].map(xh).toList());
         for (final a in accs) {
           for (final r in accTimeline(a)) {
-            rows.add([accLabel(a), xd(r.date), r.snap != null ? '📌 Γράφτηκε υπόλοιπο' : (r.text.isNotEmpty ? r.text : (r.amount > 0 ? 'Κατάθεση' : 'Ανάληψη')),
+            rows.add([accLabel(a), xd(r.date), r.snap != null ? '📌 Καταχώρηση υπολοίπου' : (r.text.isNotEmpty ? r.text : (r.amount > 0 ? 'Κατάθεση' : 'Ανάληψη')),
               r.snap != null ? null : XC(r.amount, r.amount < 0 ? 'moneyR' : 'moneyG'), XC(r.bal, 'money')]);
           }
         }
@@ -385,32 +385,32 @@ extension Phase5 on Db {
     // Εφορία
     if (taxes.isNotEmpty) {
       final rows = xHeadRows('Εφορία $year');
-      rows.add(['Οφειλή', 'Ποιος', 'Δόση', 'Λήξη', 'Ποσό', 'Κατάσταση', 'Πληρώθηκε'].map(xh).toList());
+      rows.add(['Οφειλή', 'Υπόχρεος', 'Δόση', 'Λήξη', 'Ποσό', 'Κατάσταση', 'Πληρώθηκε'].map(xh).toList());
       for (final t in taxes) {
         final inst = listOf(t['installments']);
         for (var k = 0; k < inst.length; k++) {
           final i = inst[k], due = strOf(i['due']);
           if (int.parse(due.substring(0, 4)) != year) continue;
           rows.add([t['name'], t['person'], '${k + 1} / ${inst.length}', xd(due), xmz(numOf(i['amount'])),
-            truthy(i['paid']) ? 'Πληρώθηκε' : lt(due, td) ? 'ΕΛΗΞΕ' : 'Θα πληρωθεί', truthy(i['paidDate']) ? xd(strOf(i['paidDate'])) : null]);
+            truthy(i['paid']) ? 'Πληρώθηκε' : lt(due, td) ? 'ΕΛΗΞΕ' : 'Εκκρεμεί', truthy(i['paidDate']) ? xd(strOf(i['paidDate'])) : null]);
         }
       }
       final ins = taxInst().where((x) => int.parse(strOf(x.i['due']).substring(0, 4)) == year).toList();
       rows.add([xtt('Πληρώθηκαν'), null, null, null, xmb(ins.where((x) => truthy(x.i['paid'])).fold<double>(0, (s, x) => s + numOf(x.i['amount'])))]);
-      rows.add([xtt('Μένουν'), null, null, null, xmb(ins.where((x) => !truthy(x.i['paid'])).fold<double>(0, (s, x) => s + numOf(x.i['amount'])))]);
+      rows.add([xtt('Υπόλοιπο'), null, null, null, xmb(ins.where((x) => !truthy(x.i['paid'])).fold<double>(0, (s, x) => s + numOf(x.i['amount'])))]);
       sheets.add(XSheet('Εφορία $year', rows, [36, 10, 8, 12, 13, 14, 12], freeze: 4, key: 'tax'));
     }
     // Πάγια
     if (recurring.isNotEmpty) {
       final rows = xHeadRows('Πάγια');
-      rows.add(['Τύπος', 'Κατηγορία', 'Σημείωση', 'Ποσό', 'Πόσο συχνά', 'Επόμενο', 'Τελευταίο', 'Κατάσταση'].map(xh).toList());
+      rows.add(['Τύπος', 'Κατηγορία', 'Σημείωση', 'Ποσό', 'Συχνότητα', 'Επόμενο', 'Τελευταίο', 'Κατάσταση'].map(xh).toList());
       for (final r in recurring) {
         final nd = nextDue(r);
         final until = strOf(r['until']);
         rows.add([
           r['type'] == 'income' ? 'Έσοδο' : 'Έξοδο', catName(r['categoryId']), strOf(r['note']), xmz(numOf(r['amount'])), freqText(r),
           r['active'] == true && nd != null ? ymLabel(nd) : '', until.isNotEmpty ? ymLabel(until) + (truthy(r['total']) ? ' (${jsNum(r['total'])} δόσεις)' : '') : '',
-          r['active'] != true ? 'σταματημένο' : recEnded(r) ? 'τελείωσε' : r['variable'] == true ? 'ποσό κατά προσέγγιση' : '',
+          r['active'] != true ? 'σε διακοπή' : recEnded(r) ? 'ολοκληρώθηκε' : r['variable'] == true ? 'ποσό κατά προσέγγιση' : '',
         ]);
       }
       sheets.add(XSheet('Πάγια', rows, [9, 28, 30, 12, 30, 16, 24, 20], freeze: 4, key: 'recurring', landscape: true));
@@ -418,20 +418,20 @@ extension Phase5 on Db {
     // Οφειλές
     for (final p in people) {
       final rows = xHeadRows('Οφειλές: ${strOf(p['name'])}', strOf(p['note']));
-      rows.add(['Ημερομηνία', 'Τι', 'Πληρώσαμε εμείς', 'Μας έδωσαν', 'Υπόλοιπο'].map(xh).toList());
+      rows.add(['Ημερομηνία', 'Περιγραφή', 'Πληρωμές μας', 'Εισπράξεις', 'Υπόλοιπο'].map(xh).toList());
       double run = 0;
       for (final e in stableSorted(listOf(p['entries']), (x, y) => strOf(x['date']).compareTo(strOf(y['date'])))) {
         final amt = numOf(e['amount']);
         run = round2(run + (e['dir'] == 'out' ? amt : -amt));
         rows.add([xd(strOf(e['date'])), e['text'], e['dir'] == 'out' ? xmz(amt) : null, e['dir'] == 'in' ? xmz(amt) : null, xmz(run)]);
       }
-      rows.add([xtt(run >= 0 ? 'Μας χρωστάνε' : 'Τους χρωστάμε'), null, null, null, xmb(run.abs())]);
+      rows.add([xtt(run >= 0 ? 'Μας οφείλουν' : 'Οφείλουμε'), null, null, null, xmb(run.abs())]);
       sheets.add(XSheet('Οφειλές ${strOf(p['name'])}', rows, [12, 50, 16, 14, 14], freeze: 4, key: 'people'));
     }
     // Αυτοκίνητα
     if (cars.isNotEmpty) {
       final rows = xHeadRows('Αυτοκίνητα');
-      rows.add(['Αυτοκίνητο', 'Μάρκα / μοντέλο', 'Πινακίδα', 'Χιλιόμετρα', 'Ημερομηνία', 'Επόμενο σέρβις (km)', 'Μένουν km', 'Χλμ $year', 'ΚΤΕΟ'].map(xh).toList());
+      rows.add(['Αυτοκίνητο', 'Μάρκα / μοντέλο', 'Πινακίδα', 'Χιλιόμετρα', 'Ημερομηνία', 'Επόμενο σέρβις (km)', 'Υπόλοιπο km', 'Χλμ $year', 'ΚΤΕΟ'].map(xh).toList());
       for (final c in cars) {
         final k = carKm(c), st = carService(c);
         rows.add([
@@ -440,7 +440,7 @@ extension Phase5 on Db {
           st != null ? XC(st.left, st.left < 0 ? 'moneyR' : 'num') : null, xn(carYearKm(c, year)), truthy(c['kteo']) ? xd(strOf(c['kteo'])) : null,
         ]);
       }
-      rows.addAll([[], [xb('Σέρβις')], ['Αυτοκίνητο', 'Ημερομηνία', 'Χλμ', 'Τι έγινε', 'Κόστος', 'Επόμενο (km)'].map(xh).toList()]);
+      rows.addAll([[], [xb('Σέρβις')], ['Αυτοκίνητο', 'Ημερομηνία', 'Χλμ', 'Εργασίες', 'Κόστος', 'Επόμενο (km)'].map(xh).toList()]);
       for (final c in cars) {
         for (final s in stableSorted(listOf(c['services']), (x, y) => strOf(y['date']).compareTo(strOf(x['date'])))) {
           rows.add([c['name'], xd(strOf(s['date'])), truthy(s['km']) ? xn(numOf(s['km'])) : null, s['work'], xm(numOf(s['cost'])), s['nextKm'] == null ? null : xn(numOf(s['nextKm']))]);
@@ -452,7 +452,7 @@ extension Phase5 on Db {
     final ws0 = listOf(field['waterings']), ps0 = listOf(field['payments']);
     if (ws0.isNotEmpty || ps0.isNotEmpty) {
       final rows = xHeadRows('Χωράφι – πότισμα');
-      rows.add(['Χρονιά', 'Ποτίσματα', 'Ώρες', 'Πληρώσαμε', '€ την ώρα'].map(xh).toList());
+      rows.add(['Χρονιά', 'Ποτίσματα', 'Ώρες', 'Πληρωμή', '€ την ώρα'].map(xh).toList());
       final ys = {...ws0.map((w) => int.parse(strOf(w['date']).substring(0, 4))), ...ps0.map((p) => numOf(p['year']).toInt())}.toList()..sort((x, y) => y.compareTo(x));
       for (final y in ys) {
         final r = fieldYearInfo(y);
@@ -481,7 +481,7 @@ extension Phase5 on Db {
   /// Μία λίστα κινήσεων σε Excel (ένα φύλλο)
   XBook txBook(List<J> list, String title) {
     final rows = xHeadRows(title);
-    rows.add(['Ημερομηνία', 'Μήνας', 'Κατηγορία', 'Σημείωση', 'Ποιος', 'Τρόπος', 'Έσοδο', 'Έξοδο', 'Κατάσταση'].map(xh).toList());
+    rows.add(['Ημερομηνία', 'Μήνας', 'Κατηγορία', 'Σημείωση', 'Πρόσωπο', 'Τρόπος', 'Έσοδο', 'Έξοδο', 'Κατάσταση'].map(xh).toList());
     double ti = 0, te = 0;
     for (final t in list) {
       if (t['type'] == 'income') {
@@ -544,7 +544,7 @@ extension Phase5 on Db {
     return null;
   }
 
-  /// Σβήσιμο κατηγορίας: μόνο αν δεν έχει καμία κίνηση
+  /// Διαγραφή κατηγορίας: μόνο αν δεν έχει καμία κίνηση
   bool deleteCat(J c) {
     if (transactions.any((t) => t['categoryId'] == c['id'])) return false;
     categories.remove(c);

@@ -29,12 +29,12 @@ class YearPage extends StatelessWidget {
       TabItem('inc', 'Έσοδα ανά κατηγορία', icon: '+'),
       TabItem('chart', 'Γράφημα μηνών', icon: '📊'),
       TabItem('bal', 'Υπόλοιπο ανά μήνα', icon: '⚖️'),
-      TabItem('people', 'Ανά άτομο', icon: '👪'),
+      TabItem('people', 'Ανά πρόσωπο', icon: '👪'),
     ];
     final tab = items.any((i) => i.k == app.tabs['year']) ? app.tabs['year']! : 'exp';
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
       pageHead(context, yearNav(context, 'Η χρονιά $year', () => app.setYearView(year - 1), () => app.setYearView(year + 1)), [
-        smallBtn(context, '✨ Η χρονιά σου', () => openYearReview(context, app, year), primary: true),
+        smallBtn(context, '✨ Απολογισμός έτους', () => openYearReview(context, app, year), primary: true),
         smallBtn(context, '💡 Προβλέψεις από το ${now.year - 1}', () => suggestBudgets(context, app)),
         smallBtn(context, '📊 Excel', () => exportSummary(app)),
       ]),
@@ -47,7 +47,7 @@ class YearPage extends StatelessWidget {
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('year', k)),
       if (tab == 'exp') ...[
         _h2('Έξοδα ανά κατηγορία'),
-        Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('Όπως στο Excel. Πατήστε ένα ποσό για να δείτε από τι αποτελείται.', style: TextStyle(color: c.ink3, fontSize: 14))),
+        Padding(padding: const EdgeInsets.only(bottom: 10), child: Text('Πατήστε ένα ποσό για να δείτε τις κινήσεις του.', style: TextStyle(color: c.ink3, fontSize: 14))),
         _sheet(context, db, year, a, 'expense', totE, totNoExtra, lastY),
       ],
       if (tab == 'inc') ...[_h2('Έσοδα ανά κατηγορία'), _sheet(context, db, year, a, 'income', totI, 0, null)],
@@ -180,18 +180,18 @@ class YearPage extends StatelessWidget {
     final rows = db.personYearRows(year);
     if (rows.isEmpty) return Panel(child: EmptyNote('Δεν υπάρχουν κινήσεις για το $year.'));
     return Panel(
-      title: '👪 Ανά άτομο $year',
+      title: '👪 Ανά πρόσωπο $year',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Από το «Ποιος;» κάθε κίνησης. Όσες δεν έχουν άτομο φαίνονται ως «Κοινά».', style: TextStyle(color: c.ink3, fontSize: 14)),
+        Text('Από το πεδίο «Πρόσωπο» κάθε κίνησης. Όσες δεν έχουν πρόσωπο εμφανίζονται ως «Κοινά».', style: TextStyle(color: c.ink3, fontSize: 14)),
         const SizedBox(height: 8),
         HfTable(
-          headers: const ['Ποιος', 'Έσοδα', 'Έξοδα', 'Διαφορά', 'Τα περισσότερα έξοδα σε'],
+          headers: const ['Πρόσωπο', 'Έσοδα', 'Έξοδα', 'Διαφορά', 'Κύρια κατηγορία εξόδων'],
           right: const {1, 2, 3},
           minWidth: 760,
           rows: [
             for (final r in rows)
               [
-                Text(r.who.isNotEmpty ? r.who : 'Κοινά (χωρίς άτομο)', style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text(r.who.isNotEmpty ? r.who : 'Κοινά (χωρίς πρόσωπο)', style: const TextStyle(fontWeight: FontWeight.w800)),
                 Text(eur(r.inc), style: TextStyle(color: c.inc)),
                 Text(eur(r.exp), style: TextStyle(color: c.exp)),
                 Text('${r.inc - r.exp < 0 ? '−' : ''}${eur((r.inc - r.exp).abs())}', style: TextStyle(color: r.inc - r.exp < 0 ? c.exp : c.inc, fontWeight: FontWeight.w700)),

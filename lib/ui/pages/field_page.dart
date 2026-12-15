@@ -30,27 +30,27 @@ class FieldPage extends StatelessWidget {
     final ws = [for (final w in cur.ws) (w: w, run: run += numOf(w['hours']))].reversed.toList();
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
       pageHead(context, const Text('🌱 Χωράφι'), [
-        smallBtn(context, '💧 Πότισα', () => openWater(context, app), primary: true),
-        smallBtn(context, '💶 Πλήρωσα το πότισμα', () => openFieldPay(context, app), primary: true, color: c.exp),
+        smallBtn(context, '💧 Νέο πότισμα', () => openWater(context, app), primary: true),
+        smallBtn(context, '💶 Πληρωμή ποτίσματος', () => openFieldPay(context, app), primary: true, color: c.exp),
         smallBtn(context, '📊 Excel', () => exportSummary(app)),
       ]),
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: Text('Κάθε φορά που ποτίζετε, πατάτε «Πότισα» και γράφετε τις ώρες. Στο τέλος της σεζόν πατάτε «Πλήρωσα» και το ποσό μπαίνει στα έξοδα, στη δική του κατηγορία «${db.catName(db.fieldCatId())}».',
+        child: Text('Για κάθε πότισμα πατάτε «Νέο πότισμα» και γράφετε τις ώρες. Στο τέλος της σεζόν πατάτε «Πληρωμή ποτίσματος» και το ποσό καταχωρείται στα έξοδα, στην κατηγορία «${db.catName(db.fieldCatId())}».',
             style: TextStyle(color: c.ink3)),
       ),
       Wrap(spacing: 12, children: [
         StatCard(label: 'Ώρες πότισμα $y', value: hrs(cur.hours), sub: '${cur.ws.length} ποτίσματα'),
-        StatCard(label: 'Θα κοστίσει περίπου', value: eur(est), color: c.exp, sub: rate != 0 ? 'με ${numFmt(rate)} € την ώρα (όσο πέρσι)' : 'Δεν υπάρχει προηγούμενη πληρωμή'),
-        StatCard(label: 'Πληρωμή $y', value: cur.paid != 0 ? '✓ ${eur(cur.paid)}' : cur.hours != 0 ? 'Δεν πληρώθηκε ακόμα' : '—', color: cur.paid != 0 ? c.inc : c.exp),
+        StatCard(label: 'Εκτιμώμενο κόστος', value: eur(est), color: c.exp, sub: rate != 0 ? 'με ${numFmt(rate)} € την ώρα (όσο πέρσι)' : 'Δεν υπάρχει προηγούμενη πληρωμή'),
+        StatCard(label: 'Πληρωμή $y', value: cur.paid != 0 ? '✓ ${eur(cur.paid)}' : cur.hours != 0 ? 'Εκκρεμεί' : '—', color: cur.paid != 0 ? c.inc : c.exp),
       ]),
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('field', k)),
       if (tab == 'now')
         Panel(
           child: ws.isEmpty
-              ? const EmptyNote('Κανένα πότισμα φέτος ακόμα.')
+              ? const EmptyNote('Δεν υπάρχουν ακόμα ποτίσματα φέτος.')
               : HfTable(
-                  headers: const ['Ημερομηνία', 'Ώρες', 'Σύνολο ως τότε', ''],
+                  headers: const ['Ημερομηνία', 'Ώρες', 'Αθροιστικά', ''],
                   right: const {1, 2, 3},
                   rows: [
                     for (final x in ws)
@@ -59,9 +59,9 @@ class FieldPage extends StatelessWidget {
                         Text(hrs(numOf(x.w['hours'])), style: const TextStyle(fontWeight: FontWeight.w800)),
                         Text(hrs(x.run), style: TextStyle(color: c.ink3)),
                         IconButton(
-                          tooltip: 'Σβήσιμο',
+                          tooltip: 'Διαγραφή',
                           onPressed: () async {
-                            if (!await confirmBox(context, 'Να σβηστεί το πότισμα της ${shortDate(strOf(x.w['date']))};', ok: 'Σβήσιμο', danger: true)) return;
+                            if (!await confirmBox(context, 'Να διαγραφεί το πότισμα της ${shortDate(strOf(x.w['date']))};', ok: 'Διαγραφή', danger: true)) return;
                             db.deleteWater(strOf(x.w['id']));
                             app.changed();
                           },
@@ -75,7 +75,7 @@ class FieldPage extends StatelessWidget {
         Panel(
           child: HfTable(
             minWidth: 520,
-            headers: const ['Χρονιά', 'Ποτίσματα', 'Ώρες', 'Πληρώσαμε', '€ την ώρα'],
+            headers: const ['Χρονιά', 'Ποτίσματα', 'Ώρες', 'Πληρωμή', '€ την ώρα'],
             right: const {1, 2, 3, 4},
             rows: [
               for (final yy in years)

@@ -283,7 +283,7 @@ extension Phase4 on Db {
     final added = <(J, J)>[];
     if (d.k == 'transfer') {
       final b = accounts.where((x) => x['id'] == d.to).firstOrNull;
-      if (b == null) return (error: 'Διαλέξτε σε ποιον λογαριασμό πάνε τα χρήματα.', added: const []);
+      if (b == null) return (error: 'Διαλέξτε λογαριασμό προορισμού.', added: const []);
       final pair = 'p${uid()}';
       final t = d.text.isNotEmpty ? ' – ${d.text}' : '';
       final m1 = mk(-amt, 'Προς ${accLabel(b)}$t', pair), m2 = mk(amt, 'Από ${accLabel(a)}$t', pair);
@@ -300,7 +300,7 @@ extension Phase4 on Db {
 
   void undoAccMoves(List<(J, J)> added) { for (final (x, m) in added) { _moves(x).removeWhere((y) => (y as Map)['id'] == m['id']); } }
 
-  /// Σβήσιμο κίνησης (και της άλλης μισής, αν είναι μεταφορά)
+  /// Διαγραφή κίνησης (και της άλλης μισής, αν είναι μεταφορά)
   void deleteAccMove(J m) {
     for (final x in accounts) {
       if (x['moves'] is! List) continue;
@@ -434,7 +434,7 @@ extension Phase4 on Db {
     final amt = parseAmount(amountStr);
     if (_bad(amt) || amt == 0) return 'Γράψτε το ποσό.';
     if (addExpense) {
-      if (!truthy(p['categoryId'])) return 'Η ασφάλεια δεν έχει κατηγορία εξόδων. Πατήστε «✎ Αλλαγή» και διαλέξτε κατηγορία, ή βγάλτε το τσεκ.';
+      if (!truthy(p['categoryId'])) return 'Η ασφάλεια δεν έχει κατηγορία εξόδων. Πατήστε «✎ Αλλαγή» και διαλέξτε κατηγορία, ή αποεπιλέξτε την «Καταχώρηση και στα έξοδα».';
       transactions.add({
         'id': uid(), 'date': date, 'dayKnown': true, 'type': 'expense', 'amount': amt, 'categoryId': p['categoryId'],
         'note': '${p['name']}${truthy(p['what']) ? ' – ${p['what']}' : ''}', 'person': '', 'method': '', 'planned': false, 'tenantId': '', 'recurringId': '',

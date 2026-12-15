@@ -115,14 +115,14 @@ Future<Uint8List> monthReportPdf(Db db, MonthReport r) async {
     final tenW = contentW * .30, stW = 7.6 * fs, propW = contentW - tenW - 3 * amtW - stW;
     final w = [tenW, propW, amtW, amtW, stW, amtW];
     return pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-      h2('Ενοίκια ${monthName.toLowerCase()}'),
+      h2('Ενοίκια ${monthsGen[r.m - 1]}'),
       table(
         w,
-        [head('Ενοικιαστής', tenW), head('Ακίνητο', propW), head('Ενοίκιο', amtW, right: true), head('Πλήρωσε', amtW, right: true), head('Κατάσταση', stW), head('Χρωστάει όλα', amtW, right: true)],
+        [head('Ενοικιαστής', tenW), head('Ακίνητο', propW), head('Ενοίκιο', amtW, right: true), head('Πληρωμή', amtW, right: true), head('Κατάσταση', stW), head('Σύν. οφειλή', amtW, right: true)],
         [
           for (final x in cut.shown)
             [
-              cell(strOf(x.t['name']), tenW, note: db.shareOf(x.t) != 100 ? '(${jsNum(db.shareOf(x.t))}% δικό μας)' : null),
+              cell(strOf(x.t['name']), tenW, note: db.shareOf(x.t) != 100 ? '(${jsNum(db.shareOf(x.t))}% μερίδιό μας)' : null),
               cell(strOf(x.t['property']), propW),
               cell(eur(x.st.due), amtW, right: true),
               cell(eur(x.st.paid), amtW, right: true),
@@ -206,11 +206,11 @@ Future<Uint8List> monthReportPdf(Db db, MonthReport r) async {
           ]),
         ),
         pw.Row(children: [
-          total('Μπήκαν', r.tI, _inc, 'από αρχή χρονιάς ${eur(r.yI)}'),
+          total('Έσοδα', r.tI, _inc, 'από αρχή χρονιάς ${eur(r.yI)}'),
           pw.SizedBox(width: 8),
-          total('Βγήκαν', r.tE, _exp, '${r.extra != 0 ? 'έκτακτα ${eur(r.extra)} · ' : ''}από αρχή χρονιάς ${eur(r.yE)}'),
+          total('Έξοδα', r.tE, _exp, '${r.extra != 0 ? 'έκτακτα ${eur(r.extra)} · ' : ''}από αρχή χρονιάς ${eur(r.yE)}'),
           pw.SizedBox(width: 8),
-          total('Έμειναν', r.bal, r.bal < 0 ? _exp : _inc, 'από αρχή χρονιάς ${eur(round2(r.yI - r.yE))}'),
+          total('Υπόλοιπο', r.bal, r.bal < 0 ? _exp : _inc, 'από αρχή χρονιάς ${eur(round2(r.yI - r.yE))}'),
         ]),
         pw.SizedBox(height: 9),
         pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
@@ -227,7 +227,7 @@ Future<Uint8List> monthReportPdf(Db db, MonthReport r) async {
           padding: const pw.EdgeInsets.only(top: 3),
           decoration: const pw.BoxDecoration(color: PdfColors.white, border: pw.Border(top: pw.BorderSide(color: _line, width: .75))),
           child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-            pw.Expanded(child: pw.Text('Τα προγραμματισμένα που δεν έχουν γίνει δεν μετράνε στα σύνολα. Εκκρεμότητες όπως ήταν στις $today.', style: st(size: 7.5, color: _ink3))),
+            pw.Expanded(child: pw.Text('Τα προγραμματισμένα που δεν έχουν πραγματοποιηθεί δεν υπολογίζονται στα σύνολα. Εκκρεμότητες όπως ήταν στις $today.', style: st(size: 7.5, color: _ink3))),
             pw.SizedBox(width: 12),
             pw.Text('HomeFlow · $today', style: st(size: 7.5, color: _ink3)),
           ]),
