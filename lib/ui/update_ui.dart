@@ -12,6 +12,7 @@ import 'theme.dart';
 
 String updStatusText(AppState app) => switch (app.updStatus) {
       'checking' => 'Έλεγχος…',
+      'noapk' => 'Η έκδοση ${app.noApk} βγήκε μόνο για υπολογιστή.',
       'latest' => 'Έχετε την τελευταία έκδοση ✓',
       'downloading' => 'Κατέβασμα της νέας έκδοσης…',
       'progress' => 'Κατέβασμα της νέας έκδοσης… ${app.updPct}%',
@@ -34,8 +35,18 @@ Future<void> _ask(BuildContext context, AppState app) async {
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text('Ενημέρωση στην έκδοση ${r.version}'),
-      content: const Text('Το HomeFlow θα κατεβάσει τη νέα έκδοση, θα ελέγξει ότι κατέβηκε σωστά, θα κλείσει και θα ξανανοίξει μόνο του. '
-          'Τα στοιχεία σας δεν αλλάζουν. Πριν από την ενημέρωση κρατιέται και αντίγραφο ασφαλείας.'),
+      content: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          if (r.changes.isNotEmpty) ...[
+            const Text('Τι άλλαξε', style: TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            changesList(ctx, r.changes, max: 10),
+            const SizedBox(height: 14),
+          ],
+          const Text('Το HomeFlow θα κατεβάσει τη νέα έκδοση, θα ελέγξει ότι κατέβηκε σωστά, θα κλείσει και θα ξανανοίξει μόνο του. '
+              'Τα στοιχεία σας δεν αλλάζουν. Πριν από την ενημέρωση κρατιέται και αντίγραφο ασφαλείας.'),
+        ]),
+      ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Αργότερα')),
         FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('⬇️ Ενημέρωση τώρα')),
@@ -43,6 +54,15 @@ Future<void> _ask(BuildContext context, AppState app) async {
     ),
   );
   if (ok == true) await app.installUpdate();
+}
+
+/// «Τι άλλαξε»: ως [max] γραμμές
+Widget changesList(BuildContext context, List<String> l, {int max = 3}) {
+  final st = TextStyle(fontSize: 13.5, color: context.hf.ink2);
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+    for (final x in l.take(max)) Text('• $x', maxLines: 2, overflow: TextOverflow.ellipsis, style: st),
+    if (l.length > max) Text('και ${l.length - max} ακόμα', style: st),
+  ]);
 }
 
 /// Η μπάρα στο πάνω μέρος όταν υπάρχει νέα έκδοση (ή όταν γίνεται η ενημέρωση)
@@ -61,21 +81,32 @@ class UpdateBar extends StatelessWidget {
       color: c.warnSoft,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(children: [
-          const Text('🔄 ', style: TextStyle(fontSize: 18)),
-          Expanded(
-            child: Text(
-              busy || st == 'error' ? updStatusText(app) : 'Υπάρχει νέα έκδοση του HomeFlow (${app.update!.version}).',
-              style: const TextStyle(fontWeight: FontWeight.w700),
+        child: LayoutBuilder(builder: (context, bc) {
+          final info = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('🔄 ', style: TextStyle(fontSize: 18)),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  busy || st == 'error' ? updStatusText(app) : 'Υπάρχει νέα έκδοση του HomeFlow (${app.update!.version}).',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                if (!busy && st != 'error' && app.update!.changes.isNotEmpty) changesList(context, app.update!.changes),
+              ]),
             ),
-          ),
-          if (busy && st == 'progress') SizedBox(width: 120, child: LinearProgressIndicator(value: app.updPct / 100)),
-          if (!busy) ...[
-            FilledButton(onPressed: () => _ask(context, app), child: Text(Platform.isWindows && app.update!.canAutoWindows ? '⬇️ Ενημέρωση τώρα' : '⬇️ Κατέβασμα')),
-            const SizedBox(width: 8),
-            TextButton(onPressed: () { app.updLater = true; app.refresh(); }, child: const Text('Αργότερα')),
-          ],
-        ]),
+          ]);
+          final buttons = <Widget>[
+            if (busy && st == 'progress') SizedBox(width: 120, child: LinearProgressIndicator(value: app.updPct / 100)),
+            if (!busy) ...[
+              FilledButton(onPressed: () => _ask(context, app), child: Text(Platform.isWindows && app.update!.canAutoWindows ? '⬇️ Ενημέρωση τώρα' : '⬇️ Κατέβασμα')),
+              const SizedBox(width: 8),
+              TextButton(onPressed: () { app.updLater = true; app.refresh(); }, child: const Text('Αργότερα')),
+            ],
+          ];
+          // στο κινητό τα κουμπιά μπαίνουν από κάτω, για να χωράει το «τι άλλαξε»
+          return bc.maxWidth < 600
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [info, if (buttons.isNotEmpty) const SizedBox(height: 6), Row(children: buttons)])
+              : Row(children: [Expanded(child: info), ...buttons]);
+        }),
       ),
     );
   }

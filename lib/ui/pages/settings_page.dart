@@ -14,6 +14,7 @@ import '../../data/db.dart';
 import '../../data/reminders.dart';
 import '../../data/storage.dart';
 import '../forms3.dart';
+import '../notice_panel.dart';
 import '../theme.dart';
 import '../exports.dart';
 import '../files.dart';
@@ -174,11 +175,7 @@ class SettingsPage extends StatelessWidget {
       if (Platform.isAndroid)
         Panel(
           title: '🔔 Ειδοποιήσεις',
-          child: Row(children: [
-            Switch(value: app.db!.settings['notify'] != false, onChanged: (v) { app.db!.settings['notify'] = v; app.changed(); }),
-            const SizedBox(width: 10),
-            const Expanded(child: Text('Ειδοποίηση στις 9 το πρωί για ό,τι πληρώνεται σήμερα και σε 2 μέρες (δόσεις, ενοίκια, ασφάλειες, ΚΤΕΟ, υπενθυμίσεις).')),
-          ]),
+          child: NoticePanelBody(app: app),
         ),
       Panel(
         title: '🔒 PIN στο άνοιγμα',

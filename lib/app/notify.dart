@@ -52,11 +52,14 @@ class Notifier {
       );
       final nowTz = tz.TZDateTime.now(tz.local);
       var id = 1;
+      final times = db.noticeTimes;
       for (final n in db.notificationPlan()) {
         final d = parseDay(n.day);
-        final at = tz.TZDateTime(tz.local, d.year, d.month, d.day, 9);
-        if (at.isBefore(nowTz)) continue; // σήμερα μετά τις 9: έχει ήδη βγει (ή φαίνεται στο «Να θυμηθώ»)
-        await _plugin.zonedSchedule(id: id++, scheduledDate: at, notificationDetails: details, androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, title: n.title, body: n.body);
+        for (final t in times) {
+          final at = tz.TZDateTime(tz.local, d.year, d.month, d.day, int.parse(t.substring(0, 2)), int.parse(t.substring(3)));
+          if (at.isBefore(nowTz)) continue; // η ώρα πέρασε: έχει ήδη βγει (ή φαίνεται στις «Υπενθυμίσεις»)
+          await _plugin.zonedSchedule(id: id++, scheduledDate: at, notificationDetails: details, androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, title: n.title, body: n.body);
+        }
       }
     } catch (_) {/* οι ειδοποιήσεις δεν πρέπει ποτέ να εμποδίζουν την εφαρμογή */}
   }

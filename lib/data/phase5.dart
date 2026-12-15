@@ -1,4 +1,4 @@
-// HomeFlow · Φάση 5: σύνοψη μήνα (για το PDF), συγκεντρωτικό Excel, CSV, κατηγορίες, συνημμένα
+// HomeFlow · Φάση 5: σύνοψη μήνα (για το PDF), συγκεντρωτικό Excel, κατηγορίες, συνημμένα
 // (αντίστοιχο των report.js, excel.js, attachments.js και των ενεργειών κατηγοριών του παλιού HomeFlow)
 import 'dart:math' as math;
 
@@ -135,13 +135,6 @@ List<List<Object?>> xHeadRows(String title, [String? sub]) => [
     ];
 
 String _strip(String s) => s.replaceAll(RegExp(r'<[^>]+>'), '');
-
-/// Αριθμός σε κείμενο για CSV (δεκαδικά με κόμμα)
-String csvNum(num n) => jsNum(round2(n)).replaceFirst('.', ',');
-String csvCell(Object? v) {
-  final s = v == null ? '' : '$v';
-  return RegExp('[;"\n]').hasMatch(s) ? '"${s.replaceAll('"', '""')}"' : s;
-}
 
 // ======================= συνημμένα =======================
 const attExts = ['pdf', 'jpg', 'jpeg', 'png', 'heic', 'gif', 'webp', 'doc', 'docx', 'xls', 'xlsx', 'odt', 'txt'];
@@ -493,25 +486,6 @@ extension Phase5 on Db {
     }
     rows.add([xtt('Σύνολο'), null, null, null, null, null, xmb(ti), xmb(te)]);
     return XBook(title, [XSheet('Κινήσεις', rows, [12, 15, 30, 34, 10, 11, 13, 13, 17], freeze: 4, landscape: true)..active = true]);
-  }
-
-  /// Η χρονιά ανά κατηγορία σε CSV (για Excel)
-  String yearCsv(int year) {
-    final a = yearAgg(year);
-    final lines = [['Κατηγορία', ...months, 'Σύνολο'].join(';')];
-    for (final type in ['expense', 'income']) {
-      lines.add(type == 'expense' ? 'ΕΞΟΔΑ' : 'ΕΣΟΔΑ');
-      final data = a.byCat[type == 'expense' ? 'exp' : 'inc']!;
-      for (final c in stableSorted(categories.where((c) => c['type'] == type), (x, y) => numOf(x['order']).compareTo(numOf(y['order'])))) {
-        final arr = data[strOf(c['id'])];
-        if (arr == null) continue;
-        lines.add([csvCell(c['name']), ...arr.map(csvNum), csvNum(arr.fold<double>(0, (x, y) => x + y))].join(';'));
-      }
-      final tot = type == 'expense' ? a.mExp : a.mInc;
-      lines.add(['Σύνολο', ...tot.map(csvNum), csvNum(tot.fold<double>(0, (x, y) => x + y))].join(';'));
-      lines.add('');
-    }
-    return lines.join('\r\n');
   }
 
   // ---------- κατηγορίες (Ρυθμίσεις) ----------

@@ -1,6 +1,6 @@
 // HomeFlow · Ποιες ειδοποιήσεις θα βγάλει το κινητό τις επόμενες μέρες
 // Από το ημερολόγιο πληρωμών: προγραμματισμένα, δόσεις εφορίας, ενοίκια, ασφάλειες, ΚΤΕΟ, υπενθυμίσεις.
-// Μία ειδοποίηση τη μέρα (στις 9 το πρωί): τι πληρώνεται σήμερα και τι σε 2 μέρες.
+// Ένα κείμενο για κάθε μέρα (τι πληρώνεται σήμερα και τι σε 2 μέρες), στις ώρες που διάλεξε ο χρήστης.
 import '../core/format.dart';
 import 'db.dart';
 import 'reminders.dart';
@@ -10,7 +10,18 @@ class PlannedNotice {
   final String day, title, body;
 }
 
+const maxNoticeTimes = 6;
+final _hm = RegExp(r'^([01]\d|2[0-3]):[0-5]\d$');
+
 extension NotifyPlan on Db {
+  /// Οι ώρες των ειδοποιήσεων («09:00»), με τη σειρά. Αν δεν έχει διαλέξει, στις 9 το πρωί.
+  List<String> get noticeTimes {
+    final v = settings['notifyTimes'];
+    final l = v is List ? ({for (final x in v) if (_hm.hasMatch('$x')) '$x'}.toList()..sort()) : <String>[];
+    return l.isEmpty ? ['09:00'] : l.take(maxNoticeTimes).toList();
+  }
+  set noticeTimes(List<String> l) => settings['notifyTimes'] = l.toSet().toList()..sort();
+
   List<PlannedNotice> notificationPlan({int days = 45, int ahead = 2}) {
     final cache = <String, Map<int, List<CalEvent>>>{};
     List<CalEvent> eventsOn(String day) {

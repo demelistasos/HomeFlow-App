@@ -137,6 +137,8 @@ class AppState extends ChangeNotifier {
   static bool get updatesEnabled => const bool.fromEnvironment('dart.vm.product') && (Platform.isWindows || Platform.isAndroid);
   UpdateLog get updLog => UpdateLog('${storage.configDir}${Platform.pathSeparator}ενημερώσεις.log');
   Release? update;
+  /// Νεότερη έκδοση που δεν έχει αρχείο για το κινητό
+  String? noApk;
   /// '' · checking · latest · available · downloading · progress · verifying · installing · restarting · error
   String updStatus = '';
   int updPct = 0;
@@ -150,9 +152,11 @@ class AppState extends ChangeNotifier {
     if (manual) { updLater = false; notifyListeners(); }
     try {
       final r = await checkForUpdate();
-      update = r;
-      updStatus = r == null ? 'latest' : 'available';
-      if (r != null && storage.cfg('lastFound') != r.version) {
+      // στο κινητό η έκδοση χρησιμεύει μόνο αν έχει και APK
+      noApk = Platform.isAndroid && r != null && r.apkUrl == null ? r.version : null;
+      update = noApk != null ? null : r;
+      updStatus = noApk != null ? 'noapk' : r == null ? 'latest' : 'available';
+      if (update != null && r != null && storage.cfg('lastFound') != r.version) {
         storage.setCfg('lastFound', r.version);
         updLog('βρέθηκε νέα έκδοση ${r.version}${Platform.isWindows && !r.canAutoWindows ? ' (χωρίς αρχείο για Windows)' : ''}');
       }
