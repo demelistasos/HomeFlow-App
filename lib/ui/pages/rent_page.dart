@@ -57,7 +57,16 @@ class RentPage extends StatelessWidget {
     final list = switch (tab) { 'unpaid' => unpaid, 'owing' => owing, 'gone' => gone, _ => active };
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
       head,
-      Wrap(spacing: 12, children: [
+      if (isPhone(context))
+        TotalsCard(
+          label: 'Ενοίκια ${monthsGen[now.month - 1]}',
+          value: eur(sum.expect),
+          note: 'αναμενόμενα',
+          left: TotalsPart(label: 'Εισπράχθηκαν', value: eur(sum.got), color: c.inc, sub: sum.gotExtra > 0.005 ? 'μαζί με ${eur(sum.gotExtra)} για παλιές οφειλές' : null),
+          right: TotalsPart(label: 'Συνολικές οφειλές', value: eur(sum.owed), color: c.exp),
+        )
+      else
+        Wrap(spacing: 12, children: [
         StatCard(label: 'Ενοίκια ${monthsGen[now.month - 1]}', value: eur(sum.expect), sub: 'αναμενόμενα για τον μήνα'),
         StatCard(label: 'Εισπράχθηκαν', value: eur(sum.got), color: c.inc, sub: sum.gotExtra > 0.005 ? 'ενοίκιο ${eur(sum.got - sum.gotExtra)} + ${eur(sum.gotExtra)} για παλιές οφειλές' : 'εντός του μήνα'),
         StatCard(label: 'Συνολικές οφειλές', value: eur(sum.owed), color: c.exp, sub: 'μαζί με τις παλιές'),

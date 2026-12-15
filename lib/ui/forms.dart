@@ -13,6 +13,7 @@ import '../data/tx.dart';
 import 'forms3.dart';
 import 'search.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Ανοίγει τα παράθυρα από οπουδήποτε (υπενθυμίσεις, ημερολόγιο, αναζήτηση)
 class AppHooks implements UiHooks {
@@ -509,7 +510,20 @@ class _TxFormState extends State<TxForm> {
         Container(
           decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 8, children: [
+          // κινητό, νέα κίνηση: μία γραμμή, χωρίς «Ακύρωση» (το ✕ είναι πάνω)
+          child: f.id == null && isPhone(context) ? Row(children: [
+            if (f.tenantId.isEmpty) ...[
+              OutlinedButton(onPressed: () => _save(next: true), child: const Text('＋ Επόμενη')),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: col, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15)),
+                onPressed: _save,
+                child: const FittedBox(fit: BoxFit.scaleDown, child: Text('✓ Αποθήκευση', style: TextStyle(fontSize: 16))),
+              ),
+            ),
+          ]) : Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 8, children: [
             f.id != null
                 ? TextButton.icon(onPressed: _delete, style: TextButton.styleFrom(foregroundColor: c.exp), icon: const Icon(Icons.delete_outline_rounded), label: const Text('Διαγραφή'))
                 : TextButton(onPressed: _close, child: Text(f.batchCount > 0 ? 'Τέλος' : 'Ακύρωση')),
