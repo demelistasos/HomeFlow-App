@@ -160,9 +160,9 @@ class AccPicker extends StatelessWidget {
     final cur = db.accById(sel);
     final others = all.where((a) => !top.contains(a)).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _label(context, type == 'expense' ? '💳 Από ποιον λογαριασμό πληρώθηκε;' : '🏦 Σε ποιον λογαριασμό μπήκαν;'),
+      _label(context, type == 'expense' ? '💳 Λογαριασμός πληρωμής' : '🏦 Λογαριασμός είσπραξης'),
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        HfChip('Κανένας / δεν ξέρω', sel: sel.isEmpty, onTap: () => onSelect('')),
+        HfChip('Χωρίς λογαριασμό', sel: sel.isEmpty, onTap: () => onSelect('')),
         for (final a in top) HfChip(db.accLabel(a), sel: a['id'] == sel, onTap: () => onSelect(strOf(a['id']))),
         if (others.isNotEmpty)
           PopupMenuButton<String>(
@@ -172,7 +172,7 @@ class AccPicker extends StatelessWidget {
             child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: Text(top.isEmpty ? 'Διαλέξτε λογαριασμό… ▾' : 'Άλλος λογαριασμός… ▾', style: TextStyle(color: context.hf.brand, fontWeight: FontWeight.w700))),
           ),
       ]),
-      if (cur != null) _hint(context, 'Υπόλοιπο τώρα: ${eur(db.accBalanceAt(cur)?.balance ?? 0)}'),
+      if (cur != null) _hint(context, 'Τρέχον υπόλοιπο: ${eur(db.accBalanceAt(cur)?.balance ?? 0)}'),
     ]);
   }
 }
@@ -201,12 +201,12 @@ class AmountField extends StatelessWidget {
   }
 }
 
-/// «= 101,50 €» ή «Δεν καταλαβαίνω το ποσό»
+/// «= 101,50 €» ή «Το ποσό δεν είναι έγκυρο»
 Widget calcHint(BuildContext context, String raw) {
   if (raw.trim().isEmpty) return const SizedBox.shrink();
   final amt = parseAmount(raw);
   if (amt == null) return const SizedBox.shrink();
-  if (amt.isNaN) return _hint(context, 'Δεν καταλαβαίνω το ποσό', color: context.hf.exp);
+  if (amt.isNaN) return _hint(context, 'Το ποσό δεν είναι έγκυρο', color: context.hf.exp);
   return isFormula(raw) ? _hint(context, '= ${eur(amt)}', color: context.hf.ink) : const SizedBox.shrink();
 }
 
@@ -263,7 +263,7 @@ Future<String?> pickMonth(BuildContext context, String initial, {String title = 
             ),
           ]),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Άκυρο'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Ακύρωση'))],
       );
     }),
   );
@@ -326,7 +326,7 @@ class _TxFormState extends State<TxForm> {
 
   Future<void> _close() async {
     if (f.id == null && (f.amountStr.isNotEmpty || f.categoryId.isNotEmpty)) {
-      if (!await confirmBox(context, 'Να κλείσει χωρίς αποθήκευση;', body: 'Ό,τι γράψατε θα χαθεί.', ok: 'Ναι, κλείσιμο', danger: true)) { amountFocus.requestFocus(); return; }
+      if (!await confirmBox(context, 'Να κλείσει χωρίς αποθήκευση;', body: 'Οι αλλαγές δεν θα αποθηκευτούν.', ok: 'Ναι, κλείσιμο', danger: true)) { amountFocus.requestFocus(); return; }
     }
     if (mounted) Navigator.pop(context);
   }
@@ -390,13 +390,13 @@ class _TxFormState extends State<TxForm> {
 
     final body = <Widget>[
       // ---------- ποσό ----------
-      _label(context, 'Πόσα;'),
+      _label(context, 'Ποσό'),
       Focus(focusNode: amountFocus, skipTraversal: true, child: AmountField(ctl: amountCtl, onSubmit: _save)),
       calcHint(context, f.amountStr),
       if (ten != null && share != 100)
-        _hint(context, 'Γράψτε όσα έδωσε ο ενοικιαστής. Στα έσοδα μπαίνει το δικό μας ${jsNum(share)}%: ${amt != null && !amt.isNaN ? eur(amt * share / 100) : '—'}', color: c.ink2),
+        _hint(context, 'Γράψτε ολόκληρο το ποσό της πληρωμής. Στα έσοδα καταχωρείται το μερίδιό μας, ${jsNum(share)}%: ${amt != null && !amt.isNaN ? eur(amt * share / 100) : '—'}', color: c.ink2),
       // ---------- κατηγορία ----------
-      _label(context, 'Για τι;'),
+      _label(context, 'Κατηγορία'),
       CatGrid(
         cats: shown,
         sel: f.categoryId,
@@ -418,7 +418,7 @@ class _TxFormState extends State<TxForm> {
         Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setState(() => f.allCats = false), child: const Text('▴ Μόνο οι συχνές'))),
       // ---------- ενοικιαστής ----------
       if (tenantsHere.isNotEmpty) ...[
-        _label(context, 'Ποιος ενοικιαστής πλήρωσε;'),
+        _label(context, 'Ενοικιαστής'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final t in tenantsHere)
             HfChip('🏠 ${t['name']}${truthy(t['property']) ? ' (${t['property']})' : ''}', sel: f.tenantId == t['id'], color: c.inc,
@@ -426,17 +426,17 @@ class _TxFormState extends State<TxForm> {
         ]),
       ],
       if (covers != null) ...[
-        _label(context, '📅 Το ποσό είναι πάνω από ένα ενοίκιο. Για ποιους μήνες είναι;'),
+        _label(context, '📅 Το ποσό υπερβαίνει ένα ενοίκιο. Ποιους μήνες αφορά;'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final o in covers) HfChip(o.label, sel: o.k == f.covers.join(','), color: c.inc, onTap: () => setState(() => f.covers = o.k.isEmpty ? [] : o.k.split(','))),
         ]),
-        _hint(context, 'Αν είναι για δύο μήνες, φαίνονται και οι δύο πληρωμένοι. Αν είναι ενοίκιο και κάτι παραπάνω για παλιά χρωστούμενα, διαλέξτε το πρώτο.'),
+        _hint(context, 'Αν αφορά δύο μήνες, εξοφλούνται και οι δύο. Αν περιλαμβάνει και ποσό για παλιά οφειλή, διαλέξτε το πρώτο.'),
       ],
       // ---------- σημείωση ----------
       const SizedBox(height: 16),
       TextField(
         controller: noteCtl,
-        decoration: const InputDecoration(hintText: '✏️ Σημείωση (αν θέλετε) – π.χ. λαϊκή, φαρμακείο'),
+        decoration: const InputDecoration(hintText: '✏️ Σημείωση (προαιρετικά) – π.χ. λαϊκή, φαρμακείο'),
         onSubmitted: (_) => _save(),
       ),
       if (notes.isNotEmpty)
@@ -448,7 +448,7 @@ class _TxFormState extends State<TxForm> {
         ),
       // ---------- πότε, λογαριασμός, ποιος, πώς, έγγραφο: πάντα φανερά (όχι πίσω από «Αλλαγή») ----------
       ...[
-        _label(context, '📅 Πότε;'),
+        _label(context, '📅 Ημερομηνία'),
         Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           HfChip('Σήμερα', sel: f.dayKnown && f.date == today, onTap: () => setState(() { f.date = today; f.dayKnown = true; })),
           HfChip('Χθες', sel: f.dayKnown && f.date == yest, onTap: () => setState(() { f.date = yest; f.dayKnown = true; })),
@@ -460,14 +460,14 @@ class _TxFormState extends State<TxForm> {
         if (!f.dayKnown) _hint(context, 'Από το Excel: ξέρουμε μόνο τον μήνα (${months[int.parse(f.date.substring(5, 7)) - 1]}).'),
         AccPicker(db: db, type: f.type, sel: f.accountId, onSelect: (v) => setState(() { f.accountId = v; f.accTouched = true; })),
         if (persons.isNotEmpty) ...[
-          _label(context, '👤 Ποιος;'),
-          Wrap(spacing: 8, runSpacing: 8, children: [for (final p in ['', ...persons]) HfChip(p.isEmpty ? 'Όλοι / —' : p, sel: f.person == p, onTap: () => setState(() => f.person = p))]),
+          _label(context, '👤 Πρόσωπο'),
+          Wrap(spacing: 8, runSpacing: 8, children: [for (final p in ['', ...persons]) HfChip(p.isEmpty ? 'Κοινό' : p, sel: f.person == p, onTap: () => setState(() => f.person = p))]),
         ],
         if (methods.isNotEmpty) ...[
-          _label(context, '🪙 Πώς πληρώθηκε;'),
+          _label(context, '🪙 Τρόπος πληρωμής'),
           Wrap(spacing: 8, runSpacing: 8, children: [for (final m in ['', ...methods]) HfChip(m.isEmpty ? '—' : m, sel: f.method == m, onTap: () => setState(() => f.method = m))]),
         ],
-        _label(context, '📎 Απόδειξη ή άλλο έγγραφο'),
+        _label(context, '📎 Συνημμένα έγγραφα'),
         AttBlock(app: widget.app, list: f.attachments ?? const [], title: 'Επιλέξτε αρχείο (π.χ. απόδειξη, λογαριασμός)', onChanged: (n) => setState(() => f.attachments = n)),
         const SizedBox(height: 10),
         CheckboxListTile(
@@ -475,7 +475,7 @@ class _TxFormState extends State<TxForm> {
           controlAffinity: ListTileControlAffinity.leading,
           value: f.planned,
           onChanged: (v) => setState(() => f.planned = v == true),
-          title: const Text('⏳ Δεν έχει γίνει ακόμα (προγραμματισμένο)'),
+          title: const Text('⏳ Προγραμματισμένο (δεν έχει πραγματοποιηθεί)'),
         ),
         if (f.id == null && f.recurringId.isEmpty && f.tenantId.isEmpty)
           CheckboxListTile(
@@ -483,7 +483,7 @@ class _TxFormState extends State<TxForm> {
             controlAffinity: ListTileControlAffinity.leading,
             value: f.makeRecurring,
             onChanged: (v) => setState(() => f.makeRecurring = v == true),
-            title: const Text('🔁 Να γίνεται κάθε μήνα (πάγιο)'),
+            title: const Text('🔁 Επανάληψη κάθε μήνα (πάγιο)'),
           ),
       ],
       if (error.isNotEmpty) _errorBox(context, error),
@@ -495,7 +495,7 @@ class _TxFormState extends State<TxForm> {
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _head(context, '$title${f.batchCount > 0 ? ' · πέρασαν ${f.batchCount}' : ''}', col, [
           if (f.id == null && f.tenantId.isEmpty)
-            TextButton(onPressed: () => setState(() { f.type = isExp ? 'income' : 'expense'; f.categoryId = ''; error = ''; }), child: Text(isExp ? 'Είναι έσοδο;' : 'Είναι έξοδο;')),
+            TextButton(onPressed: () => setState(() { f.type = isExp ? 'income' : 'expense'; f.categoryId = ''; error = ''; }), child: Text(isExp ? 'Αλλαγή σε έσοδο' : 'Αλλαγή σε έξοδο')),
           IconButton(tooltip: 'Κλείσιμο (Esc)', onPressed: _close, icon: const Icon(Icons.close_rounded)),
         ]),
         Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body))),
@@ -508,7 +508,7 @@ class _TxFormState extends State<TxForm> {
                 : TextButton(onPressed: _close, child: Text(f.batchCount > 0 ? 'Τέλος' : 'Ακύρωση')),
             Wrap(spacing: 8, runSpacing: 8, children: [
               if (f.id == null && f.tenantId.isEmpty)
-                Tooltip(message: 'Αποθηκεύει και ανοίγει αμέσως νέα, με την ίδια ημερομηνία και λογαριασμό', child: OutlinedButton(onPressed: () => _save(next: true), child: const Text('＋ Και άλλο'))),
+                Tooltip(message: 'Αποθηκεύει και ανοίγει αμέσως νέα, με την ίδια ημερομηνία και λογαριασμό', child: OutlinedButton(onPressed: () => _save(next: true), child: const Text('＋ Επόμενη'))),
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: col, padding: const EdgeInsets.symmetric(horizontal: 34, vertical: 15)),
                 onPressed: _save,
@@ -575,7 +575,7 @@ class _RecFormState extends State<RecForm> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _label(context, 'Πόσα χρήματα κάθε φορά;'),
+            _label(context, 'Ποσό ανά πληρωμή'),
             AmountField(ctl: amountCtl, autofocus: true, hint: '0,00', onSubmit: _save),
             calcHint(context, d.amountStr),
             CheckboxListTile(
@@ -583,13 +583,13 @@ class _RecFormState extends State<RecForm> {
               controlAffinity: ListTileControlAffinity.leading,
               value: d.variable,
               onChanged: (v) => setState(() => d.variable = v == true),
-              title: const Text('Το ποσό αλλάζει κάθε φορά (π.χ. ΔΕΗ). Θα ρωτάει πόσο ήταν όταν πατάτε «✓ Έγινε».'),
+              title: const Text('Μεταβλητό ποσό (π.χ. ΔΕΗ). Το ακριβές ποσό ζητείται όταν πατάτε «✓ Έγινε».'),
             ),
-            _label(context, 'Για τι;'),
+            _label(context, 'Κατηγορία'),
             CatGrid(cats: db.formCats(d.type, d.categoryId), sel: d.categoryId, color: col, onSelect: (id) => setState(() { d.categoryId = id; error = ''; })),
             _label(context, 'Σημείωση (προαιρετικά)'),
             TextField(controller: noteCtl, decoration: const InputDecoration(hintText: 'π.χ. δόση δανείου')),
-            _label(context, 'Πόσο συχνά;'),
+            _label(context, 'Συχνότητα'),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (n, l) in [(1, 'Κάθε μήνα'), (2, 'Κάθε 2 μήνες'), (3, 'Κάθε 3 μήνες'), (6, 'Κάθε 6 μήνες'), (12, 'Μία φορά τον χρόνο')])
                 HfChip(l, sel: d.every == n, onTap: () => setState(() => d.every = n)),
@@ -598,30 +598,30 @@ class _RecFormState extends State<RecForm> {
               SizedBox(
                 width: 200,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _label(context, 'Ποια μέρα του μήνα;'),
+                  _label(context, 'Ημέρα του μήνα'),
                   TextField(controller: dayCtl, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)]),
                 ]),
               ),
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _label(context, 'Από ποιον μήνα;'),
-                OutlinedButton(onPressed: () async { final m = await pickMonth(context, d.from, title: 'Από ποιον μήνα;'); if (m != null) setState(() => d.from = m); },
+                _label(context, 'Μήνας έναρξης'),
+                OutlinedButton(onPressed: () async { final m = await pickMonth(context, d.from, title: 'Μήνας έναρξης'); if (m != null) setState(() => d.from = m); },
                     child: Text(RegExp(r'^\d{4}-\d{2}$').hasMatch(d.from) ? ymLabel(d.from) : 'Διαλέξτε…')),
               ]),
             ]),
-            _label(context, 'Τελειώνει; Τελευταίος μήνας (αν έχει τέλος)'),
+            _label(context, 'Τελευταίος μήνας (προαιρετικά)'),
             Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
               OutlinedButton(onPressed: () async { final m = await pickMonth(context, d.until.isEmpty ? d.from : d.until, title: 'Τελευταίος μήνας'); if (m != null) setState(() => d.until = m); },
-                  child: Text(d.until.isEmpty ? 'Χωρίς τέλος · διαλέξτε…' : ymLabel(d.until))),
-              if (d.until.isNotEmpty) TextButton(onPressed: () => setState(() { d.until = ''; totalCtl.text = ''; }), child: const Text('✕ Χωρίς τέλος')),
+                  child: Text(d.until.isEmpty ? 'Χωρίς λήξη · διαλέξτε…' : ymLabel(d.until))),
+              if (d.until.isNotEmpty) TextButton(onPressed: () => setState(() { d.until = ''; totalCtl.text = ''; }), child: const Text('✕ Χωρίς λήξη')),
             ]),
-            _label(context, 'Αν είναι δόσεις: πόσες όλες μαζί;'),
+            _label(context, 'Συνολικός αριθμός δόσεων (προαιρετικά)'),
             SizedBox(width: 200, child: TextField(controller: totalCtl, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)], decoration: const InputDecoration(hintText: '—'))),
-            _hint(context, 'Τότε φαίνεται «δόση 80 από 100».'),
+            _hint(context, 'Θα εμφανίζεται π.χ. «δόση 80 από 100».'),
             if (persons.isNotEmpty) ...[
-              _label(context, 'Ποιος;'),
-              Wrap(spacing: 8, runSpacing: 8, children: [for (final p in ['', ...persons]) HfChip(p.isEmpty ? 'Όλοι / —' : p, sel: d.person == p, onTap: () => setState(() => d.person = p))]),
+              _label(context, 'Πρόσωπο'),
+              Wrap(spacing: 8, runSpacing: 8, children: [for (final p in ['', ...persons]) HfChip(p.isEmpty ? 'Κοινό' : p, sel: d.person == p, onTap: () => setState(() => d.person = p))]),
             ],
-            _label(context, 'Πώς;'),
+            _label(context, 'Τρόπος πληρωμής'),
             Wrap(spacing: 8, runSpacing: 8, children: [for (final m in ['', ...methods]) HfChip(m.isEmpty ? '—' : m, sel: d.method == m, onTap: () => setState(() => d.method = m))]),
             AccPicker(db: db, type: d.type, sel: d.accountId, onSelect: (v) => setState(() => d.accountId = v)),
             if (error.isNotEmpty) _errorBox(context, error),
@@ -672,7 +672,7 @@ class _NoteFormState extends State<NoteForm> {
   }
 
   Future<void> _delete() async {
-    if (!await confirmBox(context, 'Να σβηστεί η υπενθύμιση;', ok: 'Διαγραφή', danger: true)) return;
+    if (!await confirmBox(context, 'Να διαγραφεί η υπενθύμιση;', ok: 'Διαγραφή', danger: true)) return;
     widget.app.deleteNote(strOf(widget.note!['id']));
     if (mounted) Navigator.pop(context);
   }
@@ -687,22 +687,22 @@ class _NoteFormState extends State<NoteForm> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            _label(context, 'Τι να θυμηθώ;'),
+            _label(context, 'Περιγραφή'),
             TextField(controller: textCtl, autofocus: true, decoration: const InputDecoration(hintText: 'π.χ. να πάρω τον λογιστή, να πληρώσω την ασφάλεια'), onSubmitted: (_) => _save()),
             Wrap(spacing: 24, runSpacing: 4, children: [
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _label(context, 'Πότε;'),
+                _label(context, 'Ημερομηνία'),
                 OutlinedButton(onPressed: () async { final d = await pickDay(context, date); if (d != null) setState(() => date = d); }, child: Text('📅 ${shortDate(date)}')),
               ]),
               SizedBox(
                 width: 200,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _label(context, 'Ποσό (αν υπάρχει)'),
+                  _label(context, 'Ποσό (προαιρετικά)'),
                   AmountField(ctl: amtCtl, big: false, hint: '—', onSubmit: _save),
                 ]),
               ),
             ]),
-            _hint(context, 'Θα φαίνεται στο «Να θυμηθώ» από 7 μέρες πριν, και στο Ημερολόγιο.'),
+            _hint(context, 'Θα εμφανίζεται στις «Υπενθυμίσεις» από 7 ημέρες πριν, καθώς και στο Ημερολόγιο.'),
             if (error.isNotEmpty) _errorBox(context, error),
           ]),
         ),

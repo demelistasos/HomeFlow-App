@@ -32,7 +32,7 @@ class MoneyPage extends StatelessWidget {
         if (closed.isNotEmpty) _closedPanel(context, db, closed),
         Panel(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('Εδώ βλέπετε όλα τα χρήματα μαζί: λογαριασμούς, προθεσμιακές, μετρητά.', style: TextStyle(fontSize: 18)),
+            const Text('Συγκεντρωτική εικόνα για λογαριασμούς, προθεσμιακές και μετρητά.', style: TextStyle(fontSize: 18)),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
               smallBtn(context, '+ Λογαριασμός τράπεζας', () => openAccForm(context, app), primary: true),
@@ -56,7 +56,7 @@ class MoneyPage extends StatelessWidget {
       head,
       Wrap(spacing: 12, children: [
         StatCard(
-          label: 'Όλα μαζί σε ευρώ',
+          label: 'Σύνολο σε ευρώ',
           value: eur0(t.all),
           color: c.brand,
           subWidget: t0.all != 0
@@ -79,7 +79,7 @@ class MoneyPage extends StatelessWidget {
       if (lastUpd != null)
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text('Τελευταία ενημέρωση υπολοίπου: ${shortDate(lastUpd)}. Πατήστε έναν λογαριασμό για να δείτε τις κινήσεις του ή να γράψετε κατάθεση, ανάληψη ή μεταφορά. Τα έξοδα και έσοδα με «λογαριασμό» αλλάζουν μόνα τους το υπόλοιπο.',
+          child: Text('Τελευταία ενημέρωση υπολοίπου: ${shortDate(lastUpd)}. Πατήστε έναν λογαριασμό για να δείτε τις κινήσεις του ή να καταχωρήσετε κατάθεση, ανάληψη ή μεταφορά. Όσα έσοδα και έξοδα έχουν λογαριασμό ενημερώνουν αυτόματα το υπόλοιπο.',
               style: TextStyle(color: c.ink3, fontSize: 14)),
         ),
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('money', k)),
@@ -108,7 +108,7 @@ class MoneyPage extends StatelessWidget {
         ),
       if (pie.total > 0)
         Panel(
-          title: 'Πού είναι τα χρήματα',
+          title: 'Κατανομή χρημάτων',
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Σε ευρώ. Πατήστε ένα κομμάτι για να δείτε τους λογαριασμούς του.', style: TextStyle(color: c.ink3, fontSize: 14)),
             const SizedBox(height: 10),
@@ -144,12 +144,12 @@ class MoneyPage extends StatelessWidget {
           color: c.brandSoft,
           padding: const EdgeInsets.all(14),
           child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            const Text('💵 Θέλετε να παρακολουθείτε και τα μετρητά του πορτοφολιού;'),
+            const Text('💵 Παρακολούθηση μετρητών: δημιουργήστε λογαριασμό για το πορτοφόλι.'),
             smallBtn(context, '+ Λογαριασμός «Μετρητά»', () => newCashAccount(context, app), primary: true),
           ]),
         ),
       Panel(
-        title: 'Όλα μαζί, μήνα με μήνα (σε €)',
+        title: 'Σύνολο ανά μήνα (σε €)',
         child: pts.isEmpty
             ? const EmptyNote('Χρειάζονται υπόλοιπα από τουλάχιστον δύο μήνες.')
             : AreaChart(

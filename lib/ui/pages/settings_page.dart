@@ -72,7 +72,7 @@ class SettingsPage extends StatelessWidget {
         ]),
       ),
       Panel(
-        title: '👋 Πώς να σας λέει;',
+        title: '👋 Προσφώνηση',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Το όνομα στον χαιρετισμό της αρχικής οθόνης («Καλημέρα, …»). Αφήστε το κενό για χαιρετισμό χωρίς όνομα.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 8),
@@ -85,7 +85,7 @@ class SettingsPage extends StatelessWidget {
             onSave: (v) {
               app.db!.settings['callMe'] = v.trim();
               app.changed();
-              app.toast(v.trim().isNotEmpty ? 'Θα σας λέει «${v.trim()}».' : 'Χαιρετισμός χωρίς όνομα.');
+              app.toast(v.trim().isNotEmpty ? 'Προσφώνηση: «${v.trim()}».' : 'Χαιρετισμός χωρίς όνομα.');
             },
           ),
         ]),
@@ -93,7 +93,7 @@ class SettingsPage extends StatelessWidget {
       Panel(
         title: '👪 Πρόσωπα',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Ποιοι εμφανίζονται στο «Ποιος;» της καταχώρησης. Χωρίστε με κόμμα.', style: TextStyle(color: c.ink3)),
+          Text('Οι επιλογές στο πεδίο «Πρόσωπο» της καταχώρησης. Χωρίστε με κόμμα.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 8),
           SaveField(
             value: [for (final p in (app.db!.settings['persons'] as List?) ?? const []) strOf(p)].join(', '),
@@ -108,7 +108,7 @@ class SettingsPage extends StatelessWidget {
       Panel(
         title: '🪙 Τρόποι πληρωμής',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Τι εμφανίζεται στο «Πώς πληρώθηκε;» της καταχώρησης, π.χ. Μετρητά, Κάρτα, IRIS, Πάγια εντολή. Χωρίστε με κόμμα.', style: TextStyle(color: c.ink3)),
+          Text('Οι επιλογές στο πεδίο «Τρόπος πληρωμής» της καταχώρησης, π.χ. Μετρητά, Κάρτα, IRIS, Πάγια εντολή. Χωρίστε με κόμμα.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 8),
           SaveField(
             value: [for (final m in (app.db!.settings['methods'] as List?) ?? const []) strOf(m)].join(', '),
@@ -121,15 +121,15 @@ class SettingsPage extends StatelessWidget {
         ]),
       ),
       Panel(
-        title: '🧩 Σελίδες: ποιες και με ποια σειρά',
+        title: '🧩 Εμφάνιση και σειρά σελίδων',
         child: Builder(builder: (context) {
           final list = app.orderedPages.where((p) => p.key != 'settings').toList();
           final bar = app.shownPages.where((p) => p.key != 'settings').take(4).map((p) => p.key).toSet();
           final phone = MediaQuery.sizeOf(context).width < 760;
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(
-                'Σύρετε από το ☰ για να βάλετε πρώτα ό,τι σας είναι πιο σημαντικό${phone ? ' (οι 4 πρώτες μπαίνουν στην κάτω μπάρα)' : ''}. '
-                'Με τον διακόπτη κρύβετε ό,τι δεν σας αφορά (π.χ. Χωράφι)· ό,τι έχετε περάσει μένει και ξαναφαίνεται αν την ανοίξετε πάλι.',
+                'Σύρετε από το ☰ για να αλλάξετε τη σειρά${phone ? ' (οι 4 πρώτες μπαίνουν στην κάτω μπάρα)' : ''}. '
+                'Με τον διακόπτη κρύβετε όσες δεν χρειάζεστε (π.χ. Χωράφι). Τα στοιχεία τους διατηρούνται.',
                 style: TextStyle(color: c.ink3)),
             const SizedBox(height: 6),
             ConstrainedBox(
@@ -186,7 +186,7 @@ class SettingsPage extends StatelessWidget {
           if (pinCfg != null) ...[
             const Text('Το HomeFlow ζητάει PIN κάθε φορά που ανοίγει.'),
             const SizedBox(height: 12),
-            Text('Να κλειδώνει μόνο του όταν δεν το χρησιμοποιείτε για:', style: TextStyle(fontWeight: FontWeight.w700, color: c.ink2)),
+            Text('Αυτόματο κλείδωμα μετά από αδράνεια:', style: TextStyle(fontWeight: FontWeight.w700, color: c.ink2)),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (m, l) in [(5, '5 λεπτά'), (15, '15 λεπτά'), (30, '30 λεπτά'), (60, '1 ώρα'), (0, 'Ποτέ')]) chip(l, lockMin == m, () => app.setLockMin(m)),
@@ -198,9 +198,9 @@ class SettingsPage extends StatelessWidget {
               OutlinedButton(onPressed: () => _pinOff(context), style: OutlinedButton.styleFrom(foregroundColor: c.exp), child: const Text('Αφαίρεση PIN')),
             ]),
           ] else ...[
-            Text('Αν το βάλετε, το HomeFlow θα ζητάει έναν 4ψήφιο αριθμό κάθε φορά που ανοίγει, ώστε να μη βλέπει κανείς άλλος τα οικονομικά σας.', style: TextStyle(color: c.ink3)),
+            Text('Αν οριστεί, το HomeFlow θα ζητάει έναν 4ψήφιο αριθμό κάθε φορά που ανοίγει, ώστε να μη βλέπει κανείς άλλος τα οικονομικά σας.', style: TextStyle(color: c.ink3)),
             const SizedBox(height: 12),
-            FilledButton(onPressed: () => _pinDialog(context), child: const Text('🔒 Βάλτε PIN')),
+            FilledButton(onPressed: () => _pinDialog(context), child: const Text('🔒 Ορισμός PIN')),
           ],
         ]),
       ),
@@ -219,11 +219,11 @@ class SettingsPage extends StatelessWidget {
           set(() { busy = true; err = null; });
           String? e;
           if (has && !(await pin.checkPin(app.pinCfg, old.text.trim()))) {
-            e = 'Το τωρινό PIN δεν είναι σωστό.';
+            e = 'Το τρέχον PIN δεν είναι σωστό.';
           } else if (!RegExp(r'^\d{4}$').hasMatch(p1.text.trim())) {
             e = 'Το PIN πρέπει να είναι 4 αριθμοί.';
           } else if (p1.text.trim() != p2.text.trim()) {
-            e = 'Τα δύο PIN δεν είναι ίδια.';
+            e = 'Τα δύο PIN δεν ταιριάζουν.';
           } else if (pin.easyPins.contains(p1.text.trim())) {
             e = 'Αυτό το PIN είναι πολύ εύκολο. Διαλέξτε άλλο.';
           }
@@ -238,17 +238,17 @@ class SettingsPage extends StatelessWidget {
           content: SizedBox(
             width: 380,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (has) ...[f(old, 'Το τωρινό PIN', focus: true), const SizedBox(height: 10)],
+              if (has) ...[f(old, 'Το τρέχον PIN', focus: true), const SizedBox(height: 10)],
               f(p1, 'Νέο PIN (4 αριθμοί)', focus: !has),
               const SizedBox(height: 10),
-              f(p2, 'Ξανά το ίδιο'),
+              f(p2, 'Επιβεβαίωση νέου PIN'),
               const SizedBox(height: 8),
               const Text('Διαλέξτε κάτι που θυμάστε, όχι 1234 ή 0000.'),
               if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: context.hf.exp, fontWeight: FontWeight.w700))),
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Άκυρο')),
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ακύρωση')),
             FilledButton(onPressed: busy ? null : save, child: Text(busy ? 'Έλεγχος…' : 'Αποθήκευση')),
           ],
         );
@@ -264,7 +264,7 @@ class SettingsPage extends StatelessWidget {
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
             title: const Text('🔒 Γράψτε αυτόν τον κωδικό σε χαρτί'),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Αν ξεχάσετε το PIN, με αυτόν τον κωδικό ξεκλειδώνει το HomeFlow. Γράψτε τον και φυλάξτε τον κάπου σίγουρο.'),
+              const Text('Αν ξεχάσετε το PIN, με αυτόν τον κωδικό ξεκλειδώνει το HomeFlow. Γράψτε τον και φυλάξτε τον σε ασφαλές σημείο.'),
               const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -277,7 +277,7 @@ class SettingsPage extends StatelessWidget {
             actions: [FilledButton(onPressed: wrote ? () => Navigator.pop(ctx) : null, child: const Text('Συνέχεια'))],
           )),
     );
-    app.toast('Το PIN μπήκε. Θα το ζητάει κάθε φορά που ανοίγει το HomeFlow.');
+    app.toast('Το PIN ορίστηκε. Θα ζητείται κάθε φορά που ανοίγει το HomeFlow.');
   }
 
   Future<void> _pinOff(BuildContext context) async {
@@ -294,8 +294,8 @@ class SettingsPage extends StatelessWidget {
         return AlertDialog(
           title: const Text('🔒 Αφαίρεση PIN'),
           content: TextField(controller: ctl, autofocus: true, obscureText: true, maxLength: 4, keyboardType: TextInputType.number, onSubmitted: (_) => ok(),
-              decoration: InputDecoration(labelText: 'Για να αφαιρεθεί το PIN, γράψτε το τωρινό PIN', errorText: err, counterText: '')),
-          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Άκυρο')), FilledButton(onPressed: ok, child: const Text('Αφαίρεση'))],
+              decoration: InputDecoration(labelText: 'Για να αφαιρεθεί το PIN, γράψτε το τρέχον PIN', errorText: err, counterText: '')),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Ακύρωση')), FilledButton(onPressed: ok, child: const Text('Αφαίρεση'))],
         );
       }),
     );
@@ -314,7 +314,7 @@ class SettingsPage extends StatelessWidget {
       Panel(
         title: '📅 Κλείσιμο μήνα',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          BoldText('Την 1η κάθε μήνα (ή την πρώτη φορά που θα ανοίξει μετά) η εφαρμογή δείχνει πώς πήγε ο μήνας που έκλεισε και <b>αποθηκεύει μόνη της τη σύνοψή του σε PDF</b>${isDesktop ? ', στον φάκελο «Μηνιαίες συνόψεις» δίπλα στα δεδομένα και στα αντίγραφα (cloud / USB)' : ''}. Έτσι μαζεύεται αρχείο χωρίς κόπο.'),
+          BoldText('Την 1η κάθε μήνα (ή την πρώτη φορά που θα ανοίξει μετά) η εφαρμογή παρουσιάζει τα αποτελέσματα του μήνα που έκλεισε και <b>αποθηκεύει αυτόματα τη σύνοψή του σε PDF</b>${isDesktop ? ', στον φάκελο «Μηνιαίες συνόψεις» δίπλα στα δεδομένα και στα αντίγραφα (cloud / USB)' : ''}.'),
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(children: [
@@ -323,24 +323,24 @@ class SettingsPage extends StatelessWidget {
                 onChanged: (v) {
                   s['monthClose'] = v;
                   app.changed();
-                  app.toast(v ? 'Το κλείσιμο μήνα είναι ενεργό.' : 'Το κλείσιμο μήνα σταμάτησε.');
+                  app.toast(v ? 'Το κλείσιμο μήνα είναι ενεργό.' : 'Το κλείσιμο μήνα απενεργοποιήθηκε.');
                 },
               ),
               const SizedBox(width: 10),
-              const Text('Να γίνεται αυτόματα', style: TextStyle(fontSize: 16)),
+              const Text('Αυτόματο κλείσιμο', style: TextStyle(fontSize: 16)),
             ]),
           ),
           Wrap(spacing: 8, runSpacing: 8, children: [
             smallBtn(context, '📄 Κλείσιμο του $prevM τώρα', () async {
               if (!await runMonthClose(context, app, force: true)) app.toast('Δεν υπάρχουν κινήσεις ως τον $prevM.');
             }),
-            if (isDesktop) smallBtn(context, '📂 Οι μηνιαίες συνόψεις', () => openDir(app.storage.monthsDir)),
+            if (isDesktop) smallBtn(context, '📂 Μηνιαίες συνόψεις', () => openDir(app.storage.monthsDir)),
           ]),
           if (closed.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Τελευταίος μήνας που έκλεισε: ${ymLabel(closed)}.', style: TextStyle(color: c.ink3))),
         ]),
       ),
       Panel(
-        title: '📁 Πού είναι τα δεδομένα',
+        title: '📁 Θέση δεδομένων',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           SelectableText(st.dataFile, style: const TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
@@ -349,7 +349,7 @@ class SettingsPage extends StatelessWidget {
                 ? 'Αυτή η δοκιμαστική έκδοση έχει δικό της φάκελο, για να μην αγγίζει ποτέ το αρχείο του παλιού HomeFlow. '
                     'Κάθε μέρα κρατιέται αντίγραφο στον φάκελο «$backupDirName» (τα τελευταία $keepBackups).'
                 : 'Τα δεδομένα είναι μόνο σε αυτό το κινητό. Κάθε μέρα κρατιέται αντίγραφο (τα τελευταία $keepBackups). '
-                    'Για να τα έχετε και αλλού, πατήστε «Αποθήκευση αντιγράφου».',
+                    'Για αντίγραφο σε άλλη θέση, πατήστε «Αποθήκευση αντιγράφου».',
             style: TextStyle(color: c.ink3),
           ),
           const SizedBox(height: 12),
@@ -367,19 +367,19 @@ class SettingsPage extends StatelessWidget {
         Panel(
           title: '🛟 Δεύτερο αντίγραφο',
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Τα αντίγραφα στον ίδιο υπολογιστή δεν βοηθούν αν χαλάσει ο δίσκος. Εδώ το HomeFlow κρατάει αντίγραφο και αλλού, μόνο του, σε κάθε αποθήκευση. '
+            Text('Τα αντίγραφα στον ίδιο υπολογιστή δεν βοηθούν αν χαλάσει ο δίσκος. Εδώ ορίζετε δεύτερη θέση, όπου το HomeFlow κρατάει αυτόματα αντίγραφο σε κάθε αποθήκευση. '
                 'Κρατιούνται τα αντίγραφα των τελευταίων $keepExtra ημερών.', style: TextStyle(color: c.ink3)),
             const SizedBox(height: 8),
             _extraRow(context, 'cloud', '☁️', 'Στο cloud (OneDrive ή Google Drive)',
-                'Διαλέξτε έναν φάκελο μέσα στο OneDrive ή στο Google Drive. Από εκεί τα αντίγραφα ανεβαίνουν μόνα τους στο internet.', b?.cloud),
+                'Διαλέξτε έναν φάκελο μέσα στο OneDrive ή στο Google Drive. Από εκεί τα αντίγραφα ανεβαίνουν αυτόματα στο διαδίκτυο.', b?.cloud),
             _extraRow(context, 'usb', '🔌', 'Σε USB',
                 'Βάλτε ένα USB στον υπολογιστή και διαλέξτε το. Όποτε είναι συνδεδεμένο, το HomeFlow γράφει αντίγραφο.', b?.usb),
           ]),
         ),
       Panel(
-        title: '🕘 Αντίγραφα της κάθε μέρας',
+        title: '🕘 Ημερήσια αντίγραφα',
         child: backups.isEmpty
-            ? const EmptyNote('Δεν υπάρχει ακόμα αντίγραφο. Γράφεται μόνο του με την πρώτη αλλαγή της ημέρας.')
+            ? const EmptyNote('Δεν υπάρχει ακόμα αντίγραφο. Δημιουργείται αυτόματα με την πρώτη αλλαγή της ημέρας.')
             : Column(children: [
                 for (final f in backups.take(10))
                   RowItem(
@@ -424,7 +424,7 @@ class SettingsPage extends StatelessWidget {
   }
 
   Future<void> _removeExtra(BuildContext context, String kind) async {
-    if (!await _confirm(context, 'Να σταματήσουν τα αντίγραφα εκεί;', '(Όσα έχουν γραφτεί δεν σβήνονται.)')) return;
+    if (!await _confirm(context, 'Να διακοπούν τα αντίγραφα σε αυτή τη θέση;', '(Όσα έχουν γραφτεί δεν διαγράφονται.)')) return;
     app.storage.removeBackup(kind);
     app.backup = app.storage.backupStatus();
     app.changed();
@@ -440,11 +440,11 @@ class SettingsPage extends StatelessWidget {
         context: context,
         builder: (ctx) => AlertDialog(
           title: const Text('Στον φάκελο υπάρχει ήδη αρχείο HomeFlow.'),
-          content: const Text('Τι θέλετε να γίνει;'),
+          content: const Text('Επιλέξτε ενέργεια:'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, 2), child: const Text('Ακύρωση')),
-            OutlinedButton(onPressed: () => Navigator.pop(ctx, 1), child: const Text('Αντικατάσταση με τα τωρινά δεδομένα')),
-            FilledButton(onPressed: () => Navigator.pop(ctx, 0), child: const Text('Χρήση του αρχείου που υπάρχει εκεί')),
+            OutlinedButton(onPressed: () => Navigator.pop(ctx, 1), child: const Text('Αντικατάσταση με τα τρέχοντα δεδομένα')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, 0), child: const Text('Χρήση του υπάρχοντος αρχείου')),
           ],
         ),
       );
@@ -471,13 +471,13 @@ class SettingsPage extends StatelessWidget {
     if (f == null || !context.mounted) return;
     final bytes = await f.readAsBytes();
     if (!context.mounted) return;
-    if (!await _confirm(context, 'Να αντικαταστήσει ΟΛΑ τα τωρινά δεδομένα;', 'Το αρχείο «${f.name}» θα αντιγραφεί εδώ. Το ίδιο το αρχείο δεν αλλάζει. Τα τωρινά δεδομένα μένουν στα αντίγραφα ασφαλείας.')) return;
+    if (!await _confirm(context, 'Να αντικαταστήσει ΟΛΑ τα τρέχοντα δεδομένα;', 'Το αρχείο «${f.name}» θα αντιγραφεί εδώ. Το ίδιο το αρχείο δεν αλλάζει. Τα τρέχοντα δεδομένα μένουν στα αντίγραφα ασφαλείας.')) return;
     final err = await app.importBytes(bytes, f.name);
     if (err != null) app.toast(err);
   }
 
   Future<void> _restore(BuildContext context, File f) async {
-    if (!await _confirm(context, 'Επαναφορά από το αντίγραφο της ${shortDate(p.basename(f.path).substring(9, 19))};', 'Τα τωρινά δεδομένα μένουν σε αντίγραφο με όνομα «HomeFlow-πριν-την-επαναφορά».')) return;
+    if (!await _confirm(context, 'Επαναφορά από το αντίγραφο της ${shortDate(p.basename(f.path).substring(9, 19))};', 'Τα τρέχοντα δεδομένα μένουν σε αντίγραφο με όνομα «HomeFlow-πριν-την-επαναφορά».')) return;
     final err = await app.restoreFrom(f);
     if (err != null) app.toast(err);
   }
@@ -492,7 +492,7 @@ Future<bool> _confirm(BuildContext context, String title, String body) async =>
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: Text(body),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Άκυρο')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ναι'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ακύρωση')), FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ναι'))],
       ),
     ) ??
     false;

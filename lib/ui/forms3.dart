@@ -37,12 +37,12 @@ Widget statusPill(BuildContext context, String text, String cls) {
   );
 }
 
-/// «Χρωστάει 100 €» / «Έχει δώσει παραπάνω…» / «Εντάξει ✓»
-Widget balanceText(BuildContext context, double b, {String owes = 'Χρωστάει', String over = 'Έχει δώσει παραπάνω', double size = 18}) {
+/// «Οφειλή 100 €» / «Πιστωτικό υπόλοιπο…» / «Χωρίς οφειλή ✓»
+Widget balanceText(BuildContext context, double b, {String owes = 'Οφειλή', String over = 'Πιστωτικό υπόλοιπο', double size = 18}) {
   final c = context.hf;
   if (b > 0.005) return Text.rich(TextSpan(children: [TextSpan(text: '$owes '), TextSpan(text: eur(b), style: const TextStyle(fontWeight: FontWeight.w800))]), style: TextStyle(color: c.exp, fontSize: size));
   if (b < -0.005) return Text.rich(TextSpan(children: [TextSpan(text: '$over '), TextSpan(text: eur(-b), style: const TextStyle(fontWeight: FontWeight.w800))]), style: TextStyle(color: c.inc, fontSize: size));
-  return Text('Εντάξει ✓', style: TextStyle(color: c.inc, fontWeight: FontWeight.w800, fontSize: size));
+  return Text('Χωρίς οφειλή ✓', style: TextStyle(color: c.inc, fontWeight: FontWeight.w800, fontSize: size));
 }
 
 /// Το «σήμα» του αυτοκινήτου: κύκλος στο χρώμα του με το είδος του ή τη φωτογραφία του
@@ -208,25 +208,25 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
       body: (ctx, set) => [
         _row([
           _field(ctx, 'Όνομα ενοικιαστή', _tf(name, hint: 'π.χ. Παπαδόπουλος', autofocus: true), width: 280),
-          _field(ctx, 'Ποιο ακίνητο;', _tf(prop, hint: 'π.χ. Τρίπολη – κατάστημα'), width: 280),
+          _field(ctx, 'Ακίνητο', _tf(prop, hint: 'π.χ. Τρίπολη – κατάστημα'), width: 280),
         ]),
         _row([
-          _field(ctx, 'Ενοίκιο τον μήνα', AmountField(ctl: rent, big: false, hint: '0,00'), width: 220),
-          _field(ctx, 'Πληρώνει συνήθως στις', _tf(due, number: true, width: 72, suffix: 'του μήνα'), width: 220),
+          _field(ctx, 'Μηνιαίο ενοίκιο', AmountField(ctl: rent, big: false, hint: '0,00'), width: 220),
+          _field(ctx, 'Ημέρα πληρωμής', _tf(due, number: true, width: 72, suffix: 'κάθε μήνα'), width: 220),
         ]),
-        if (d.id != null) fHint(ctx, 'Αν αλλάξει το ενοίκιο, το νέο μετράει από αυτόν τον μήνα. Οι παλιοί μήνες μένουν όπως ήταν.'),
-        fLabel(ctx, 'Πόσο από το ενοίκιο είναι δικό μας;'),
+        if (d.id != null) fHint(ctx, 'Αν αλλάξει το ενοίκιο, το νέο ποσό ισχύει από τον τρέχοντα μήνα. Οι προηγούμενοι μήνες δεν αλλάζουν.'),
+        fLabel(ctx, 'Μερίδιό μας στο ενοίκιο'),
         Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           _tf(share, number: true, width: 90, suffix: '%'),
           HfChip('Όλο (100%)', sel: share.text == '100', onTap: () => set(() => share.text = '100')),
           HfChip('Μισό (50%)', sel: share.text == '50', onTap: () => set(() => share.text = '50')),
         ]),
-        fHint(ctx, 'Αν το ακίνητο είναι μισό δικό μας, στα έσοδα μπαίνει μόνο το μισό από κάθε πληρωμή. Η οφειλή του ενοικιαστή μετριέται πάντα με όλο το ενοίκιο.'),
+        fHint(ctx, 'Σε ακίνητο με συνιδιοκτησία, στα έσοδα καταχωρείται μόνο το μερίδιό μας από κάθε πληρωμή. Η οφειλή του ενοικιαστή υπολογίζεται πάντα στο συνολικό ενοίκιο.'),
         _row([
-          _field(ctx, 'Από ποιον μήνα μετράμε;', _monthBtn(ctx, d.start, (m) => set(() => d.start = m), title: 'Από ποιον μήνα μετράμε;')),
-          _field(ctx, 'Χρωστούσε ήδη από πριν;', _tf(opening, decimal: true, width: 160, hint: '0', suffix: '€'), width: 200),
+          _field(ctx, 'Μήνας έναρξης', _monthBtn(ctx, d.start, (m) => set(() => d.start = m), title: 'Μήνας έναρξης')),
+          _field(ctx, 'Προηγούμενη οφειλή', _tf(opening, decimal: true, width: 160, hint: '0', suffix: '€'), width: 200),
         ]),
-        fHint(ctx, 'Αν δεν χρωστάει, αφήστε το κενό.'),
+        fHint(ctx, 'Αν δεν υπάρχει οφειλή, αφήστε το κενό.'),
         _row([
           _field(ctx, 'Λήξη συμβολαίου (προαιρετικά)', Wrap(spacing: 4, children: [
             _dayBtn(ctx, d.leaseEnd, (v) => set(() => d.leaseEnd = v), empty: '—'),
@@ -237,14 +237,14 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
             if (d.adjust.isNotEmpty) IconButton(tooltip: 'Χωρίς', onPressed: () => set(() => d.adjust = ''), icon: const Icon(Icons.close_rounded)),
           ])),
         ]),
-        fHint(ctx, 'Θα σας θυμίσει έναν μήνα πριν.'),
+        fHint(ctx, 'Θα εμφανιστεί υπενθύμιση έναν μήνα πριν.'),
         fLabel(ctx, 'Σημείωση (προαιρετικά)'),
         _tf(note),
         if (d.id != null) ...[
-          fLabel(ctx, 'Αν έφυγε: τελευταίος μήνας που χρεώνεται'),
+          fLabel(ctx, 'Αποχώρηση: τελευταίος μήνας χρέωσης'),
           Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            _monthBtn(ctx, d.end, (m) => set(() => d.end = m), empty: 'Δεν έφυγε'),
-            if (d.end.isNotEmpty) TextButton(onPressed: () => set(() => d.end = ''), child: const Text('✕ Δεν έφυγε')),
+            _monthBtn(ctx, d.end, (m) => set(() => d.end = m), empty: 'Χωρίς αποχώρηση'),
+            if (d.end.isNotEmpty) TextButton(onPressed: () => set(() => d.end = ''), child: const Text('✕ Χωρίς αποχώρηση')),
           ]),
         ],
       ],
@@ -268,7 +268,7 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
           : () async {
               final n = db.tenantPayments(t).length;
               if (!await confirmBox(context, 'Να διαγραφεί ο ενοικιαστής «${t['name']}»;',
-                  body: '${n > 0 ? 'Οι $n πληρωμές του μένουν στα έσοδα (χωρίς όνομα ενοικιαστή).\n\n' : ''}Αν απλώς έφυγε, καλύτερα συμπληρώστε «τελευταίος μήνας» αντί για διαγραφή.', ok: 'Διαγραφή', danger: true)) {
+                  body: '${n > 0 ? 'Οι $n πληρωμές του μένουν στα έσοδα (χωρίς όνομα ενοικιαστή).\n\n' : ''}Αν έχει αποχωρήσει, προτιμήστε την «Αποχώρηση» αντί για διαγραφή.', ok: 'Διαγραφή', danger: true)) {
                 return false;
               }
               db.deleteTenant(t);
@@ -287,12 +287,12 @@ Future<void> openLeave(BuildContext context, AppState app, J t) {
   return _show(
     context,
     FormShell(
-      title: '🚪 Ξενοικιάστηκε: ${t['name']}',
+      title: '🚪 Αποχώρηση ενοικιαστή: ${t['name']}',
       body: (ctx, set) {
         final b = db.leaveBalance(t, end);
         return [
           const SizedBox(height: 12),
-          Text('Ποιος είναι ο τελευταίος μήνας που χρεώνεται ενοίκιο; Από τον επόμενο μήνα το ακίνητο${truthy(t['property']) ? ' (${t['property']})' : ''} φαίνεται ξενοίκιαστο και δεν γράφεται άλλη οφειλή.',
+          Text('Επιλέξτε τον τελευταίο μήνα χρέωσης ενοικίου. Από τον επόμενο μήνα το ακίνητο${truthy(t['property']) ? ' (${t['property']})' : ''} εμφανίζεται ως κενό και δεν χρεώνεται άλλο ενοίκιο.',
               style: const TextStyle(fontSize: 16)),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -300,7 +300,7 @@ Future<void> openLeave(BuildContext context, AppState app, J t) {
             HfChip('Αυτός ο μήνας (${ymLabel(curYM())})', sel: end == curYM(), onTap: () => set(() => end = curYM())),
             _monthBtn(ctx, end, (m) => set(() => end = m), empty: 'ή διαλέξτε μήνα'),
           ]),
-          if (b > 0.005) _notice(ctx, Text.rich(TextSpan(children: [TextSpan(text: 'Με αυτόν τον μήνα, ο ${t['name']} θα χρωστάει '), TextSpan(text: eur(b), style: const TextStyle(fontWeight: FontWeight.w800)), const TextSpan(text: '. Η οφειλή μένει στην καρτέλα του, ώσπου να εξοφληθεί.')]))),
+          if (b > 0.005) _notice(ctx, Text.rich(TextSpan(children: [TextSpan(text: '${t['name']}: η οφειλή μέχρι και αυτόν τον μήνα θα είναι '), TextSpan(text: eur(b), style: const TextStyle(fontWeight: FontWeight.w800)), const TextSpan(text: '. Παραμένει στην καρτέλα μέχρι να εξοφληθεί.')]))),
         ];
       },
       onSave: () {
@@ -308,7 +308,7 @@ Future<void> openLeave(BuildContext context, AppState app, J t) {
         if (err != null) return err;
         t['end'] = end;
         app.changed();
-        app.toast('${t['name']}: ξενοικιάστηκε (τελευταίος μήνας ${ymLabel(end)}).');
+        app.toast('${t['name']}: καταχωρήθηκε η αποχώρηση (τελευταίος μήνας ${ymLabel(end)}).');
         return null;
       },
     ),
@@ -317,10 +317,10 @@ Future<void> openLeave(BuildContext context, AppState app, J t) {
 }
 
 Future<void> unleaveTenant(BuildContext context, AppState app, J t) async {
-  if (!await confirmBox(context, 'Ο/Η ${t['name']} συνεχίζει να νοικιάζει;', body: 'Θα ξαναμετράει ενοίκιο κάθε μήνα.')) return;
+  if (!await confirmBox(context, 'Να ακυρωθεί η αποχώρηση: ${t['name']};', body: 'Το ενοίκιο θα χρεώνεται ξανά κάθε μήνα.')) return;
   t['end'] = '';
   app.changed();
-  app.toast('${t['name']}: συνεχίζει.');
+  app.toast('${t['name']}: η αποχώρηση ακυρώθηκε.');
 }
 
 // ======================= ΔΕΗ =======================
@@ -338,22 +338,22 @@ Future<void> openPset(BuildContext context, AppState app, J cfg) {
   return _show(
     context,
     FormShell(
-      title: '⚙️ Μοίρασμα ΔΕΗ',
+      title: '⚙️ Επιμερισμός ΔΕΗ',
       controllers: [name, tot, m2, g, last],
       body: (ctx, set) => [
         fLabel(ctx, 'Όνομα'),
         _tf(name),
         _row([
-          _field(ctx, 'Όλα τα τετραγωνικά', _tf(tot, decimal: true, width: 150, suffix: 'τ.μ.'), width: 200),
+          _field(ctx, 'Συνολικά τετραγωνικά', _tf(tot, decimal: true, width: 150, suffix: 'τ.μ.'), width: 200),
           _field(ctx, 'Τετραγωνικά με υπομετρητή', _tf(m2, decimal: true, width: 150, suffix: 'τ.μ.'), width: 240),
         ]),
-        fLabel(ctx, 'Ποιος έχει τον υπομετρητή;'),
-        pick(d.meteredTenantId, '— κανείς —', (v) => set(() => d.meteredTenantId = v)),
-        fLabel(ctx, 'Ποιος νοικιάζει το υπόλοιπο (${d.restName});'),
-        pick(d.restTenantId, 'Ξενοίκιαστο: πληρώνουμε εμείς', (v) => set(() => d.restTenantId = v)),
+        fLabel(ctx, 'Ενοικιαστής με υπομετρητή'),
+        pick(d.meteredTenantId, '— κανένας —', (v) => set(() => d.meteredTenantId = v)),
+        fLabel(ctx, 'Ενοικιαστής υπόλοιπου χώρου (${d.restName})'),
+        pick(d.restTenantId, 'Κενό: η πληρωμή βαρύνει εμάς', (v) => set(() => d.restTenantId = v)),
         fHint(ctx, 'Όταν νοικιαστεί, διαλέξτε εδώ τον νέο ενοικιαστή (πρώτα προσθέστε τον στα Ενοίκια).'),
         _row([
-          _field(ctx, 'Όταν είναι ξενοίκιαστο, ο συνιδιοκτήτης πληρώνει', _tf(g, number: true, width: 100, suffix: '%'), width: 330),
+          _field(ctx, 'Μερίδιο συνιδιοκτήτη όταν είναι κενό', _tf(g, number: true, width: 100, suffix: '%'), width: 330),
           _field(ctx, 'Τελευταία ένδειξη υπομετρητή', _tf(last, decimal: true, width: 150), width: 240),
         ]),
       ],
@@ -372,8 +372,8 @@ Future<void> openPset(BuildContext context, AppState app, J cfg) {
       },
       onDelete: db.powers.length > 1
           ? () async {
-              if (db.billsOf(cfg).isNotEmpty) { app.toast('Έχει λογαριασμούς. Σβήστε πρώτα τους λογαριασμούς του.'); return false; }
-              if (!await confirmBox(context, 'Να σβηστεί το «${cfg['name']}»;', ok: 'Διαγραφή', danger: true)) return false;
+              if (db.billsOf(cfg).isNotEmpty) { app.toast('Υπάρχουν καταχωρημένοι λογαριασμοί. Διαγράψτε πρώτα αυτούς.'); return false; }
+              if (!await confirmBox(context, 'Να διαγραφεί το «${cfg['name']}»;', ok: 'Διαγραφή', danger: true)) return false;
               db.powers.removeWhere((p) => p['id'] == cfg['id']);
               app.powerId = null;
               app.changed();
@@ -412,7 +412,7 @@ Future<void> openPbill(BuildContext context, AppState app, J cfg, [J? bill]) {
             _field(ctx, 'έως', _dayBtn(ctx, d.to, (v) => set(() => d.to = v))),
           ]),
           _row([
-            _field(ctx, 'Κατανάλωση (όλη)', num(kwh, 'kWh')),
+            _field(ctx, 'Συνολική κατανάλωση', num(kwh, 'kWh')),
             _field(ctx, 'Αξία ρεύματος', num(energy, '€')),
             _field(ctx, 'Δημοτικά τέλη κ.λπ.', num(fees, '€')),
           ]),
@@ -424,7 +424,7 @@ Future<void> openPbill(BuildContext context, AppState app, J cfg, [J? bill]) {
             ctx,
             info: true,
             k == null
-                ? const Text('Συμπληρώστε όλα τα νούμερα για να δείτε το μοίρασμα.')
+                ? const Text('Συμπληρώστε όλα τα πεδία για να δείτε τον επιμερισμό.')
                 : Text('Σύνολο λογαριασμού ${eur(k.total)} · τιμή kWh ${numFmt(k.perKwh)} €\n'
                     '$who: ${int0(k.sub)} kWh = ${eur(k.mEnergy)} + τέλη ${eur(k.mFees)} = ${eur(k.metered)}\n'
                     '$rest: ${eur(k.rest)}'),
@@ -442,7 +442,7 @@ Future<void> openPbill(BuildContext context, AppState app, J cfg, [J? bill]) {
       onDelete: bill == null
           ? null
           : () async {
-              if (!await confirmBox(context, 'Να σβηστεί αυτός ο λογαριασμός;', ok: 'Διαγραφή', danger: true)) return false;
+              if (!await confirmBox(context, 'Να διαγραφεί αυτός ο λογαριασμός;', ok: 'Διαγραφή', danger: true)) return false;
               cfg['bills'] = db.billsOf(cfg)..removeWhere((b) => b['id'] == bill['id']);
               app.changed();
               return true;
@@ -470,19 +470,19 @@ Future<void> openTaxForm(BuildContext context, AppState app, [J? t]) {
       title: d.id != null ? 'Οφειλή στην εφορία' : 'Νέα οφειλή στην εφορία',
       controllers: [name, count, amount],
       body: (ctx, set) => [
-        fLabel(ctx, 'Τι είναι;'),
+        fLabel(ctx, 'Είδος'),
         _tf(name, autofocus: true),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final n in ['ΕΝΦΙΑ ${d.year}', 'Φόρος εισοδήματος', 'Τέλη κυκλοφορίας']) HfChip(n, sel: name.text == n, small: true, onTap: () => set(() => name.text = n)),
         ]),
         if (persons.isNotEmpty) ...[
-          fLabel(ctx, 'Ποιος;'),
+          fLabel(ctx, 'Υπόχρεος'),
           Wrap(spacing: 8, runSpacing: 8, children: [for (final p in persons) HfChip(p, sel: d.person == p, onTap: () => set(() => d.person = p))]),
         ],
         if (d.id == null) ...[
           _row([
-            _field(ctx, 'Πόσες δόσεις;', _tf(count, number: true, width: 100), width: 140),
+            _field(ctx, 'Αριθμός δόσεων', _tf(count, number: true, width: 100), width: 140),
             _field(ctx, 'Ποσό κάθε δόσης', AmountField(ctl: amount, big: false, hint: '0,00'), width: 200),
             _field(ctx, 'Πρώτη δόση (μήνας)', _monthBtn(ctx, d.from, (m) => set(() => d.from = m), title: 'Πρώτη δόση')),
           ]),
@@ -503,7 +503,7 @@ Future<void> openTaxForm(BuildContext context, AppState app, [J? t]) {
       onDelete: t == null
           ? null
           : () async {
-              if (!await confirmBox(context, 'Να διαγραφεί η οφειλή «${t['name']} – ${t['person']}»;', body: 'Ό,τι έχει μπει στα έξοδα μένει.', ok: 'Διαγραφή', danger: true)) return false;
+              if (!await confirmBox(context, 'Να διαγραφεί η οφειλή «${t['name']} – ${t['person']}»;', body: 'Οι πληρωμές που έχουν καταχωρηθεί στα έξοδα διατηρούνται.', ok: 'Διαγραφή', danger: true)) return false;
               db.deleteTax(t);
               app.changed();
               return true;
@@ -530,12 +530,12 @@ Future<void> openTaxPay(BuildContext context, AppState app, J t, int k) {
         Text('Δόση ${k + 1} από ${inst.length}, λήξη ${shortDate(strOf(i['due']))}', style: const TextStyle(fontSize: 17)),
         fLabel(ctx, 'Ποσό'),
         AmountField(ctl: amount, autofocus: true),
-        fLabel(ctx, 'Πότε πληρώθηκε'),
+        fLabel(ctx, 'Ημερομηνία πληρωμής'),
         Align(alignment: Alignment.centerLeft, child: _dayBtn(ctx, date, (v) => set(() => date = v))),
         const SizedBox(height: 8),
-        _check('Να μπει και στα έξοδα (${db.catName(db.taxCatId())})', add, (v) => set(() => add = v)),
+        _check('Καταχώρηση και στα έξοδα (${db.catName(db.taxCatId())})', add, (v) => set(() => add = v)),
         if (add) AccPicker(db: db, type: 'expense', sel: acc, onSelect: (v) => set(() => acc = v)),
-        fHint(ctx, 'Βγάλτε το τσεκ αν η πληρωμή έχει ήδη γραφτεί στα έξοδα.'),
+        fHint(ctx, 'Αποεπιλέξτε το αν η πληρωμή έχει ήδη καταχωρηθεί στα έξοδα.'),
       ],
       onSave: () {
         final err = db.taxPay(t, k, amountStr: amount.text, date: date, addExpense: add, accountId: acc);
@@ -551,7 +551,7 @@ Future<void> openTaxPay(BuildContext context, AppState app, J t, int k) {
 
 Future<void> unpayTax(BuildContext context, AppState app, J t, int k) async {
   final i = app.db!.instOf(t)[k];
-  if (!await confirmBox(context, 'Να ξαναγίνει «απλήρωτη» αυτή η δόση;', body: truthy(i['txId']) ? 'Θα σβηστεί και από τα έξοδα.' : '')) return;
+  if (!await confirmBox(context, 'Να αναιρεθεί η πληρωμή αυτής της δόσης;', body: truthy(i['txId']) ? 'Θα διαγραφεί και από τα έξοδα.' : '')) return;
   app.db!.taxUnpay(t, k);
   app.changed();
 }
@@ -561,7 +561,7 @@ Future<void> payOverdueTaxes(BuildContext context, AppState app) async {
   final list = db.taxOverdue();
   final total = list.fold<double>(0, (a, x) => a + numOf(x.i['amount']));
   if (!await confirmBox(context, 'Να σημειωθούν ως πληρωμένες ${list.length} δόσεις (${eur(total)});',
-      body: 'Θα μπουν και στα έξοδα με σημερινή ημερομηνία. Αν έχουν ήδη γραφτεί στα έξοδα, πατήστε «Όχι» και σημειώστε τις μία-μία βγάζοντας το τσεκ.')) {
+      body: 'Θα καταχωρηθούν και στα έξοδα με σημερινή ημερομηνία. Αν υπάρχουν ήδη στα έξοδα, πατήστε «Όχι» και σημειώστε τις μία μία, χωρίς την επιλογή «Καταχώρηση και στα έξοδα».')) {
     return;
   }
   final n = db.taxPayOverdue();
@@ -609,19 +609,19 @@ Future<void> openPentry(BuildContext context, AppState app, J p, String dir, [J?
   return _show(
     context,
     FormShell(
-      title: '${p['name']}: ${d == 'out' ? 'πληρώσαμε για αυτούς' : 'μας έδωσαν'}',
+      title: '${p['name']}: ${d == 'out' ? 'πληρωμή για λογαριασμό τους' : 'είσπραξη'}',
       color: d == 'out' ? c.exp : c.inc,
       controllers: [amount, text],
       body: (ctx, set) => [
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          HfChip('− Πληρώσαμε εμείς για αυτούς', sel: d == 'out', color: c.exp, onTap: () => set(() => d = 'out')),
-          HfChip('+ Μας έδωσαν χρήματα', sel: d == 'in', color: c.inc, onTap: () => set(() => d = 'in')),
+          HfChip('− Πληρωμή για λογαριασμό τους', sel: d == 'out', color: c.exp, onTap: () => set(() => d = 'out')),
+          HfChip('+ Είσπραξη', sel: d == 'in', color: c.inc, onTap: () => set(() => d = 'in')),
         ]),
         fLabel(ctx, 'Ποσό'),
         AmountField(ctl: amount, autofocus: true, hint: '0,00'),
-        fLabel(ctx, 'Για τι;'),
-        _tf(text, hint: 'π.χ. ΕΝΦΙΑ, ΔΕΗ, έστειλαν με τράπεζα'),
+        fLabel(ctx, 'Περιγραφή'),
+        _tf(text, hint: 'π.χ. ΕΝΦΙΑ, ΔΕΗ, τραπεζική κατάθεση'),
         fLabel(ctx, 'Ημερομηνία'),
         Align(alignment: Alignment.centerLeft, child: _dayBtn(ctx, date, (v) => set(() => date = v))),
       ],
@@ -635,7 +635,7 @@ Future<void> openPentry(BuildContext context, AppState app, J p, String dir, [J?
       onDelete: e == null
           ? null
           : () async {
-              if (!await confirmBox(context, 'Να σβηστεί αυτή η κίνηση;', ok: 'Διαγραφή', danger: true)) return false;
+              if (!await confirmBox(context, 'Να διαγραφεί αυτή η κίνηση;', ok: 'Διαγραφή', danger: true)) return false;
               db.deletePentry(p, strOf(e['id']));
               app.changed();
               return true;
@@ -658,7 +658,7 @@ Future<void> openKm(BuildContext context, AppState app, J c) {
       controllers: [km],
       body: (ctx, set) => [
         if (cur != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text('Τελευταία: ${int0(numOf(cur['km']))} km στις ${shortDate(strOf(cur['date']))}', style: const TextStyle(fontSize: 17))),
-        fLabel(ctx, 'Τι δείχνει ο μετρητής τώρα;'),
+        fLabel(ctx, 'Τρέχουσα ένδειξη χιλιομετρητή'),
         TextField(controller: km, autofocus: true, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9. ]'))], style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800), decoration: const InputDecoration(suffixText: 'km')),
         fLabel(ctx, 'Ημερομηνία'),
         Align(alignment: Alignment.centerLeft, child: _dayBtn(ctx, date, (v) => set(() => date = v))),
@@ -688,7 +688,7 @@ Future<void> openService(BuildContext context, AppState app, J c, [J? s]) {
       title: '🔧 ${d.sid != null ? 'Σέρβις' : 'Νέο σέρβις'}: ${c['name']}',
       controllers: [work, km, next, cost],
       body: (ctx, set) => [
-        fLabel(ctx, 'Τι έγινε;'),
+        fLabel(ctx, 'Εργασίες'),
         _tf(work, hint: 'π.χ. λάδια, φίλτρα', autofocus: true),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -696,7 +696,7 @@ Future<void> openService(BuildContext context, AppState app, J c, [J? s]) {
         ]),
         _row([
           _field(ctx, 'Ημερομηνία', _dayBtn(ctx, d.date, (v) => set(() => d.date = v))),
-          _field(ctx, 'Χιλιόμετρα τότε', _tf(km, number: true, width: 160), width: 180),
+          _field(ctx, 'Χιλιόμετρα στο σέρβις', _tf(km, number: true, width: 160), width: 180),
           _field(
             ctx,
             'Επόμενο σέρβις στα (km)',
@@ -712,7 +712,7 @@ Future<void> openService(BuildContext context, AppState app, J c, [J? s]) {
         ]),
         if (d.sid == null) ...[
           _field(ctx, 'Κόστος (προαιρετικά)', AmountField(ctl: cost, big: false, hint: '—'), width: 200),
-          _check('Να μπει και στα έξοδα', d.addExpense, (v) => set(() => d.addExpense = v)),
+          _check('Καταχώρηση και στα έξοδα', d.addExpense, (v) => set(() => d.addExpense = v)),
         ],
       ],
       onSave: () {
@@ -730,7 +730,7 @@ Future<void> openService(BuildContext context, AppState app, J c, [J? s]) {
       onDelete: s == null
           ? null
           : () async {
-              if (!await confirmBox(context, 'Να σβηστεί αυτό το σέρβις;', ok: 'Διαγραφή', danger: true)) return false;
+              if (!await confirmBox(context, 'Να διαγραφεί αυτό το σέρβις;', ok: 'Διαγραφή', danger: true)) return false;
               db.deleteService(c, strOf(s['id']));
               app.changed();
               return true;
@@ -771,18 +771,18 @@ Future<void> openCarForm(BuildContext context, AppState app, [J? car]) {
             ),
             _field(ctx, 'Μοντέλο', _tf(model, hint: 'π.χ. XCeed'), width: 260),
           ]),
-          _field(ctx, 'Όνομα (πώς το λέτε· αν μείνει κενό: μάρκα και μοντέλο)', _tf(name, hint: 'π.χ. Το Kia του μπαμπά')),
+          _field(ctx, 'Όνομα (προαιρετικά· αν μείνει κενό: μάρκα και μοντέλο)', _tf(name, hint: 'π.χ. Το Kia του μπαμπά')),
           _row([
             _field(ctx, 'Πινακίδα', _tf(plate, hint: 'ΙΚΑ 1234', upper: true), width: 180),
             _field(ctx, 'Χρονολογία', _tf(year, number: true, hint: '2019'), width: 120),
           ]),
-          fLabel(ctx, 'Φωτογραφία (προαιρετικά: του αυτοκινήτου ή ό,τι άλλο θέλετε)'),
+          fLabel(ctx, 'Φωτογραφία (προαιρετικά)'),
           Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             CarBadge(photo: d.photo, type: d.type, color: d.color, size: 64),
-            OutlinedButton(onPressed: () async { final p = await pickPhoto(app); if (p != null) set(() => d.photo = p); }, child: Text('📷 ${d.photo.isNotEmpty ? 'Άλλη φωτογραφία' : 'Διάλεξε φωτογραφία'}')),
+            OutlinedButton(onPressed: () async { final p = await pickPhoto(app); if (p != null) set(() => d.photo = p); }, child: Text('📷 ${d.photo.isNotEmpty ? 'Άλλη φωτογραφία' : 'Επιλογή φωτογραφίας'}')),
             if (d.photo.isNotEmpty) TextButton(onPressed: () => set(() => d.photo = ''), child: const Text('✕ Χωρίς φωτογραφία')),
           ]),
-          fLabel(ctx, 'Τι είναι;'),
+          fLabel(ctx, 'Είδος'),
           Wrap(spacing: 8, runSpacing: 8, children: [for (final (e, l) in carTypes) HfChip('$e $l', sel: d.type == e, onTap: () => set(() => d.type = e))]),
           fLabel(ctx, 'Χρώμα'),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -822,7 +822,7 @@ Future<void> openCarForm(BuildContext context, AppState app, [J? car]) {
             ])),
           ]),
           if (d.id == null) _field(ctx, 'Χιλιόμετρα σήμερα', _tf(km, number: true), width: 200),
-          if (d.id != null) _check('Το αυτοκίνητο πουλήθηκε / δεν το έχουμε πια', d.sold, (v) => set(() => d.sold = v)),
+          if (d.id != null) _check('Το αυτοκίνητο πουλήθηκε ή αποσύρθηκε', d.sold, (v) => set(() => d.sold = v)),
         ];
       },
       onSave: () {
@@ -864,7 +864,7 @@ Future<void> openWater(BuildContext context, AppState app) {
       title: '💧 Πότισμα χωραφιού',
       controllers: [hours],
       body: (ctx, set) => [
-        fLabel(ctx, 'Πόσες ώρες;'),
+        fLabel(ctx, 'Ώρες ποτίσματος'),
         TextField(controller: hours, autofocus: true, onChanged: (_) => set(() {}), keyboardType: const TextInputType.numberWithOptions(decimal: true), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800), decoration: const InputDecoration(suffixText: 'ώρες')),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [for (final h in ['1', '1,5', '2', '2,5', '3']) HfChip('$h ${h == '1' ? 'ώρα' : 'ώρες'}', sel: hours.text == h, onTap: () => set(() => hours.text = h))]),
@@ -903,12 +903,12 @@ Future<void> openFieldPay(BuildContext context, AppState app) {
           Wrap(spacing: 8, children: [
             for (final y in [now.year - 1, now.year]) HfChip('$y', sel: year == y, onTap: () => set(() { year = y; amount.text = db.fieldSuggest(y); })),
           ]),
-          fLabel(ctx, 'Πόσα πληρώσατε;'),
+          fLabel(ctx, 'Ποσό πληρωμής'),
           AmountField(ctl: amount, autofocus: true, hint: '0,00'),
-          fLabel(ctx, 'Πότε'),
+          fLabel(ctx, 'Ημερομηνία'),
           Align(alignment: Alignment.centerLeft, child: _dayBtn(ctx, date, (v) => set(() => date = v))),
           const SizedBox(height: 8),
-          _check('Να μπει και στα έξοδα (${db.catName(db.fieldCatId())})', add, (v) => set(() => add = v)),
+          _check('Καταχώρηση και στα έξοδα (${db.catName(db.fieldCatId())})', add, (v) => set(() => add = v)),
           if (add) AccPicker(db: db, type: 'expense', sel: acc, onSelect: (v) => set(() => acc = v)),
         ];
       },

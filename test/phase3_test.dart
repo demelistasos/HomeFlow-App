@@ -10,6 +10,8 @@ import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/model.dart';
 import 'package:homeflow/data/phase3.dart';
 
+import 'parity/wording.dart';
+
 /// Τα καινούρια id είναι τυχαία: γίνονται NEW1, NEW2… με τη σειρά που εμφανίζονται
 dynamic canon(dynamic x, Set<String> ids0) {
   final map = <String, String>{};
@@ -37,7 +39,7 @@ dynamic canon(dynamic x, Set<String> ids0) {
 
 void main() {
   final fixtureText = File('test/parity/fixture.json').readAsStringSync();
-  final exp = jsonDecode(File('test/parity/expected.json').readAsStringSync()) as Map<String, dynamic>;
+  final exp = reword(jsonDecode(File('test/parity/expected.json').readAsStringSync())) as Map<String, dynamic>;
   final p3 = exp['p3'] as Map<String, dynamic>;
   late Db db;
   const y = 2026;

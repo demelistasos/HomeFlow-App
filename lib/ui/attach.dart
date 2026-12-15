@@ -42,9 +42,9 @@ Future<bool> _confirmRemove(BuildContext context) async =>
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Να αφαιρεθεί αυτό το αρχείο;'),
-        content: Text(Platform.isWindows ? 'Θα πάει στον Κάδο ανακύκλωσης.' : 'Θα σβηστεί από το κινητό.'),
+        content: Text(Platform.isWindows ? 'Θα πάει στον Κάδο ανακύκλωσης.' : 'Θα διαγραφεί από το κινητό.'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Άκυρο')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ακύρωση')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Αφαίρεση')),
         ],
       ),

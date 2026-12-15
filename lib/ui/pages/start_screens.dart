@@ -35,12 +35,12 @@ class WelcomeScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 Panel(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Text('Εδώ θα γράφετε τα έσοδα και τα έξοδα του σπιτιού. Πώς θέλετε να ξεκινήσετε;', style: TextStyle(fontSize: 17)),
+                    const Text('Διαχείριση εσόδων και εξόδων του σπιτιού. Επιλέξτε πώς θα ξεκινήσετε.', style: TextStyle(fontSize: 17)),
                     if (app.loadError != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(app.loadError!, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700))),
                     const SizedBox(height: 16),
                     big('📂 Άνοιγμα αρχείου HomeFlow', () => _import(context), primary: true),
-                    big('🧪 Δοκιμή με ψεύτικα δεδομένα', app.loadDemo),
-                    big('✨ Ξεκινάω από την αρχή', app.startFresh),
+                    big('🧪 Δοκιμή με ενδεικτικά δεδομένα', app.loadDemo),
+                    big('✨ Νέο αρχείο', app.startFresh),
                     const SizedBox(height: 6),
                     Text(
                       isDesktop
@@ -151,7 +151,7 @@ class _LockScreenState extends State<LockScreen> {
                   TextButton(onPressed: () => setState(() { codeMode = true; error = ''; digits = ''; }), child: const Text('Ξέχασα το PIN')),
                 ] else ...[
                   const Text('Γράψτε τον κωδικό επαναφοράς', style: TextStyle(fontSize: 18)),
-                  Text('(τον 8ψήφιο κωδικό που γράψατε σε χαρτί όταν βάλατε το PIN)', style: TextStyle(color: c.ink3)),
+                  Text('(τον 8ψήφιο κωδικό που γράψατε σε χαρτί όταν ορίσατε το PIN)', style: TextStyle(color: c.ink3)),
                   const SizedBox(height: 14),
                   SizedBox(
                     width: 260,

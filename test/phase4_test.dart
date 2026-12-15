@@ -14,6 +14,8 @@ import 'package:homeflow/data/tx.dart';
 
 import 'phase3_test.dart' show canon;
 
+import 'parity/wording.dart';
+
 /// Αριθμοί με ανοχή στο τελευταίο ψηφίο (πράξεις με δολάρια)
 void near(dynamic a, dynamic b, [String reason = '']) {
   if (a is num && b is num) {
@@ -36,7 +38,7 @@ dynamic pairs(dynamic x) {
 
 void main() {
   final fixtureText = File('test/parity/fixture.json').readAsStringSync();
-  final exp = jsonDecode(File('test/parity/expected.json').readAsStringSync()) as Map<String, dynamic>;
+  final exp = reword(jsonDecode(File('test/parity/expected.json').readAsStringSync())) as Map<String, dynamic>;
   final p4 = exp['p4'] as Map<String, dynamic>;
   late Db db;
   const y = 2026;

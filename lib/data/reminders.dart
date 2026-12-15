@@ -49,16 +49,16 @@ extension Reminders on Db {
     if (b == null) return out;
     final usb = b.usb, cloud = b.cloud;
     if (usb != null && (usb.last == null || now.difference(DateTime.parse(usb.last!)).inMilliseconds > 30 * 86400000)) {
-      out.add(Reminder(sort: 30, cls: 'wait', icon: '🔌', text: 'Αντίγραφο σε USB', sub: 'τελευταίο: ${agoText(usb.last)}. Βάλτε το USB στον υπολογιστή.',
+      out.add(Reminder(sort: 30, cls: 'wait', icon: '🔌', text: 'Αντίγραφο σε USB', sub: 'τελευταίο: ${agoText(usb.last)}. Συνδέστε το USB στον υπολογιστή.',
           acts: [const Act('🛟 Αντίγραφο τώρα', 'bk-now', {'k': 'usb'})]));
     }
     if (cloud != null && (!cloud.present || cloud.last == null || now.difference(DateTime.parse(cloud.last!)).inMilliseconds > 3 * 86400000)) {
-      out.add(Reminder(sort: 29, cls: 'late', icon: '☁️', text: 'Το αντίγραφο στο cloud δεν γίνεται',
+      out.add(Reminder(sort: 29, cls: 'late', icon: '☁️', text: 'Το αντίγραφο στο cloud απέτυχε',
           sub: cloud.present ? 'τελευταίο: ${agoText(cloud.last)}' : 'ο φάκελος δεν βρέθηκε · είναι ανοιχτό το OneDrive / Google Drive;',
           acts: [const Act('🛟 Δοκιμή', 'bk-now', {'k': 'cloud'})]));
     }
     if (cloud == null && usb == null && transactions.length > 20) {
-      out.add(Reminder(sort: 40, cls: 'wait', icon: '🛟', text: 'Δεν υπάρχει δεύτερο αντίγραφο', sub: 'αν χαλάσει ο υπολογιστής, τα στοιχεία χάνονται',
+      out.add(Reminder(sort: 40, cls: 'wait', icon: '🛟', text: 'Δεν υπάρχει δεύτερο αντίγραφο', sub: 'σε βλάβη του υπολογιστή τα στοιχεία θα χαθούν',
           acts: [const Act('Ρύθμιση', 'bk-setup')]));
     }
     return out;
@@ -89,7 +89,7 @@ extension Reminders on Db {
         final x = due.first;
         out.add(Reminder(sort: x.dd, cls: x.dd < 0 ? 'late' : 'wait', icon: '🏛️', text: '${t['name']} – ${t['person']}: <b>${eur(numOf(x.i['amount']))}</b>',
             sub: x.dd < 0 ? 'έληξε ${shortDate(x.i['due'])}' : x.dd == 0 ? 'λήγει σήμερα' : 'λήγει σε ${x.dd} ${x.dd == 1 ? 'μέρα' : 'μέρες'} (${shortDate(x.i['due'])})',
-            acts: [Act('✓ Πλήρωσα', 'tax-pay', {'id': t['id'], 'k': x.k}, true)]));
+            acts: [Act('✓ Πληρωμή', 'tax-pay', {'id': t['id'], 'k': x.k}, true)]));
       } else {
         final total = due.fold<double>(0, (a, x) => a + numOf(x.i['amount']));
         out.add(Reminder(sort: due.first.dd, cls: late.isNotEmpty ? 'late' : 'wait', icon: '🏛️', text: '${t['name']} – ${t['person']}: <b>${due.length} δόσεις, ${eur(total)}</b>',
@@ -101,7 +101,7 @@ extension Reminders on Db {
       final st = carService(c);
       if (st != null && st.left < 1500) {
         out.add(Reminder(sort: st.left < 0 ? -50 : 5, cls: st.left < 0 ? 'late' : 'wait', icon: '🔧', text: '${c['name']}: σέρβις στα <b>${int0(st.next)} km</b>',
-            sub: st.left < 0 ? 'έχει περάσει κατά ${int0(-st.left)} km' : 'σε ${int0(st.left)} km', acts: [Act('🔧 Έγινε', 'car-service', {'id': c['id']})]));
+            sub: st.left < 0 ? 'εκπρόθεσμο κατά ${int0(-st.left)} km' : 'σε ${int0(st.left)} km', acts: [Act('🔧 Έγινε', 'car-service', {'id': c['id']})]));
       }
       final kteo = strOf(c['kteo']);
       if (kteo.isNotEmpty) {
@@ -119,7 +119,7 @@ extension Reminders on Db {
         if (r.hours != 0 && r.paid == 0 && (y < y0 || now.month - 1 >= 9)) {
           final rate = fieldRate();
           out.add(Reminder(sort: 15, cls: 'wait', icon: '🌱', text: 'Χωράφι: πότισμα $y, <b>${hrs(r.hours)} ώρες</b>',
-              sub: 'απλήρωτο${rate != 0 ? ' · περίπου ${eur(r.hours * rate)}' : ''}', acts: [const Act('💶 Πλήρωσα', 'field-pay')]));
+              sub: 'απλήρωτο${rate != 0 ? ' · περίπου ${eur(r.hours * rate)}' : ''}', acts: [const Act('💶 Πληρωμή', 'field-pay')]));
         }
       }
     }
@@ -140,7 +140,7 @@ extension Reminders on Db {
       if (dd <= 30) {
         out.add(Reminder(sort: dd, cls: dd < 0 ? 'late' : 'wait', icon: polIcon(p),
             text: '${p['name']}${truthy(p['what']) ? ' – ${p['what']}' : ''}${truthy(p['amount']) ? ': <b>${eur(numOf(p['amount']))}</b>' : ''}',
-            sub: dd < 0 ? 'έληξε ${shortDate(next)}' : dd == 0 ? 'σήμερα' : 'σε $dd μέρες (${shortDate(next)})', acts: [Act('✓ Πληρώθηκε', 'pol-pay', {'id': p['id']}, true)]));
+            sub: dd < 0 ? 'έληξε ${shortDate(next)}' : dd == 0 ? 'σήμερα' : 'σε $dd μέρες (${shortDate(next)})', acts: [Act('✓ Πληρωμή', 'pol-pay', {'id': p['id']}, true)]));
       }
     }
     for (final a in accounts) {
@@ -206,11 +206,11 @@ extension Reminders on Db {
       final u = backup.usb;
       if (u == null) {
         out.add(Reminder(sort: 60, cls: 'wait', icon: '🔌', text: 'Αντίγραφο σε USB', sub: 'Δεν έχει οριστεί ακόμα USB για τα αντίγραφα',
-            acts: [const Act('Διάλεξε USB', 'bk-choose', {'k': 'usb'}, true)]));
+            acts: [const Act('Επιλογή USB', 'bk-choose', {'k': 'usb'}, true)]));
       } else {
         final days = u.last != null ? _daysSince(u.last!) : 999;
         if (days >= 7) {
-          out.add(Reminder(sort: 55, cls: 'wait', icon: '🔌', text: 'Βάλτε το USB για αντίγραφο', sub: u.last != null ? 'Τελευταίο αντίγραφο πριν από $days μέρες' : 'Δεν έχει γίνει ακόμα αντίγραφο',
+          out.add(Reminder(sort: 55, cls: 'wait', icon: '🔌', text: 'Συνδέστε το USB για αντίγραφο', sub: u.last != null ? 'Τελευταίο αντίγραφο πριν από $days μέρες' : 'Δεν έχει γίνει ακόμα αντίγραφο',
               acts: [const Act('Αντίγραφο τώρα', 'bk-now', {'k': 'usb'}, true)]));
         }
       }
@@ -243,14 +243,14 @@ extension Reminders on Db {
       final due = strOf(x.i['due']);
       final paid = x.i['paid'] == true;
       add(due, CalEvent('🏛️', '${x.t['name']} – ${x.t['person']} (δόση ${x.k + 1})', numOf(x.i['amount']), 'expense', paid ? 'ok' : lt(due, td) ? 'late' : 'wait', 1,
-          paid ? null : Act('✓ Πλήρωσα', 'tax-pay', {'id': x.t['id'], 'k': x.k}, true)));
+          paid ? null : Act('✓ Πληρωμή', 'tax-pay', {'id': x.t['id'], 'k': x.k}, true)));
     }
     for (final t in tenants) {
       if (!tenantActiveIn(t, s)) continue;
       final st = tenantMonthStatus(t, s);
       final dueDay = truthy(t['dueDay']) ? numOf(t['dueDay']).toInt() : 1;
       add('$s-${pad(dueDay < lastDay(s) ? dueDay : lastDay(s))}', CalEvent('🔑', 'Ενοίκιο ${t['name']}', st.due, 'income', st.cls, 3,
-          st.cls == 'ok' ? null : Act('💶 Πλήρωσε', 'tenant-pay', {'id': t['id']})));
+          st.cls == 'ok' ? null : Act('💶 Πληρωμή', 'tenant-pay', {'id': t['id']})));
       if (truthy(t['leaseEnd'])) add(strOf(t['leaseEnd']), CalEvent('📄', '${t['name']}: λήγει το συμβόλαιο', 0, '', 'wait', 5));
       if (truthy(t['adjust'])) add(strOf(t['adjust']), CalEvent('📈', '${t['name']}: αναπροσαρμογή ενοικίου', 0, '', 'wait', 5));
     }
@@ -266,7 +266,7 @@ extension Reminders on Db {
     for (final p in policies) {
       final next = strOf(p['next']);
       add(next, CalEvent(polIcon(p), '${p['name']}${truthy(p['what']) ? ' – ${p['what']}' : ''}', numOf(p['amount']), 'expense', lt(next, td) ? 'late' : 'wait', 1,
-          Act('✓ Πληρώθηκε', 'pol-pay', {'id': p['id']}, true)));
+          Act('✓ Πληρωμή', 'pol-pay', {'id': p['id']}, true)));
     }
     for (final l in ev.values) {
       final idx = {for (var i = 0; i < l.length; i++) l[i]: i};

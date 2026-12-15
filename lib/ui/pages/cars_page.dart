@@ -38,9 +38,9 @@ class CarsPage extends StatelessWidget {
       pageHead(context, const Text('Αυτοκίνητα'), [smallBtn(context, '+ Νέο αυτοκίνητο', () => openCarForm(context, app), primary: true), smallBtn(context, '📊 Excel', () => exportSummary(app))]),
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: Text('Γράφετε τα χιλιόμετρα μία φορά τον μήνα (ή όποτε θέλετε) και κάθε σέρβις με το πότε είναι το επόμενο. Η εφαρμογή θυμίζει στον «Μήνα» όταν πλησιάζει.', style: TextStyle(color: c.ink3)),
+        child: Text('Καταχωρείτε τα χιλιόμετρα περίπου μία φορά τον μήνα και κάθε σέρβις μαζί με το επόμενο. Όταν πλησιάζει, εμφανίζεται υπενθύμιση στον «Μήνα».', style: TextStyle(color: c.ink3)),
       ),
-      if (active.isEmpty) const Panel(child: EmptyNote('Κανένα αυτοκίνητο ακόμα.')) else cardGrid([for (final x in active) _card(context, db, x)]),
+      if (active.isEmpty) const Panel(child: EmptyNote('Δεν υπάρχουν ακόμα αυτοκίνητα.')) else cardGrid([for (final x in active) _card(context, db, x)]),
       if (sold.isNotEmpty) ...[
         const Padding(padding: EdgeInsets.only(top: 18, bottom: 10), child: Text('Παλιά', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
         cardGrid([for (final x in sold) _card(context, db, x)]),
@@ -57,9 +57,9 @@ class CarsPage extends StatelessWidget {
     final per = ykm != 0 ? fuel / ykm : 0;
     final sub = db.carSub(car);
     final (stTxt, stCol) = st == null
-        ? ('Δεν υπάρχει επόμενο σέρβις', c.ink3)
+        ? ('Δεν έχει οριστεί επόμενο σέρβις', c.ink3)
         : st.left < 0
-            ? ('Έχει περάσει το σέρβις (ήταν στα ${int0(st.next)} km)', c.exp)
+            ? ('Εκπρόθεσμο σέρβις (προβλεπόταν στα ${int0(st.next)} km)', c.exp)
             : st.left < 1500 ? ('Σέρβις σύντομα: σε ${int0(st.left)} km', c.warn) : ('Επόμενο σέρβις σε ${int0(st.left)} km', c.inc);
     return Panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -128,7 +128,7 @@ class CarsPage extends StatelessWidget {
         Panel(
           title: '📍 Χιλιόμετρα',
           child: log.isEmpty
-              ? const EmptyNote('Δεν έχουν γραφτεί χιλιόμετρα.')
+              ? const EmptyNote('Δεν υπάρχουν καταχωρημένα χιλιόμετρα.')
               : HfTable(
                   headers: const ['Ημερομηνία', 'Χλμ', '', ''],
                   right: const {1, 2, 3},
@@ -139,9 +139,9 @@ class CarsPage extends StatelessWidget {
                         Text(int0(numOf(log[i]['km'])), style: const TextStyle(fontWeight: FontWeight.w800)),
                         Text(i + 1 < log.length ? '+${int0(numOf(log[i]['km']) - numOf(log[i + 1]['km']))}' : '', style: TextStyle(color: c.ink3)),
                         IconButton(
-                          tooltip: 'Σβήσιμο',
+                          tooltip: 'Διαγραφή',
                           onPressed: () async {
-                            if (!await confirmBox(context, 'Να σβηστεί αυτή η μέτρηση;', ok: 'Σβήσιμο', danger: true)) return;
+                            if (!await confirmBox(context, 'Να διαγραφεί αυτή η μέτρηση;', ok: 'Διαγραφή', danger: true)) return;
                             db.deleteKm(car, strOf(log[i]['date']));
                             app.changed();
                           },
@@ -155,10 +155,10 @@ class CarsPage extends StatelessWidget {
         Panel(
           title: '🔧 Σέρβις και επισκευές',
           child: sv.isEmpty
-              ? const EmptyNote('Κανένα σέρβις ακόμα.')
+              ? const EmptyNote('Δεν υπάρχουν ακόμα σέρβις.')
               : HfTable(
                   minWidth: 560,
-                  headers: const ['Ημερομηνία', 'Χλμ', 'Τι έγινε', 'Επόμενο'],
+                  headers: const ['Ημερομηνία', 'Χλμ', 'Εργασίες', 'Επόμενο'],
                   right: const {1, 3},
                   onTap: (i) => openService(context, app, car, sv[i]),
                   rows: [

@@ -16,7 +16,7 @@ class PeoplePage extends StatelessWidget {
   const PeoplePage({super.key, required this.app});
   final AppState app;
 
-  Widget _bal(BuildContext context, double b, {double size = 18}) => balanceText(context, b, owes: 'Μας χρωστάνε', over: 'Τους χρωστάμε', size: size);
+  Widget _bal(BuildContext context, double b, {double size = 18}) => balanceText(context, b, owes: 'Μας οφείλουν', over: 'Οφείλουμε', size: size);
 
   @override
   Widget build(BuildContext context) {
@@ -29,10 +29,10 @@ class PeoplePage extends StatelessWidget {
       Panel(
         color: c.brandSoft,
         padding: const EdgeInsets.all(14),
-        child: const BoldText('Για ανθρώπους που πληρώνουμε κάτι για λογαριασμό τους, ή που μας δίνουν χρήματα. Η εφαρμογή κρατάει ποιος χρωστάει σε ποιον. Αυτά <b>δεν</b> μετράνε στα έξοδα και τα έσοδα του σπιτιού.'),
+        child: const BoldText('Παρακολούθηση πληρωμών που κάνουμε για λογαριασμό άλλων και χρημάτων που εισπράττουμε από αυτούς. Τα ποσά αυτά <b>δεν</b> υπολογίζονται στα έσοδα και τα έξοδα του σπιτιού.'),
       ),
       if (db.people.isEmpty)
-        const Panel(child: EmptyNote('Κανένα πρόσωπο ακόμα.'))
+        const Panel(child: EmptyNote('Δεν υπάρχουν ακόμα πρόσωπα.'))
       else
         cardGrid([
           for (final x in db.people)
@@ -46,11 +46,11 @@ class PeoplePage extends StatelessWidget {
                   const SizedBox(height: 8),
                   _bal(context, db.personBalance(x)),
                   const SizedBox(height: 4),
-                  Text(last != null ? 'Τελευταίο: ${last['text']} – ${eur(numOf(last['amount']))} (${shortDate(strOf(last['date']))})' : 'Καμία κίνηση ακόμα.', style: TextStyle(color: c.ink3, fontSize: 14.5)),
+                  Text(last != null ? 'Τελευταίο: ${last['text']} – ${eur(numOf(last['amount']))} (${shortDate(strOf(last['date']))})' : 'Δεν υπάρχουν ακόμα κινήσεις.', style: TextStyle(color: c.ink3, fontSize: 14.5)),
                   const SizedBox(height: 12),
                   Wrap(spacing: 8, runSpacing: 8, children: [
-                    smallBtn(context, '− Πληρώσαμε', () => openPentry(context, app, x, 'out'), primary: true, color: c.exp),
-                    smallBtn(context, '+ Μας έδωσαν', () => openPentry(context, app, x, 'in'), primary: true, color: c.inc),
+                    smallBtn(context, '− Πληρωμή', () => openPentry(context, app, x, 'out'), primary: true, color: c.exp),
+                    smallBtn(context, '+ Είσπραξη', () => openPentry(context, app, x, 'in'), primary: true, color: c.inc),
                     smallBtn(context, '📒 Καρτέλα', () => app.openPerson(strOf(x['id']))),
                   ]),
                 ]),
@@ -71,21 +71,21 @@ class PeoplePage extends StatelessWidget {
         IconButton(tooltip: 'Όλοι', onPressed: () => app.openPerson(null), icon: const Icon(Icons.arrow_back_rounded)),
         Flexible(child: NameText('🤝 ${p['name']}', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
       ]), [
-        smallBtn(context, '− Πληρώσαμε για αυτούς', () => openPentry(context, app, p, 'out'), primary: true, color: c.exp),
-        smallBtn(context, '+ Μας έδωσαν', () => openPentry(context, app, p, 'in'), primary: true, color: c.inc),
+        smallBtn(context, '− Πληρωμή για λογαριασμό τους', () => openPentry(context, app, p, 'out'), primary: true, color: c.exp),
+        smallBtn(context, '+ Είσπραξη', () => openPentry(context, app, p, 'in'), primary: true, color: c.inc),
         smallBtn(context, '✎', () => openPersonForm(context, app, p)),
       ]),
       Wrap(spacing: 12, children: [
-        StatCard(label: 'Σήμερα', valueWidget: _bal(context, db.personBalance(p), size: 22)),
+        StatCard(label: 'Τρέχουσα κατάσταση', valueWidget: _bal(context, db.personBalance(p), size: 22)),
         StatCard(label: 'Σημείωση', valueWidget: Text(truthy(p['note']) ? strOf(p['note']) : '—', style: const TextStyle(fontSize: 16)), width: 420),
       ]),
       Panel(
         padding: const EdgeInsets.all(12),
         child: rows.isEmpty
-            ? const EmptyNote('Καμία κίνηση ακόμα.')
+            ? const EmptyNote('Δεν υπάρχουν ακόμα κινήσεις.')
             : HfTable(
                 minWidth: 640,
-                headers: const ['Ημερομηνία', 'Τι', 'Πληρώσαμε εμείς', 'Μας έδωσαν', 'Υπόλοιπο'],
+                headers: const ['Ημερομηνία', 'Περιγραφή', 'Πληρωμές μας', 'Εισπράξεις', 'Υπόλοιπο'],
                 right: const {2, 3, 4},
                 onTap: (i) => openPentry(context, app, p, strOf(rows[i].e['dir']), rows[i].e),
                 rows: [
@@ -113,12 +113,12 @@ class PeoplePage extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: 18),
       Text.rich(TextSpan(children: [
-        const TextSpan(text: '🔑 Ενοικιαστές που χρωστάνε  ', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        const TextSpan(text: '🔑 Ενοικιαστές με οφειλή  ', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
         if (list.isNotEmpty) TextSpan(text: eur(tot), style: TextStyle(color: c.ink3, fontSize: 18)),
       ])),
-      Padding(padding: const EdgeInsets.only(top: 2, bottom: 12), child: Text('Υπολογίζονται μόνα τους από τα «Ενοίκια». Τις πληρωμές τις γράφετε εκεί, με το «💶 Πλήρωσε» του ενοικιαστή.', style: TextStyle(color: c.ink3))),
+      Padding(padding: const EdgeInsets.only(top: 2, bottom: 12), child: Text('Υπολογίζονται αυτόματα από τα «Ενοίκια». Οι πληρωμές καταχωρούνται με το κουμπί «💶 Πληρωμή» του ενοικιαστή.', style: TextStyle(color: c.ink3))),
       if (list.isEmpty)
-        const Panel(child: EmptyNote('Κανένας ενοικιαστής δεν χρωστάει ✓'))
+        const Panel(child: EmptyNote('Δεν υπάρχουν ενοικιαστές με οφειλή ✓'))
       else
         cardGrid([
           for (final x in list)
@@ -133,7 +133,7 @@ class PeoplePage extends StatelessWidget {
                     style: TextStyle(color: c.ink3, fontSize: 14.5)),
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
-                  smallBtn(context, '💶 Πλήρωσε', () { app.openTenant(strOf(x.t['id'])); payTenant(app, x.t); }, primary: true, color: c.inc),
+                  smallBtn(context, '💶 Πληρωμή', () { app.openTenant(strOf(x.t['id'])); payTenant(app, x.t); }, primary: true, color: c.inc),
                   smallBtn(context, '📒 Καρτέλα', () => app.openTenant(strOf(x.t['id']))),
                 ]),
               ]),

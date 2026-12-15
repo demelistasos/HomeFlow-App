@@ -25,7 +25,7 @@ class _HelpDialogState extends State<_HelpDialog> {
     final t = topic == null ? null : helpTopics[topic!];
     return AlertDialog(
       title: Row(children: [
-        Expanded(child: Text(t == null ? '❓ Πώς κάνω…;' : '${t.$1} ${t.$2}')),
+        Expanded(child: Text(t == null ? '❓ Βοήθεια' : '${t.$1} ${t.$2}')),
         IconButton(tooltip: 'Κλείσιμο', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
       ]),
       content: SizedBox(

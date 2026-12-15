@@ -37,12 +37,12 @@ class TaxPage extends StatelessWidget {
       ]),
       Wrap(spacing: 12, children: [
         StatCard(label: 'Δόσεις που πληρώθηκαν', value: eur(ty.paid), color: c.inc, sub: 'Όλα τα έξοδα εφορίας $year: ${eur(ty.spent)}'),
-        StatCard(label: 'Μένουν να πληρωθούν', value: eur(ty.left), color: c.exp),
+        StatCard(label: 'Υπόλοιπο προς πληρωμή', value: eur(ty.left), color: c.exp),
         StatCard(
           label: 'Ληξιπρόθεσμες',
           value: ty.overdue.isNotEmpty ? '${ty.overdue.length}' : '0 ✓',
           color: ty.overdue.isNotEmpty ? c.exp : c.inc,
-          subWidget: ty.overdue.isNotEmpty ? smallBtn(context, '✓ Πλήρωσα όλες τις ληξιπρόθεσμες', () => payOverdueTaxes(context, app)) : null,
+          subWidget: ty.overdue.isNotEmpty ? smallBtn(context, '✓ Πληρωμή όλων των ληξιπρόθεσμων', () => payOverdueTaxes(context, app)) : null,
         ),
       ]),
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('tax', k)),
@@ -63,7 +63,7 @@ class TaxPage extends StatelessWidget {
                   subColor: lt(strOf(x.i['due']), td) ? c.exp : null,
                   amount: eur(numOf(x.i['amount'])),
                   amountColor: c.exp,
-                  actions: [smallBtn(context, '✓ Πλήρωσα', () => openTaxPay(context, app, x.t, x.k), primary: true)],
+                  actions: [smallBtn(context, '✓ Πληρωμή', () => openTaxPay(context, app, x.t, x.k), primary: true)],
                 ),
             ]),
           ),
@@ -108,8 +108,8 @@ class TaxPage extends StatelessWidget {
                   Text(eur(numOf(i['amount'])), style: const TextStyle(fontWeight: FontWeight.w800)),
                   paid
                       ? statusPill(context, '✓ Πληρώθηκε${truthy(i['paidDate']) ? ' ${shortDate(strOf(i['paidDate']))}' : ''}', 'ok')
-                      : late ? statusPill(context, 'Έληξε', 'late') : statusPill(context, 'Θα πληρωθεί', 'wait'),
-                  paid ? smallBtn(context, '↩ Αναίρεση', () => unpayTax(context, app, t, k)) : smallBtn(context, '✓ Πλήρωσα', () => openTaxPay(context, app, t, k), primary: true),
+                      : late ? statusPill(context, 'Έληξε', 'late') : statusPill(context, 'Εκκρεμεί', 'wait'),
+                  paid ? smallBtn(context, '↩ Αναίρεση', () => unpayTax(context, app, t, k)) : smallBtn(context, '✓ Πληρωμή', () => openTaxPay(context, app, t, k), primary: true),
                 ];
               })(),
           ],

@@ -1,4 +1,4 @@
-// HomeFlow · «Υπάρχει νέα έκδοση»: η κίτρινη μπάρα πάνω πάνω και το κομμάτι «Έκδοση» στις Ρυθμίσεις
+// HomeFlow · «Υπάρχει νέα έκδοση»: η κίτρινη μπάρα στο πάνω μέρος και το κομμάτι «Έκδοση» στις Ρυθμίσεις
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -18,7 +18,7 @@ String updStatusText(AppState app) => switch (app.updStatus) {
       'verifying' => 'Έλεγχος ότι κατέβηκε σωστά…',
       'installing' => 'Ετοιμάζεται η νέα έκδοση…',
       'restarting' => 'Το HomeFlow κλείνει και ξανανοίγει με τη νέα έκδοση…',
-      'error' => app.updError ?? 'Κάτι πήγε στραβά.',
+      'error' => app.updError ?? 'Παρουσιάστηκε πρόβλημα.',
       _ => '',
     };
 
@@ -45,7 +45,7 @@ Future<void> _ask(BuildContext context, AppState app) async {
   if (ok == true) await app.installUpdate();
 }
 
-/// Η μπάρα πάνω πάνω όταν υπάρχει νέα έκδοση (ή όταν γίνεται η ενημέρωση)
+/// Η μπάρα στο πάνω μέρος όταν υπάρχει νέα έκδοση (ή όταν γίνεται η ενημέρωση)
 class UpdateBar extends StatelessWidget {
   const UpdateBar({super.key, required this.app});
   final AppState app;
@@ -94,9 +94,9 @@ class VersionPanelBody extends StatelessWidget {
       const SizedBox(height: 6),
       Text(
         Platform.isWindows
-            ? 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα πάνω πάνω. Η ενημέρωση γίνεται μόνο όταν πατήσετε «Ενημέρωση τώρα»: '
+            ? 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα στο πάνω μέρος. Η ενημέρωση γίνεται μόνο όταν πατήσετε «Ενημέρωση τώρα»: '
                 'το HomeFlow κατεβάζει τη νέα έκδοση, ελέγχει ότι κατέβηκε σωστά, κλείνει και ξανανοίγει μόνο του. Τα στοιχεία σας δεν αλλάζουν.'
-            : 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα πάνω πάνω με κουμπί «Κατέβασμα». Ανοίγει τη σελίδα της έκδοσης για να εγκαταστήσετε το νέο αρχείο. Τα στοιχεία σας δεν αλλάζουν.',
+            : 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα στο πάνω μέρος με κουμπί «Κατέβασμα». Ανοίγει τη σελίδα της έκδοσης για να εγκαταστήσετε το νέο αρχείο. Τα στοιχεία σας δεν αλλάζουν.',
         style: TextStyle(color: c.ink3),
       ),
       const SizedBox(height: 12),
@@ -118,7 +118,7 @@ class VersionPanelBody extends StatelessWidget {
           onPressed: () async {
             final f = File(errorLogFile(app.storage.configDir));
             if (!f.existsSync()) {
-              app.toast('Δεν έχει γραφτεί κανένα σφάλμα ✓');
+              app.toast('Δεν έχουν καταγραφεί σφάλματα ✓');
               return;
             }
             await openFile(f.path); // στο κινητό ανοίγει «Κοινοποίηση», για να το στείλετε

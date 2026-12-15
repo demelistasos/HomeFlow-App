@@ -377,7 +377,7 @@ class AppState extends ChangeNotifier {
       db!.settings.remove('pin');
       locked = false;
       changed();
-      toast('Ξεκλειδώθηκε. Το PIN αφαιρέθηκε. Βάλτε νέο από τις Ρυθμίσεις.');
+      toast('Ξεκλειδώθηκε. Το PIN αφαιρέθηκε. Ορίστε νέο από τις Ρυθμίσεις.');
       return true;
     }
     return false;
@@ -484,7 +484,7 @@ class AppState extends ChangeNotifier {
     final s = d.saveTx(f);
     changed();
     if (s.before != null) {
-      toast('Αλλάχτηκε: ${eur(amt)} – ${d.catName(s.rec['categoryId'])}', undo: () { d.undoEditTx(s); changed(); });
+      toast('Ενημερώθηκε: ${eur(amt)} – ${d.catName(s.rec['categoryId'])}', undo: () { d.undoEditTx(s); changed(); });
       return null;
     }
     final batch = f.batchCount + 1;
@@ -508,12 +508,12 @@ class AppState extends ChangeNotifier {
     if (err != null) return err;
     final rec = d.saveRec(r);
     changed();
-    toast(r.id != null ? 'Το πάγιο άλλαξε.' : 'Νέο πάγιο: ${eur(numOf(rec['amount']))} – ${d.catName(rec['categoryId'])}');
+    toast(r.id != null ? 'Το πάγιο ενημερώθηκε.' : 'Νέο πάγιο: ${eur(numOf(rec['amount']))} – ${d.catName(rec['categoryId'])}');
     return null;
   }
 
-  void stopRec(J r) { db!.stopRec(r); changed(); toast('Το πάγιο σταμάτησε.'); }
-  void resumeRec(J r) { db!.resumeRec(r); changed(); toast('Το πάγιο συνεχίζει.'); }
+  void stopRec(J r) { db!.stopRec(r); changed(); toast('Το πάγιο διακόπηκε.'); }
+  void resumeRec(J r) { db!.resumeRec(r); changed(); toast('Το πάγιο ενεργοποιήθηκε ξανά.'); }
   void deleteRec(J r) { db!.recurring.removeWhere((x) => x['id'] == r['id']); changed(); }
 
   // ---------- δικές μου υπενθυμίσεις ----------

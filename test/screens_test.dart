@@ -114,7 +114,7 @@ void main() {
       ('acc-form', (t, app) async { app.hooks!.openP3('acc-edit', {'id': 'a1'}); }),
       ('pol-form', (t, app) async { app.go('recurring', tab: 'pol'); await t.pump(); await t.tap(find.text('+ Νέα ασφάλεια / τέλος')); }),
       ('pol-pay', (t, app) async { app.hooks!.openP3('pol-pay', {'id': 'pl1'}); }),
-      ('year-review', (t, app) async { app.go('year'); await t.pump(); await t.tap(find.text('✨ Η χρονιά σου')); }),
+      ('year-review', (t, app) async { app.go('year'); await t.pump(); await t.tap(find.text('✨ Απολογισμός έτους')); }),
       ('month-close', (t, app) async { app.db!.settings['closedMonth'] = '2026-10'; final r = app.db!.monthClose(); showMonthClose(app.navKey.currentContext!, app, r.sum!, r.more); }),
       ('help', (t, app) async { openHelp(app.navKey.currentContext!); }),
       ('help-topic', (t, app) async { openHelp(app.navKey.currentContext!, 14); }),
