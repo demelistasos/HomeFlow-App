@@ -9,6 +9,7 @@ import '../app/state.dart';
 import '../app/updater.dart';
 import 'files.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 String updStatusText(AppState app) => switch (app.updStatus) {
       'checking' => 'Έλεγχος…',
@@ -32,7 +33,7 @@ Future<void> _ask(BuildContext context, AppState app) async {
     return;
   }
   final ok = await showDialog<bool>(
-    context: context,
+    context: context, animationStyle: motionStyle(context),
     builder: (ctx) => AlertDialog(
       title: Text('Ενημέρωση στην έκδοση ${r.version}'),
       content: SingleChildScrollView(

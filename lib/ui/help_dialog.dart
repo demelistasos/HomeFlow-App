@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 
 import '../data/help.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 Future<void> openHelp(BuildContext context, [int? topic]) => showDialog<void>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       builder: (ctx) => _HelpDialog(topic: topic),
     );
 

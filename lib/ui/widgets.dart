@@ -51,11 +51,13 @@ class Panel extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(26),
         child: BackdropFilter(
+          enabled: !c.solid,
           filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
           child: Container(
             padding: padding,
             decoration: BoxDecoration(
-              color: color ?? c.paper,
+              // συμπαγής εμφάνιση: και οι χρωματιστές κάρτες χωρίς διαφάνεια
+              color: color == null ? c.paper : c.solid ? Color.alphaBlend(color!, c.paper) : color,
               borderRadius: BorderRadius.circular(26),
               border: Border.all(color: c.dark ? const Color(0x29FFFFFF) : const Color(0xD9FFFFFF)),
             ),
@@ -119,7 +121,7 @@ class HfTabs extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Material(
-                color: i.k == current ? (c.dark ? const Color(0x33FFFFFF) : Colors.white) : c.soft,
+                color: i.k == current ? (c.dark ? (c.solid ? Color.alphaBlend(const Color(0x33FFFFFF), c.bg) : const Color(0x33FFFFFF)) : Colors.white) : c.soft,
                 shape: StadiumBorder(side: BorderSide(color: i.k == current ? c.brand.withValues(alpha: .5) : c.line)),
                 child: InkWell(
                   customBorder: const StadiumBorder(),
@@ -244,6 +246,9 @@ class StatCard extends StatelessWidget {
     );
   }
 }
+
+/// Χωρίς κίνηση στα παράθυρα όταν το ζητά ο χρήστης (Ρυθμίσεις ή ρύθμιση της συσκευής)
+AnimationStyle? motionStyle(BuildContext context) => MediaQuery.disableAnimationsOf(context) ? AnimationStyle.noAnimation : null;
 
 /// Στενή οθόνη (κινητό): πιο μαζεμένη διάταξη
 bool isPhone(BuildContext context) => MediaQuery.sizeOf(context).width < 600;

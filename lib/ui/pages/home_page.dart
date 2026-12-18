@@ -401,7 +401,7 @@ class HomePage extends StatelessWidget {
     final ctl = TextEditingController(text: numFmt(numOf(t['amount'])).replaceAll('.', ''));
     String? err;
     final v = await showDialog<double>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
         void ok() {
           final a = parseAmount(ctl.text);
@@ -580,7 +580,7 @@ class CalendarPanel extends StatelessWidget {
     final c = context.hf;
     Color clsColor(String cls) => switch (cls) { 'ok' => c.inc, 'late' => c.exp, _ => c.warn };
     showDialog<void>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       builder: (ctx) => AlertDialog(
         title: Text('🗓️ ${weekdays[jsWeekday(dt)]} $d ${months[month - 1]}'),
         // τα κουμπιά χρησιμοποιούν το context της σελίδας: κλείνουν το παράθυρο και μετά κάνουν την ενέργεια

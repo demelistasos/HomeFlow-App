@@ -45,7 +45,7 @@ bool _wide(BuildContext context) => MediaQuery.sizeOf(context).width >= 720;
 
 /// Παράθυρο: στο κινητό γεμίζει την οθόνη
 Future<T?> showHfDialog<T>(BuildContext context, Widget Function(BuildContext) builder, {double maxWidth = 680}) => showDialog<T>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       barrierDismissible: false,
       builder: (ctx) => _wide(ctx)
           ? Dialog(
@@ -59,7 +59,7 @@ Future<T?> showHfDialog<T>(BuildContext context, Widget Function(BuildContext) b
 Future<bool> confirmBox(BuildContext context, String title, {String body = '', String ok = 'Ναι', bool danger = false}) async {
   final c = context.hf;
   final r = await showDialog<bool>(
-    context: context,
+    context: context, animationStyle: motionStyle(context),
     builder: (ctx) => AlertDialog(
       title: Text(title),
       content: body.isEmpty ? null : Text(body),
@@ -237,7 +237,7 @@ Widget _head(BuildContext context, String title, Color col, List<Widget> actions
 Future<String?> pickMonth(BuildContext context, String initial, {String title = 'Διαλέξτε μήνα'}) {
   var y = RegExp(r'^\d{4}-\d{2}$').hasMatch(initial) ? int.parse(initial.substring(0, 4)) : now.year;
   return showDialog<String>(
-    context: context,
+    context: context, animationStyle: motionStyle(context),
     builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
       final c = ctx.hf;
       return AlertDialog(

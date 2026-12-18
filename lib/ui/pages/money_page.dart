@@ -118,7 +118,7 @@ class MoneyPage extends StatelessWidget {
       'Όσα έσοδα και έξοδα έχουν λογαριασμό ενημερώνουν αυτόματα το υπόλοιπο.';
 
   void _howTo(BuildContext context) => showDialog<void>(
-        context: context,
+        context: context, animationStyle: motionStyle(context),
         builder: (ctx) => AlertDialog(
           title: const Text('Πώς λειτουργεί'),
           content: const Text(_howToText),

@@ -70,6 +70,24 @@ class SettingsPage extends StatelessWidget {
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final (v, l) in fontScales) chip(l, (app.fontScale - v).abs() < .01, () => app.setFontScale(v)),
           ]),
+          const SizedBox(height: 12),
+          // ListTile χρειάζεται δική του επιφάνεια πάνω στη διάφανη κάρτα
+          Material(type: MaterialType.transparency, child: Column(children: [
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: app.reduceMotion,
+            onChanged: app.setReduceMotion,
+            title: const Text('Λιγότερη κίνηση', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('Τα παράθυρα ανοίγουν και κλείνουν χωρίς κίνηση. Ισχύει μόνο σε αυτή τη συσκευή.', style: TextStyle(color: c.ink3)),
+          ),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: app.solidLook,
+            onChanged: app.setSolidLook,
+            title: const Text('Λιγότερη διαφάνεια', style: TextStyle(fontWeight: FontWeight.w700)),
+            subtitle: Text('Συμπαγείς κάρτες αντί για διάφανες, για πιο ευανάγνωστα γράμματα. Ισχύει μόνο σε αυτή τη συσκευή.', style: TextStyle(color: c.ink3)),
+          ),
+          ])),
         ]),
       ),
       Panel(
@@ -210,7 +228,7 @@ class SettingsPage extends StatelessWidget {
     String? err;
     var busy = false;
     final ok = await showDialog<bool>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
         Future<void> save() async {
           set(() { busy = true; err = null; });
@@ -256,7 +274,7 @@ class SettingsPage extends StatelessWidget {
     if (!context.mounted) return;
     var wrote = false;
     await showDialog<void>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
             title: const Text('🔒 Γράψτε αυτόν τον κωδικό σε χαρτί'),
@@ -281,7 +299,7 @@ class SettingsPage extends StatelessWidget {
     final ctl = TextEditingController();
     String? err;
     await showDialog<void>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
         Future<void> ok() async {
           if (!(await pin.checkPin(app.pinCfg, ctl.text.trim()))) { set(() => err = 'Λάθος PIN.'); return; }
@@ -434,7 +452,7 @@ class SettingsPage extends StatelessWidget {
     var useExisting = false;
     if (app.storage.hasFileIn(dir)) {
       final r = await showDialog<int>(
-        context: context,
+        context: context, animationStyle: motionStyle(context),
         builder: (ctx) => AlertDialog(
           title: const Text('Στον φάκελο υπάρχει ήδη αρχείο HomeFlow.'),
           content: const Text('Επιλέξτε ενέργεια:'),
@@ -485,7 +503,7 @@ class SettingsPage extends StatelessWidget {
 
 Future<bool> _confirm(BuildContext context, String title, String body) async =>
     await showDialog<bool>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       builder: (ctx) => AlertDialog(
         title: Text(title),
         content: Text(body),

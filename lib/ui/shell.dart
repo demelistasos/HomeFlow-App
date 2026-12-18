@@ -85,7 +85,7 @@ class Shell extends StatelessWidget {
   void _newSheet(BuildContext context) {
     final c = context.hf;
     showModalBottomSheet<void>(
-      context: context,
+      context: context, sheetAnimationStyle: motionStyle(context),
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -281,7 +281,7 @@ class _BottomBar extends StatelessWidget {
   void _more(BuildContext context, List<PageInfo> main) {
     final c = context.hf;
     showModalBottomSheet<void>(
-      context: context,
+      context: context, sheetAnimationStyle: motionStyle(context),
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: GridView.count(
