@@ -12,6 +12,7 @@ import '../data/db.dart';
 import '../data/phase5.dart';
 import 'files.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Διαλέγει αρχεία (ή στο κινητό φωτογραφία από την κάμερα) και τα αντιγράφει στον φάκελο «Συνημμένα».
 Future<List<J>> pickAttachments(AppState app, {bool camera = false, String title = 'Επιλέξτε αρχείο για επισύναψη'}) async {
@@ -39,7 +40,7 @@ Future<List<J>> pickAttachments(AppState app, {bool camera = false, String title
 
 Future<bool> _confirmRemove(BuildContext context) async =>
     await showDialog<bool>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       builder: (ctx) => AlertDialog(
         title: const Text('Να αφαιρεθεί αυτό το αρχείο;'),
         content: Text(Platform.isWindows ? 'Θα πάει στον Κάδο ανακύκλωσης.' : 'Θα διαγραφεί από το κινητό.'),

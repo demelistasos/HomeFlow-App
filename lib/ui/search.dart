@@ -7,11 +7,12 @@ import 'package:flutter/services.dart';
 import '../app/state.dart';
 import '../data/tx.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 Future<void> openSearchPalette(BuildContext context, AppState app) async {
   if (app.db == null || app.locked) return;
   final go = await showDialog<SearchGo>(
-    context: context,
+    context: context, animationStyle: motionStyle(context),
     builder: (ctx) => Dialog(
       alignment: const Alignment(0, -.6),
       insetPadding: const EdgeInsets.all(16),

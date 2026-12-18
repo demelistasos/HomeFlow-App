@@ -66,15 +66,17 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
       listenable: app,
       builder: (context, _) {
         final pref = app.themePref;
+        final still = app.reduceMotion || MediaQuery.maybeDisableAnimationsOf(context) == true;
         final mode = pref == 'dark' ? ThemeMode.dark : pref == 'auto' ? ThemeMode.system : ThemeMode.light;
         return MaterialApp(
           title: 'HomeFlow',
           debugShowCheckedModeBanner: false,
           scaffoldMessengerKey: app.messenger,
           navigatorKey: app.navKey,
-          theme: buildTheme(Hf.light),
-          darkTheme: buildTheme(Hf.darkTheme),
+          theme: buildTheme(app.solidLook ? Hf.light.solidify() : Hf.light, still: still),
+          darkTheme: buildTheme(app.solidLook ? Hf.darkTheme.solidify() : Hf.darkTheme, still: still),
           themeMode: mode,
+          themeAnimationDuration: still ? Duration.zero : kThemeAnimationDuration,
           locale: const Locale('el'),
           supportedLocales: const [Locale('el'), Locale('en')],
           localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -87,7 +89,7 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
               onPointerDown: (_) => app.activity(),
               onPointerSignal: (_) => app.activity(),
               child: MediaQuery(
-                data: mq.copyWith(textScaler: TextScaler.linear(scale * mq.textScaler.scale(1))),
+                data: mq.copyWith(textScaler: TextScaler.linear(scale * mq.textScaler.scale(1)), disableAnimations: mq.disableAnimations || app.reduceMotion),
                 child: GlassBackground(child: child!),
               ),
             );

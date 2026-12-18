@@ -127,7 +127,7 @@ class CategoriesPanel extends StatelessWidget {
             TextButton(
               onPressed: () async {
                 final ok = await showDialog<bool>(
-                  context: context,
+                  context: context, animationStyle: motionStyle(context),
                   builder: (ctx) => AlertDialog(
                     title: Text('Να διαγραφεί η κατηγορία «${strOf(cat['name'])}»;'),
                     actions: [
@@ -150,7 +150,7 @@ class CategoriesPanel extends StatelessWidget {
     final ctl = TextEditingController();
     String? err;
     await showDialog<void>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
         void ok() {
           final e = db.addCat(type, ctl.text, 'c${uid()}');
@@ -172,7 +172,7 @@ class CategoriesPanel extends StatelessWidget {
   Future<void> _pickIcon(BuildContext context, J cat) async {
     final own = TextEditingController();
     final v = await showDialog<String>(
-      context: context,
+      context: context, animationStyle: motionStyle(context),
       builder: (ctx) {
         final c = ctx.hf;
         return AlertDialog(

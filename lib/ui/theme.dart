@@ -7,11 +7,13 @@ class Hf extends ThemeExtension<Hf> {
     required this.bg, required this.paper, required this.paper2, required this.ink, required this.ink2, required this.ink3,
     required this.line, required this.line2, required this.btn, required this.brand, required this.brandSoft,
     required this.inc, required this.incSoft, required this.exp, required this.expSoft, required this.warn, required this.warnSoft,
-    required this.soft, required this.track, required this.blobs, required this.dark,
+    required this.soft, required this.track, required this.blobs, required this.dark, this.solid = false,
   });
   final Color bg, paper, paper2, ink, ink2, ink3, line, line2, btn, brand, brandSoft, inc, incSoft, exp, expSoft, warn, warnSoft, soft, track;
   final List<Color> blobs;
   final bool dark;
+  /// «Λιγότερη διαφάνεια»: κάρτες και κουμπιά συμπαγή, χωρίς θόλωμα
+  final bool solid;
 
   static const light = Hf(
     bg: Color(0xFFE9ECFA), paper: Color(0xC7FFFFFF), paper2: Color(0x9EFFFFFF), ink: Color(0xFF12142B), ink2: Color(0xFF3F4460), ink3: Color(0xFF5C6180),
@@ -28,6 +30,15 @@ class Hf extends ThemeExtension<Hf> {
     blobs: [Color(0xFF2B2A8F), Color(0xFF7A1F6B), Color(0xFF0B5B52), Color(0xFF123D7A)], dark: true,
   );
 
+  /// Ίδια χρώματα, αλλά οι διάφανες επιφάνειες γίνονται συμπαγείς (όπως φαίνονται πάνω στο φόντο)
+  Hf solidify() {
+    Color s(Color x) => Color.alphaBlend(x, bg);
+    return Hf(
+      bg: bg, paper: s(paper), paper2: s(paper2), ink: ink, ink2: ink2, ink3: ink3, line: line, line2: line2, btn: s(btn), brand: brand, brandSoft: brandSoft,
+      inc: inc, incSoft: incSoft, exp: exp, expSoft: expSoft, warn: warn, warnSoft: warnSoft, soft: s(soft), track: track, blobs: blobs, dark: dark, solid: true,
+    );
+  }
+
   @override
   Hf copyWith() => this;
   @override
@@ -38,13 +49,16 @@ extension HfX on BuildContext {
   Hf get hf => Theme.of(this).extension<Hf>()!;
 }
 
-ThemeData buildTheme(Hf c) {
+ThemeData buildTheme(Hf c, {bool still = false}) {
   final scheme = ColorScheme.fromSeed(seedColor: c.brand, brightness: c.dark ? Brightness.dark : Brightness.light).copyWith(
     primary: c.brand, surface: c.dark ? const Color(0xFF171A33) : const Color(0xFFF6F7FE), onSurface: c.ink, error: c.exp,
   );
   final base = ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: 'Commissioner', scaffoldBackgroundColor: Colors.transparent);
   return base.copyWith(
     extensions: [c],
+    // «Λιγότερη κίνηση»: οι σελίδες αλλάζουν χωρίς κίνηση και τα κουμπιά χωρίς κύμα
+    pageTransitionsTheme: still ? PageTransitionsTheme(builders: <TargetPlatform, PageTransitionsBuilder>{for (final p in TargetPlatform.values) p: const _NoTransition()}) : null,
+    splashFactory: still ? NoSplash.splashFactory : null,
     textTheme: base.textTheme.apply(bodyColor: c.ink, displayColor: c.ink),
     snackBarTheme: SnackBarThemeData(backgroundColor: c.dark ? const Color(0xFF262A4E) : c.ink, contentTextStyle: const TextStyle(fontFamily: 'Commissioner', fontSize: 15, color: Colors.white)),
     filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12), textStyle: const TextStyle(fontWeight: FontWeight.w700, fontFamily: 'Commissioner'))),
@@ -52,9 +66,15 @@ ThemeData buildTheme(Hf c) {
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: c.brand, textStyle: const TextStyle(fontWeight: FontWeight.w700, fontFamily: 'Commissioner'))),
     dialogTheme: DialogThemeData(backgroundColor: c.dark ? const Color(0xFF171A33) : const Color(0xFFF6F7FE), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26))),
     inputDecorationTheme: InputDecorationTheme(
-      filled: true, fillColor: c.dark ? const Color(0x22FFFFFF) : Colors.white,
+      filled: true, fillColor: c.dark ? (c.solid ? Color.alphaBlend(const Color(0x22FFFFFF), c.bg) : const Color(0x22FFFFFF)) : Colors.white,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c.line2, width: 2)),
       enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c.line2, width: 2)),
     ),
   );
+}
+
+class _NoTransition extends PageTransitionsBuilder {
+  const _NoTransition();
+  @override
+  Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> a, Animation<double> b, Widget child) => child;
 }

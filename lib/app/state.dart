@@ -356,6 +356,11 @@ class AppState extends ChangeNotifier {
       changed();
     }
   }
+  /// «Λιγότερη κίνηση» και «Λιγότερη διαφάνεια»: ρυθμίσεις της συσκευής, όχι των δεδομένων
+  bool get reduceMotion => storage.cfg('reduceMotion') == true;
+  bool get solidLook => storage.cfg('solidLook') == true;
+  void setReduceMotion(bool v) { storage.setCfg('reduceMotion', v); notifyListeners(); }
+  void setSolidLook(bool v) { storage.setCfg('solidLook', v); notifyListeners(); }
   bool get autoFit => db?.settings['autoFit'] != false;
 
   // ---------- PIN ----------
