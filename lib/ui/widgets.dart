@@ -40,39 +40,94 @@ class GlassBackground extends StatelessWidget {
 
 /// Κάρτα από «παγωμένο γυαλί»
 class Panel extends StatelessWidget {
-  const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(20), this.color, this.title});
+  const Panel({super.key, required this.child, this.padding = const EdgeInsets.all(20), this.color, this.gradient, this.title});
   final Widget child;
   final EdgeInsets padding;
   final Color? color;
+  /// σκούρο γυαλί (κάρτα του μήνα)· αντί για [color]
+  final Gradient? gradient;
   final String? title;
   @override
   Widget build(BuildContext context) {
     final c = context.hf;
+    final r = BorderRadius.circular(26);
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(26),
-        child: BackdropFilter(
-          enabled: !c.solid,
-          filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              // συμπαγής εμφάνιση: και οι χρωματιστές κάρτες χωρίς διαφάνεια
-              color: color == null ? c.paper : c.solid ? Color.alphaBlend(color!, c.paper) : color,
-              borderRadius: BorderRadius.circular(26),
-              border: Border.all(color: c.dark ? const Color(0x29FFFFFF) : const Color(0xD9FFFFFF)),
-            ),
-            child: title == null
-                ? child
-                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    GText(title!, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.ink)),
-                    const SizedBox(height: 10),
-                    child,
-                  ]),
+      child: DecoratedBox(
+        // απαλή σκιά κάτω από την κάρτα, όπως στο παλιό «Γυαλί»
+        decoration: BoxDecoration(borderRadius: r, boxShadow: glassShadow(c)),
+        child: ClipRRect(
+          borderRadius: r,
+          child: BackdropFilter(
+            enabled: !c.solid,
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Stack(children: [
+              Container(
+                padding: padding,
+                decoration: BoxDecoration(
+                  // συμπαγής εμφάνιση: και οι χρωματιστές κάρτες χωρίς διαφάνεια
+                  color: gradient != null ? null : color == null ? c.paper : c.solid ? Color.alphaBlend(color!, c.paper) : color,
+                  gradient: gradient,
+                  borderRadius: r,
+                  border: Border.all(color: c.dark || gradient != null ? const Color(0x29FFFFFF) : const Color(0xD9FFFFFF)),
+                ),
+                child: title == null
+                    ? child
+                    : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        GText(title!, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.ink)),
+                        const SizedBox(height: 10),
+                        child,
+                      ]),
+              ),
+              // φωτεινή πάνω άκρη (σαν φως πάνω στο γυαλί)
+              Positioned(left: 0, right: 0, top: 0, height: 22, child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.vertical(top: r.topLeft), gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0, .08, 1], colors: c.dark || gradient != null ? const [Color(0x47FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)] : const [Color(0xF2FFFFFF), Color(0x52FFFFFF), Color(0x00FFFFFF)]))))),
+            ]),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Η σκιά των καρτών του «Γυαλιού»
+List<BoxShadow> glassShadow(Hf c) => c.dark
+    ? const [BoxShadow(color: Color(0x4D000000), offset: Offset(0, 1), blurRadius: 2), BoxShadow(color: Color(0x99000000), offset: Offset(0, 22), blurRadius: 44, spreadRadius: -22)]
+    : const [BoxShadow(color: Color(0x0F28286E), offset: Offset(0, 1), blurRadius: 2), BoxShadow(color: Color(0x4D28286E), offset: Offset(0, 22), blurRadius: 44, spreadRadius: -22)];
+
+/// Γυαλάδα πάνω σε μπάρα (λωρίδα φωτός στο πάνω μισό)
+class Sheen extends StatelessWidget {
+  const Sheen({super.key, required this.child, this.radius = 6});
+  final Widget child;
+  final double radius;
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: Stack(children: [
+          child,
+          const Positioned.fill(child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0, .5, .51], colors: [Color(0x66FFFFFF), Color(0x1FFFFFFF), Color(0x00FFFFFF)]))))),
+        ]),
+      );
+}
+
+/// Εικονίδιο σε γυαλιστερό πλακίδιο
+class IconTile extends StatelessWidget {
+  const IconTile(this.icon, {super.key, this.size = 34});
+  final String icon;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * .32),
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: c.dark ? const [Color(0x33FFFFFF), Color(0x0FFFFFFF)] : const [Color(0xFFFFFFFF), Color(0xB3FFFFFF)]),
+        border: Border.all(color: c.dark ? const Color(0x24FFFFFF) : const Color(0xFFFFFFFF)),
+        boxShadow: c.dark ? const [BoxShadow(color: Color(0x40000000), offset: Offset(0, 2), blurRadius: 4)] : const [BoxShadow(color: Color(0x2428286E), offset: Offset(0, 2), blurRadius: 5)],
+      ),
+      child: Glyph(icon, size: size * .58, color: c.ink2),
     );
   }
 }
@@ -123,16 +178,19 @@ class HfTabs extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Material(
-                color: i.k == current ? (c.dark ? (c.solid ? Color.alphaBlend(const Color(0x33FFFFFF), c.bg) : const Color(0x33FFFFFF)) : Colors.white) : c.soft,
-                shape: StadiumBorder(side: BorderSide(color: i.k == current ? c.brand.withValues(alpha: .5) : c.line)),
-                child: InkWell(
+                color: i.k == current ? Colors.transparent : c.soft,
+                shape: StadiumBorder(side: BorderSide(color: i.k == current ? Colors.transparent : c.line)),
+                clipBehavior: Clip.antiAlias,
+                child: Ink(
+                  decoration: i.k == current ? selectedDecoration(c) : null,
+                  child: InkWell(
                   customBorder: const StadiumBorder(),
                   onTap: () => onSelect(i.k),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (i.icon != null) Padding(padding: const EdgeInsets.only(right: 6), child: Glyph(i.icon!, size: 16, color: i.k == current ? c.ink : c.ink2)),
-                      Text(i.label, style: TextStyle(fontWeight: i.k == current ? FontWeight.w800 : FontWeight.w600, color: i.k == current ? c.ink : c.ink2)),
+                      if (i.icon != null) Padding(padding: const EdgeInsets.only(right: 6), child: Glyph(i.icon!, size: 16, color: i.k == current ? selectedInk(c) : c.ink2)),
+                      Text(i.label, style: TextStyle(fontWeight: i.k == current ? FontWeight.w800 : FontWeight.w600, color: i.k == current ? selectedInk(c) : c.ink2)),
                       if (i.count > 0)
                         Container(
                           margin: const EdgeInsets.only(left: 6),
@@ -141,6 +199,7 @@ class HfTabs extends StatelessWidget {
                           child: Text('${i.count}', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: i.alert ? Colors.white : c.brand)),
                         ),
                     ]),
+                  ),
                   ),
                 ),
               ),
@@ -173,7 +232,7 @@ class RowItem extends StatelessWidget {
         child: LayoutBuilder(builder: (ctx, bc) {
           final narrow = bc.maxWidth < 520;
           final main = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 36, child: Align(alignment: Alignment.topLeft, child: Glyph(icon, size: 22, color: c.ink2))),
+            SizedBox(width: 44, child: Align(alignment: Alignment.topLeft, child: IconTile(icon))),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 DefaultTextStyle.merge(style: TextStyle(fontSize: 16, color: c.ink), child: title),
@@ -186,7 +245,7 @@ class RowItem extends StatelessWidget {
           if (!narrow || actions.isEmpty) return main;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             main,
-            Padding(padding: const EdgeInsets.only(left: 36, top: 6), child: Wrap(spacing: 6, runSpacing: 6, children: actions)),
+            Padding(padding: const EdgeInsets.only(left: 44, top: 6), child: Wrap(spacing: 6, runSpacing: 6, children: actions)),
           ]);
         }),
       ),

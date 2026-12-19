@@ -83,15 +83,20 @@ class HfChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.hf;
     final col = color ?? c.brand;
+    final dark = sel && color == null;
     return Material(
-      color: sel ? col.withValues(alpha: c.dark ? .32 : .14) : c.soft,
-      shape: StadiumBorder(side: BorderSide(color: sel ? col : c.line2, width: sel ? 2 : 1)),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: small ? 10 : 14, vertical: small ? 5 : 8),
-          child: GText(label, style: TextStyle(fontSize: small ? 13.5 : 15, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? c.ink : c.ink2)),
+      color: dark ? Colors.transparent : sel ? col.withValues(alpha: c.dark ? .32 : .14) : c.soft,
+      shape: StadiumBorder(side: BorderSide(color: dark ? Colors.transparent : sel ? col : c.line2, width: sel ? 2 : 1)),
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: dark ? selectedDecoration(c) : null,
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: small ? 10 : 14, vertical: small ? 5 : 8),
+            child: GText(label, style: TextStyle(fontSize: small ? 13.5 : 15, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: dark ? selectedInk(c) : sel ? c.ink : c.ink2)),
+          ),
         ),
       ),
     );

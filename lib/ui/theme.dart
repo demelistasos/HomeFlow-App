@@ -45,6 +45,23 @@ class Hf extends ThemeExtension<Hf> {
   Hf lerp(Hf? other, double t) => t < .5 ? this : (other ?? this);
 }
 
+/// Επιλεγμένη καρτέλα ή επιλογή: σκούρο γυαλί (στη σκούρα εμφάνιση λευκό)
+BoxDecoration selectedDecoration(Hf c) => BoxDecoration(
+      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: c.dark ? const [Color(0xFFFFFFFF), Color(0xFFE4E6F5)] : const [Color(0xFF2B2E55), Color(0xFF12142B)]),
+      boxShadow: const [BoxShadow(color: Color(0x4012142B), offset: Offset(0, 3), blurRadius: 8, spreadRadius: -2)],
+    );
+Color selectedInk(Hf c) => c.dark ? const Color(0xFF12142B) : Colors.white;
+
+/// Γυαλάδα πάνω στα γεμάτα κουμπιά (φως από πάνω, σκιά κάτω)
+Widget _btnGloss(BuildContext context, Set<WidgetState> states, Widget? child) => DecoratedBox(
+      decoration: const ShapeDecoration(shape: StadiumBorder(), gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x40FFFFFF), Color(0x00FFFFFF), Color(0x26000000)])),
+      child: child,
+    );
+Widget _btnLight(BuildContext context, Set<WidgetState> states, Widget? child) => DecoratedBox(
+      decoration: const ShapeDecoration(shape: StadiumBorder(), gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x66FFFFFF), Color(0x00FFFFFF)], stops: [0, .6])),
+      child: child,
+    );
+
 extension HfX on BuildContext {
   Hf get hf => Theme.of(this).extension<Hf>()!;
 }
@@ -61,8 +78,8 @@ ThemeData buildTheme(Hf c, {bool still = false}) {
     splashFactory: still ? NoSplash.splashFactory : null,
     textTheme: base.textTheme.apply(bodyColor: c.ink, displayColor: c.ink),
     snackBarTheme: SnackBarThemeData(backgroundColor: c.dark ? const Color(0xFF262A4E) : c.ink, contentTextStyle: const TextStyle(fontFamily: 'Commissioner', fontSize: 15, color: Colors.white)),
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12), textStyle: const TextStyle(fontWeight: FontWeight.w700, fontFamily: 'Commissioner'))),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: const StadiumBorder(), foregroundColor: c.ink, side: BorderSide(color: c.line2), backgroundColor: c.btn, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), textStyle: const TextStyle(fontWeight: FontWeight.w600, fontFamily: 'Commissioner'))),
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12), textStyle: const TextStyle(fontWeight: FontWeight.w700, fontFamily: 'Commissioner'), elevation: 2, shadowColor: const Color(0x5928286E), backgroundBuilder: _btnGloss)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: const StadiumBorder(), foregroundColor: c.ink, side: BorderSide(color: c.line2), backgroundColor: c.btn, padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), textStyle: const TextStyle(fontWeight: FontWeight.w600, fontFamily: 'Commissioner'), elevation: 1, shadowColor: const Color(0x3328286E), backgroundBuilder: c.dark ? null : _btnLight)),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: c.brand, textStyle: const TextStyle(fontWeight: FontWeight.w700, fontFamily: 'Commissioner'))),
     dialogTheme: DialogThemeData(backgroundColor: c.dark ? const Color(0xFF171A33) : const Color(0xFFF6F7FE), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26))),
     inputDecorationTheme: InputDecorationTheme(
