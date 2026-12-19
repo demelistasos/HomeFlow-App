@@ -29,7 +29,7 @@ class FieldPage extends StatelessWidget {
     double run = 0;
     final ws = [for (final w in cur.ws) (w: w, run: run += numOf(w['hours']))].reversed.toList();
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
-      pageHead(context, const Text('🌱 Χωράφι'), [
+      pageHead(context, const GText('🌱 Χωράφι'), [
         smallBtn(context, '💧 Νέο πότισμα', () => openWater(context, app), primary: true),
         smallBtn(context, '💶 Πληρωμή ποτίσματος', () => openFieldPay(context, app), primary: true, color: c.exp),
         smallBtn(context, '📊 Excel', () => exportSummary(app)),

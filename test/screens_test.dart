@@ -18,6 +18,10 @@ import 'package:homeflow/ui/help_dialog.dart';
 Future<void> _fonts() async {
   final loader = FontLoader('Commissioner')..addFont(rootBundle.load('assets/fonts/Commissioner.ttf'));
   await loader.load();
+  // τα απλά εικονίδια (Material), για να φαίνονται στις εικόνες αντί για κουτάκια
+  try {
+    await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  } catch (_) {}
   // emoji από τα Windows, αν υπάρχουν (μόνο για να φαίνονται οι εικόνες)
   final emoji = File(r'C:\Windows\Fonts\seguiemj.ttf');
   if (emoji.existsSync()) {
@@ -114,7 +118,7 @@ void main() {
       ('acc-form', (t, app) async { app.hooks!.openP3('acc-edit', {'id': 'a1'}); }),
       ('pol-form', (t, app) async { app.go('recurring', tab: 'pol'); await t.pump(); await t.tap(find.text('+ Νέα ασφάλεια / τέλος')); }),
       ('pol-pay', (t, app) async { app.hooks!.openP3('pol-pay', {'id': 'pl1'}); }),
-      ('year-review', (t, app) async { app.go('year'); await t.pump(); await t.tap(find.text('✨ Απολογισμός έτους')); }),
+      ('year-review', (t, app) async { app.go('year'); await t.pump(); await t.tap(find.text('\uFFFC Απολογισμός έτους')); }),
       ('month-close', (t, app) async { app.db!.settings['closedMonth'] = '2026-10'; final r = app.db!.monthClose(); showMonthClose(app.navKey.currentContext!, app, r.sum!, r.more); }),
       ('help', (t, app) async { openHelp(app.navKey.currentContext!); }),
       ('help-topic', (t, app) async { openHelp(app.navKey.currentContext!, 14); }),

@@ -119,6 +119,8 @@ double _n(dynamic v) => (v as num).toDouble();
 
 /// Για σύγκριση: όλοι οι αριθμοί ως double με 6 δεκαδικά (το 5 και το 5.0 είναι ίδια)
 dynamic _nums(dynamic v) {
+  // το αόρατο σημάδι των εικονιδίων κατηγοριών (keepEmoji) δεν υπάρχει στο παλιό
+  if (v is String) return v.replaceAll('\u2060', '');
   if (v is num) return double.parse(v.toDouble().toStringAsFixed(6));
   if (v is Map) return {for (final e in v.entries) '${e.key}': _nums(e.value)};
   if (v is List) return v.map(_nums).toList();

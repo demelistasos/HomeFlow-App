@@ -110,11 +110,12 @@ class RentPage extends StatelessWidget {
         Text(last != null ? 'Τελευταία πληρωμή: ${eur(db.paidOf(last))} ${last['dayKnown'] == false ? 'τον' : 'στις'} ${dateLabel(last)}' : 'Δεν έχει καταγραφεί πληρωμή.', style: small),
         if (share != 100) Text('Μερίδιό μας ${jsNumS(share)}%: ${eur(db.currentRent(t) * share / 100)} τον μήνα', style: small),
         if (truthy(t['leaseEnd']) || truthy(t['adjust']))
-          Text([
-            if (truthy(t['leaseEnd'])) '📄 Συμβόλαιο ως ${d(strOf(t['leaseEnd']))}',
-            if (truthy(t['adjust'])) '📈 Αναπροσαρμογή ${d(strOf(t['adjust']))}',
-          ].join(' · '), style: small.copyWith(color: [strOf(t['leaseEnd']), strOf(t['adjust'])].any((x) => x.isNotEmpty && daysUntil(x) <= 30) ? c.exp : null)),
-        if (leftGone) Text('🚪 Αποχώρησε· τελευταίος μήνας ${ymLabel(strOf(t['end']))}. Κενό από ${ymLabel(addMonths(strOf(t['end']), 1))}.', style: small),
+          Text.rich(TextSpan(children: [
+            if (truthy(t['leaseEnd'])) gSpan('📄 Συμβόλαιο ως ${d(strOf(t['leaseEnd']))}'),
+            if (truthy(t['leaseEnd']) && truthy(t['adjust'])) const TextSpan(text: ' · '),
+            if (truthy(t['adjust'])) gSpan('📈 Αναπροσαρμογή ${d(strOf(t['adjust']))}'),
+          ]), style: small.copyWith(color: [strOf(t['leaseEnd']), strOf(t['adjust'])].any((x) => x.isNotEmpty && daysUntil(x) <= 30) ? c.exp : null)),
+        if (leftGone) GText('🚪 Αποχώρησε· τελευταίος μήνας ${ymLabel(strOf(t['end']))}. Κενό από ${ymLabel(addMonths(strOf(t['end']), 1))}.', style: small),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
           if (!(leftGone && led.balance <= 0.005)) smallBtn(context, '💶 Πληρωμή', () => payTenant(app, t), primary: true, color: c.inc),
@@ -222,7 +223,7 @@ class _DeclPanel extends StatelessWidget {
     return Panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 12, runSpacing: 8, alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          const Text('🧾 Ενοίκια για τη δήλωση', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const GText('🧾 Ενοίκια για τη δήλωση', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           yearNav(context, '$year', () { app.declYear--; app.refresh(); }, () { app.declYear++; app.refresh(); }),
         ]),
         const SizedBox(height: 10),
@@ -308,7 +309,7 @@ class _PowerPanel extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final p in db.powers) ChoiceChip(label: Text('⚡ ${p['name']}'), selected: p['id'] == cfg['id'], onSelected: (_) { app.powerId = strOf(p['id']); app.refresh(); }),
+          for (final p in db.powers) ChoiceChip(label: GText('⚡ ${p['name']}'), selected: p['id'] == cfg['id'], onSelected: (_) { app.powerId = strOf(p['id']); app.refresh(); }),
           ActionChip(
             label: const Text('+ Νέος επιμερισμός ΔΕΗ (άλλο ακίνητο)'),
             onPressed: () {

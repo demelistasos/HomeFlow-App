@@ -25,7 +25,7 @@ class PeoplePage extends StatelessWidget {
     final p = db.personById(app.personId);
     if (p != null) return _person(context, db, p);
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
-      pageHead(context, const Text('Οφειλές με άλλους'), [smallBtn(context, '+ Νέο πρόσωπο', () => openPersonForm(context, app), primary: true), smallBtn(context, '📊 Excel', () => exportSummary(app))]),
+      pageHead(context, const GText('Οφειλές με άλλους'), [smallBtn(context, '+ Νέο πρόσωπο', () => openPersonForm(context, app), primary: true), smallBtn(context, '📊 Excel', () => exportSummary(app))]),
       Panel(
         color: c.brandSoft,
         padding: const EdgeInsets.all(14),
@@ -113,7 +113,7 @@ class PeoplePage extends StatelessWidget {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SizedBox(height: 18),
       Text.rich(TextSpan(children: [
-        const TextSpan(text: '🔑 Ενοικιαστές με οφειλή  ', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        gSpan('🔑 Ενοικιαστές με οφειλή  ', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
         if (list.isNotEmpty) TextSpan(text: eur(tot), style: TextStyle(color: c.ink3, fontSize: 18)),
       ])),
       Padding(padding: const EdgeInsets.only(top: 2, bottom: 12), child: Text('Υπολογίζονται αυτόματα από τα «Ενοίκια». Οι πληρωμές καταχωρούνται με το κουμπί «💶 Πληρωμή» του ενοικιαστή.', style: TextStyle(color: c.ink3))),

@@ -2,6 +2,8 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'glyph.dart';
+export 'glyph.dart';
 
 import 'theme.dart';
 
@@ -64,7 +66,7 @@ class Panel extends StatelessWidget {
             child: title == null
                 ? child
                 : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    Text(title!, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.ink)),
+                    GText(title!, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: c.ink)),
                     const SizedBox(height: 10),
                     child,
                   ]),
@@ -129,7 +131,7 @@ class HfTabs extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      if (i.icon != null) Padding(padding: const EdgeInsets.only(right: 6), child: Text(i.icon!)),
+                      if (i.icon != null) Padding(padding: const EdgeInsets.only(right: 6), child: Glyph(i.icon!, size: 16, color: i.k == current ? c.ink : c.ink2)),
                       Text(i.label, style: TextStyle(fontWeight: i.k == current ? FontWeight.w800 : FontWeight.w600, color: i.k == current ? c.ink : c.ink2)),
                       if (i.count > 0)
                         Container(
@@ -171,7 +173,7 @@ class RowItem extends StatelessWidget {
         child: LayoutBuilder(builder: (ctx, bc) {
           final narrow = bc.maxWidth < 520;
           final main = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 36, child: Text(icon, style: const TextStyle(fontSize: 22))),
+            SizedBox(width: 36, child: Align(alignment: Alignment.topLeft, child: Glyph(icon, size: 22, color: c.ink2))),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 DefaultTextStyle.merge(style: TextStyle(fontSize: 16, color: c.ink), child: title),
@@ -198,7 +200,7 @@ class EmptyNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 18),
-        child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: context.hf.ink3, fontSize: 16)),
+        child: GText(text, textAlign: TextAlign.center, style: TextStyle(color: context.hf.ink3, fontSize: 16)),
       );
 }
 
@@ -207,8 +209,8 @@ Widget smallBtn(BuildContext context, String label, VoidCallback onPressed, {boo
   final c = context.hf;
   const pad = EdgeInsets.symmetric(horizontal: 12, vertical: 8);
   return primary
-      ? FilledButton(onPressed: onPressed, style: FilledButton.styleFrom(backgroundColor: color ?? c.brand, padding: pad, minimumSize: const Size(0, 36)), child: Text(label))
-      : OutlinedButton(onPressed: onPressed, style: OutlinedButton.styleFrom(padding: pad, minimumSize: const Size(0, 36)), child: Text(label));
+      ? FilledButton(onPressed: onPressed, style: FilledButton.styleFrom(backgroundColor: color ?? c.brand, padding: pad, minimumSize: const Size(0, 36)), child: GText(label))
+      : OutlinedButton(onPressed: onPressed, style: OutlinedButton.styleFrom(padding: pad, minimumSize: const Size(0, 36)), child: GText(label));
 }
 
 /// Επικεφαλίδα σελίδας: τίτλος αριστερά, κουμπιά δεξιά (στο κινητό από κάτω)
@@ -397,7 +399,7 @@ class NameText extends StatelessWidget {
         child: FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
-          child: Text(split(text, maxW, width), style: style, softWrap: false),
+          child: GText(split(text, maxW, width), style: style, softWrap: false),
         ),
       );
     });

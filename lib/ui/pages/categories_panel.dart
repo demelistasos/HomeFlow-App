@@ -139,7 +139,7 @@ class CategoriesPanel extends StatelessWidget {
                 if (ok == true && db.deleteCat(cat)) app.changed();
               },
               style: TextButton.styleFrom(foregroundColor: c.exp),
-              child: const Text('🗑 Διαγραφή'),
+              child: const GText('🗑 Διαγραφή'),
             ),
         ]),
       ),

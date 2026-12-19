@@ -86,7 +86,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                       r.snap != null
                           ? [
                               Text(shortDate(r.date)),
-                              const Text('📌 Καταχώρηση υπολοίπου'),
+                              const GText('📌 Καταχώρηση υπολοίπου'),
                               const Text(''),
                               Text(money(r.bal, cur), style: const TextStyle(fontWeight: FontWeight.w800)),
                               const SizedBox.shrink(),
@@ -688,9 +688,9 @@ Future<void> showMonthClose(BuildContext context, AppState app, CloseSummary x, 
                   await exportMonthPdf(app, x.y, x.m);
                 }
               },
-              child: const Text('📄 Άνοιγμα PDF'),
+              child: const GText('📄 Άνοιγμα PDF'),
             ),
-            if (isDesktop) OutlinedButton(onPressed: () => openDir(app.storage.monthsDir), child: const Text('📂 Μηνιαίες συνόψεις')),
+            if (isDesktop) OutlinedButton(onPressed: () => openDir(app.storage.monthsDir), child: const GText('📂 Μηνιαίες συνόψεις')),
           ]),
         ];
       },

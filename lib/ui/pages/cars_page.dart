@@ -35,7 +35,7 @@ class CarsPage extends StatelessWidget {
     if (car != null) return _car(context, db, car);
     final active = db.cars.where((x) => !truthy(x['sold'])).toList(), sold = db.cars.where((x) => truthy(x['sold'])).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
-      pageHead(context, const Text('Αυτοκίνητα'), [smallBtn(context, '+ Νέο αυτοκίνητο', () => openCarForm(context, app), primary: true), smallBtn(context, '📊 Excel', () => exportSummary(app))]),
+      pageHead(context, const GText('Αυτοκίνητα'), [smallBtn(context, '+ Νέο αυτοκίνητο', () => openCarForm(context, app), primary: true), smallBtn(context, '📊 Excel', () => exportSummary(app))]),
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Text('Καταχωρείτε τα χιλιόμετρα περίπου μία φορά τον μήνα και κάθε σέρβις μαζί με το επόμενο. Όταν πλησιάζει, εμφανίζεται υπενθύμιση στον «Μήνα».', style: TextStyle(color: c.ink3)),

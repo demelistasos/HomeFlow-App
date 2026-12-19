@@ -26,7 +26,7 @@ class _HelpDialogState extends State<_HelpDialog> {
     final t = topic == null ? null : helpTopics[topic!];
     return AlertDialog(
       title: Row(children: [
-        Expanded(child: Text(t == null ? '❓ Βοήθεια' : '${t.$1} ${t.$2}')),
+        Expanded(child: GText(t == null ? '❓ Βοήθεια' : '${t.$1} ${t.$2}')),
         IconButton(tooltip: 'Κλείσιμο', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
       ]),
       content: SizedBox(
@@ -68,7 +68,7 @@ class _HelpDialogState extends State<_HelpDialog> {
                       ]),
                     ),
                   const SizedBox(height: 6),
-                  OutlinedButton(onPressed: () => setState(() => topic = null), child: const Text('◀ Όλες οι ερωτήσεις')),
+                  OutlinedButton(onPressed: () => setState(() => topic = null), child: const GText('◀ Όλες οι ερωτήσεις')),
                 ]),
               ),
       ),

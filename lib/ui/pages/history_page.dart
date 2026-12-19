@@ -21,7 +21,7 @@ class HistoryPage extends StatelessWidget {
     final tab = items.any((i) => i.k == app.tabs['history']) ? app.tabs['history']! : 'table';
     final rev = rows.reversed.toList();
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
-      pageHead(context, const Text('Ιστορικό χρόνων'), [smallBtn(context, '📊 Excel', () => exportSummary(app))]),
+      pageHead(context, const GText('Ιστορικό χρόνων'), [smallBtn(context, '📊 Excel', () => exportSummary(app))]),
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('history', k)),
       if (tab == 'chart')
         Panel(

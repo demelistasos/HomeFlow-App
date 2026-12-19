@@ -56,7 +56,7 @@ class SettingsPage extends StatelessWidget {
     final c = context.hf;
     final pinCfg = app.pinCfg;
     final lockMin = pinCfg == null ? 0 : (pinCfg['autoLock'] == true ? (pinCfg['lockMin'] as num? ?? 15).toInt() : 0);
-    Widget chip(String label, bool sel, VoidCallback onTap) => ChoiceChip(label: Text(label), selected: sel, onSelected: (_) => onTap());
+    Widget chip(String label, bool sel, VoidCallback onTap) => ChoiceChip(label: GText(label), selected: sel, onSelected: (_) => onTap());
     return [
       Panel(
         title: '🎨 Εμφάνιση',
@@ -208,14 +208,14 @@ class SettingsPage extends StatelessWidget {
             ]),
             const SizedBox(height: 14),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              OutlinedButton(onPressed: app.lockNow, child: const Text('🔒 Κλείδωμα τώρα')),
+              OutlinedButton(onPressed: app.lockNow, child: const GText('🔒 Κλείδωμα τώρα')),
               OutlinedButton(onPressed: () => _pinDialog(context), child: const Text('Αλλαγή PIN')),
               OutlinedButton(onPressed: () => _pinOff(context), style: OutlinedButton.styleFrom(foregroundColor: c.exp), child: const Text('Αφαίρεση PIN')),
             ]),
           ] else ...[
             Text('Αν οριστεί, το HomeFlow θα ζητάει έναν 4ψήφιο αριθμό κάθε φορά που ανοίγει, ώστε να μη βλέπει κανείς άλλος τα οικονομικά σας.', style: TextStyle(color: c.ink3)),
             const SizedBox(height: 12),
-            FilledButton(onPressed: () => _pinDialog(context), child: const Text('🔒 Ορισμός PIN')),
+            FilledButton(onPressed: () => _pinDialog(context), child: const GText('🔒 Ορισμός PIN')),
           ],
         ]),
       ),
@@ -249,7 +249,7 @@ class SettingsPage extends StatelessWidget {
         TextField f(TextEditingController ctl, String l, {bool focus = false}) =>
             TextField(controller: ctl, autofocus: focus, obscureText: true, maxLength: 4, keyboardType: TextInputType.number, decoration: dec(l), style: const TextStyle(fontSize: 22, letterSpacing: 8));
         return AlertDialog(
-          title: Text(has ? '🔒 Αλλαγή PIN' : '🔒 Νέο PIN'),
+          title: GText(has ? '🔒 Αλλαγή PIN' : '🔒 Νέο PIN'),
           content: SizedBox(
             width: 380,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -277,7 +277,7 @@ class SettingsPage extends StatelessWidget {
       context: context, animationStyle: motionStyle(context),
       barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
-            title: const Text('🔒 Γράψτε αυτόν τον κωδικό σε χαρτί'),
+            title: const GText('🔒 Γράψτε αυτόν τον κωδικό σε χαρτί'),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Text('Αν ξεχάσετε το PIN, με αυτόν τον κωδικό ξεκλειδώνει το HomeFlow. Γράψτε τον και φυλάξτε τον σε ασφαλές σημείο.'),
               const SizedBox(height: 14),
@@ -307,7 +307,7 @@ class SettingsPage extends StatelessWidget {
           if (ctx.mounted) Navigator.pop(ctx);
         }
         return AlertDialog(
-          title: const Text('🔒 Αφαίρεση PIN'),
+          title: const GText('🔒 Αφαίρεση PIN'),
           content: TextField(controller: ctl, autofocus: true, obscureText: true, maxLength: 4, keyboardType: TextInputType.number, onSubmitted: (_) => ok(),
               decoration: InputDecoration(labelText: 'Για να αφαιρεθεί το PIN, γράψτε το τρέχον PIN', errorText: err, counterText: '')),
           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Ακύρωση')), FilledButton(onPressed: ok, child: const Text('Αφαίρεση'))],
@@ -369,11 +369,11 @@ class SettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            if (Platform.isWindows) OutlinedButton(onPressed: () => st.openFolder(st.dataDir), child: const Text('📂 Άνοιγμα φακέλου')),
+            if (Platform.isWindows) OutlinedButton(onPressed: () => st.openFolder(st.dataDir), child: const GText('📂 Άνοιγμα φακέλου')),
             if (isDesktop) OutlinedButton(onPressed: () => _changeFolder(context), child: const Text('Αλλαγή φακέλου…')),
-            OutlinedButton(onPressed: () => _export(context), child: const Text('💾 Αποθήκευση αντιγράφου…')),
-            OutlinedButton(onPressed: () => _import(context), child: const Text('📂 Άνοιγμα αρχείου HomeFlow…')),
-            OutlinedButton(onPressed: () => exportTx(app, app.db!.transactions, 'Όλες οι κινήσεις', 'HomeFlow-όλες-οι-κινήσεις.xlsx'), child: const Text('📊 Όλες οι κινήσεις για Excel')),
+            OutlinedButton(onPressed: () => _export(context), child: const GText('💾 Αποθήκευση αντιγράφου…')),
+            OutlinedButton(onPressed: () => _import(context), child: const GText('📂 Άνοιγμα αρχείου HomeFlow…')),
+            OutlinedButton(onPressed: () => exportTx(app, app.db!.transactions, 'Όλες οι κινήσεις', 'HomeFlow-όλες-οι-κινήσεις.xlsx'), child: const GText('📊 Όλες οι κινήσεις για Excel')),
           ]),
           if (truthy(s['importNote'])) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Εισαγωγή από ${truthy(s['importedFrom']) ? strOf(s['importedFrom']) : 'Excel'}. ${strOf(s['importNote'])}', style: TextStyle(color: c.ink3))),
         ]),
@@ -414,7 +414,7 @@ class SettingsPage extends StatelessWidget {
     final fresh = st?.last != null && DateTime.now().difference(DateTime.parse(st!.last!)).inDays < (kind == 'usb' ? 30 : 3);
     return RowItem(
       icon: icon,
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+      title: GText(title, style: const TextStyle(fontWeight: FontWeight.w700)),
       sub: st == null
           ? help
           : '${st.dir}\nΤελευταίο αντίγραφο: ${agoText(st.last)}${!st.present ? (kind == 'usb' ? ' · το USB δεν είναι συνδεδεμένο' : ' · ο φάκελος δεν βρέθηκε') : ''}',

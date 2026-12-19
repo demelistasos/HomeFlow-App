@@ -127,7 +127,7 @@ Widget _row(List<Widget> children) => Wrap(spacing: 20, runSpacing: 0, crossAxis
 
 Widget _dayBtn(BuildContext context, String date, ValueChanged<String> on, {String empty = 'Διαλέξτε…'}) => OutlinedButton(
       onPressed: () async { final d = await pickDay(context, date.isEmpty ? todayStr() : date); if (d != null) on(d); },
-      child: Text(date.isEmpty ? empty : '📅 ${shortDate(date)}'),
+      child: GText(date.isEmpty ? empty : '📅 ${shortDate(date)}'),
     );
 
 Widget _monthBtn(BuildContext context, String ym, ValueChanged<String> on, {String title = 'Διαλέξτε μήνα', String empty = 'Διαλέξτε…'}) => OutlinedButton(
@@ -801,7 +801,7 @@ Future<void> openCarForm(BuildContext context, AppState app, [J? car]) {
           fLabel(ctx, 'Φωτογραφία (προαιρετικά)'),
           Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             CarBadge(photo: d.photo, type: d.type, color: d.color, size: 64),
-            OutlinedButton(onPressed: () async { final p = await pickPhoto(app); if (p != null) set(() => d.photo = p); }, child: Text('📷 ${d.photo.isNotEmpty ? 'Άλλη φωτογραφία' : 'Επιλογή φωτογραφίας'}')),
+            OutlinedButton(onPressed: () async { final p = await pickPhoto(app); if (p != null) set(() => d.photo = p); }, child: GText('📷 ${d.photo.isNotEmpty ? 'Άλλη φωτογραφία' : 'Επιλογή φωτογραφίας'}')),
             if (d.photo.isNotEmpty) TextButton(onPressed: () => set(() => d.photo = ''), child: const Text('✕ Χωρίς φωτογραφία')),
           ]),
           fLabel(ctx, 'Είδος'),

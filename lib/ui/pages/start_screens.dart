@@ -18,8 +18,8 @@ class WelcomeScreen extends StatelessWidget {
     Widget big(String label, VoidCallback onTap, {bool primary = false}) => Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: primary
-              ? FilledButton(onPressed: onTap, style: FilledButton.styleFrom(padding: const EdgeInsets.all(18)), child: Text(label, style: const TextStyle(fontSize: 17)))
-              : OutlinedButton(onPressed: onTap, style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(18)), child: Text(label, style: const TextStyle(fontSize: 17))),
+              ? FilledButton(onPressed: onTap, style: FilledButton.styleFrom(padding: const EdgeInsets.all(18)), child: GText(label, style: const TextStyle(fontSize: 17)))
+              : OutlinedButton(onPressed: onTap, style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(18)), child: GText(label, style: const TextStyle(fontSize: 17))),
         );
     return Scaffold(
       body: SafeArea(
@@ -160,7 +160,7 @@ class _LockScreenState extends State<LockScreen> {
                   ),
                   SizedBox(height: 30, child: Center(child: Text(error, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700)))),
                   Row(mainAxisSize: MainAxisSize.min, children: [
-                    OutlinedButton(onPressed: () => setState(() { codeMode = false; error = ''; }), child: const Text('◀ Πίσω')),
+                    OutlinedButton(onPressed: () => setState(() { codeMode = false; error = ''; }), child: const GText('◀ Πίσω')),
                     const SizedBox(width: 10),
                     FilledButton(onPressed: busy ? null : _recover, child: Text(busy ? 'Έλεγχος…' : 'Ξεκλείδωμα')),
                   ]),

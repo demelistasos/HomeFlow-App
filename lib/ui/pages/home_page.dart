@@ -205,7 +205,7 @@ class HomePage extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: Text.rich(TextSpan(style: TextStyle(color: c.ink2, fontSize: 14), children: [
-        TextSpan(text: '📆 Έξοδα ${monthsGen[month - 1]} ${year - 1}: '),
+        gSpan('📆 Έξοδα ${monthsGen[month - 1]} ${year - 1}: '),
         TextSpan(text: eur(ly ?? 0), style: b),
         if (tE != 0) ...[const TextSpan(text: ' · φέτος '), chip(pct(tE, ly))],
         if (lyYtd != 0) ...[
@@ -230,7 +230,7 @@ class HomePage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(color: late ? c.expSoft : c.soft, borderRadius: BorderRadius.circular(14)),
         child: Row(children: [
-          Text(icon, style: const TextStyle(fontSize: 20)),
+          Glyph(icon, size: 20, color: c.ink2),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -505,7 +505,7 @@ class CalendarPanel extends StatelessWidget {
                       margin: const EdgeInsets.only(top: 2),
                       padding: const EdgeInsets.symmetric(horizontal: 4),
                       decoration: BoxDecoration(color: clsBg(e.cls), borderRadius: BorderRadius.circular(6)),
-                      child: Text('${e.icon} ${e.text}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: clsColor(e.cls), fontWeight: FontWeight.w600)),
+                      child: GText('${e.icon} ${e.text}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: clsColor(e.cls), fontWeight: FontWeight.w600)),
                     ),
                   if (list.length > 3) Text('+ ${list.length - 3} ακόμα', style: TextStyle(fontSize: 11, color: c.ink3)),
                 ]),
@@ -534,7 +534,7 @@ class CalendarPanel extends StatelessWidget {
     return Panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text.rich(TextSpan(children: [
-          const TextSpan(text: '🗓️ Ημερολόγιο πληρωμών ', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          gSpan('🗓️ Ημερολόγιο πληρωμών ', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           TextSpan(text: '${months[month - 1]} $year', style: TextStyle(fontSize: 18, color: c.ink3)),
         ])),
         const SizedBox(height: 6),
@@ -582,7 +582,7 @@ class CalendarPanel extends StatelessWidget {
     showDialog<void>(
       context: context, animationStyle: motionStyle(context),
       builder: (ctx) => AlertDialog(
-        title: Text('🗓️ ${weekdays[jsWeekday(dt)]} $d ${months[month - 1]}'),
+        title: GText('🗓️ ${weekdays[jsWeekday(dt)]} $d ${months[month - 1]}'),
         // τα κουμπιά χρησιμοποιούν το context της σελίδας: κλείνουν το παράθυρο και μετά κάνουν την ενέργεια
         content: SizedBox(width: 560, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [for (final e in list) _eventRow(context, e, clsColor)]))),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Κλείσιμο'))],
