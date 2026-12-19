@@ -49,8 +49,21 @@ class HomePage extends StatelessWidget {
     final attn = [...remAll.where((r) => r.cls == 'late'), ...remAll.where((r) => r.cls != 'late')].take(3).toList();
     final mName = months[month - 1];
 
-    final balanceCard = Panel(
-      color: bal < 0 ? c.expSoft : null,
+    final onDark = c.solid ? Hf.darkTheme.solidify() : Hf.darkTheme;
+    final balanceCard = Theme(
+     data: Theme.of(context).copyWith(extensions: [onDark]),
+     child: Builder(builder: (context) {
+      final c = context.hf;
+      return DefaultTextStyle.merge(
+       style: TextStyle(color: c.ink),
+       child: Panel(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: c.solid
+            ? [bal < 0 ? const Color(0xFF3B2142) : const Color(0xFF262A55), const Color(0xFF12142B)]
+            : [bal < 0 ? const Color(0xEB3B2142) : const Color(0xEB262A55), const Color(0xEB12142B)],
+      ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Υπόλοιπο ${monthsGen[month - 1]}', style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600)),
         FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
@@ -63,8 +76,8 @@ class HomePage extends StatelessWidget {
         ]),
         if (tI != 0 || tE != 0) ...[
           const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+          Sheen(
+            radius: 8,
             child: SizedBox(height: 10, child: Row(children: [
               Expanded(flex: (tI / (tI > tE ? tI : tE) * 1000).round().clamp(1, 1000), child: Container(color: c.inc)),
               const SizedBox(width: 3),
@@ -74,6 +87,8 @@ class HomePage extends StatelessWidget {
         ],
         _compareLine(context, db, year, month, tE, ytdE),
       ]),
+    ));
+     }),
     );
 
     final attnCard = Panel(
@@ -230,7 +245,7 @@ class HomePage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(color: late ? c.expSoft : c.soft, borderRadius: BorderRadius.circular(14)),
         child: Row(children: [
-          Glyph(icon, size: 20, color: c.ink2),
+          IconTile(icon, size: 32),
           const SizedBox(width: 10),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -278,8 +293,7 @@ class HomePage extends StatelessWidget {
                               if (ly != null) TextSpan(text: '  πέρσι ≈ ${eur0(ly)} τον μήνα${up ? ' ▲' : ''}', style: TextStyle(fontSize: 13, color: up ? c.exp : c.ink3)),
                             ])),
                             const SizedBox(height: 5),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(6),
+                            Sheen(
                               child: LinearProgressIndicator(value: (e.value / max).clamp(.02, 1), minHeight: 9, backgroundColor: c.track, color: _hex(strOf(cat['color']), c.ink3)),
                             ),
                           ]),

@@ -62,7 +62,11 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
     for (final p in t.widgetList<Panel>(find.byType(Panel))) {
       final box = t.widget<Container>(find.descendant(of: find.byWidget(p), matching: find.byType(Container)).first);
-      expect((box.decoration! as BoxDecoration).color!.a, 1.0);
+      final d = box.decoration! as BoxDecoration;
+      // η κάρτα του μήνα έχει διαβάθμιση αντί για χρώμα
+      for (final col in d.color != null ? [d.color!] : (d.gradient! as LinearGradient).colors) {
+        expect(col.a, 1.0);
+      }
     }
     app.go('settings', tab: 'general');
     await t.pump(const Duration(milliseconds: 400));

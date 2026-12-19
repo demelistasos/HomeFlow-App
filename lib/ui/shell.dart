@@ -157,7 +157,22 @@ class _HidingFab extends StatelessWidget {
             scale: hide ? 0 : 1,
             duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
             curve: Curves.easeOut,
-            child: FloatingActionButton(tooltip: 'Νέα κίνηση', onPressed: onPressed, child: const Icon(Icons.add_rounded, size: 32)),
+            child: DecoratedBox(
+              decoration: const ShapeDecoration(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18))),
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF8079FF), Color(0xFF5B52F0), Color(0xFF4338CA)]),
+                shadows: [BoxShadow(color: Color(0x734F46E5), offset: Offset(0, 8), blurRadius: 18, spreadRadius: -6)],
+              ),
+              child: FloatingActionButton(
+                tooltip: 'Νέα κίνηση',
+                onPressed: onPressed,
+                backgroundColor: Colors.transparent,
+                foregroundColor: Colors.white,
+                elevation: 0, focusElevation: 0, hoverElevation: 0, highlightElevation: 0,
+                shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(18))),
+                child: const Icon(Icons.add_rounded, size: 32),
+              ),
+            ),
           ),
         ),
       );
