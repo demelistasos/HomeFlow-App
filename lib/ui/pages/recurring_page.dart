@@ -122,7 +122,7 @@ class RecurringPage extends StatelessWidget {
     return Panel(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
-          const Text('🛡️ Ασφάλειες και τέλη', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          const GText('🛡️ Ασφάλειες και τέλη', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           smallBtn(context, '+ Νέα ασφάλεια / τέλος', () => openPolForm(context, app), primary: true),
         ]),
         Padding(

@@ -172,7 +172,7 @@ class _ListPageState extends State<ListPage> {
           TextSpan(text: strOf(t['note'])),
           if (t['planned'] == true) TextSpan(text: '  προγραμματισμένο', style: TextStyle(fontSize: 12, color: c.brand, fontWeight: FontWeight.w700)),
         ]), maxLines: 2, overflow: TextOverflow.ellipsis)),
-        td(Text(tn != null ? '🔑 ${tn['name']}' : strOf(t['person']), maxLines: 1, overflow: TextOverflow.ellipsis)),
+        td(GText(tn != null ? '🔑 ${tn['name']}' : strOf(t['person']), maxLines: 1, overflow: TextOverflow.ellipsis)),
         td(Text([strOf(t['method']), db.accLabel(acc)].where((x) => x.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis)),
         td(Text('${income ? '+' : '−'} ${eur(numOf(t['amount']))}', style: TextStyle(fontWeight: FontWeight.w800, color: income ? c.inc : c.exp, fontFeatures: const [FontFeature.tabularFigures()])), right: true),
       ];

@@ -138,17 +138,17 @@ class AttBlock extends StatelessWidget {
                     _ => remove(a),
                   },
                   itemBuilder: (_) => [
-                    const PopupMenuItem(value: 'open', child: Text('📂 Άνοιγμα')),
-                    const PopupMenuItem(value: 'replace', child: Text('🔄 Αντικατάσταση με νέο αρχείο')),
-                    if (Platform.isAndroid) const PopupMenuItem(value: 'photo', child: Text('📷 Αντικατάσταση με φωτογραφία')),
-                    const PopupMenuItem(value: 'remove', child: Text('🗑️ Αφαίρεση')),
+                    const PopupMenuItem(value: 'open', child: GText('📂 Άνοιγμα')),
+                    const PopupMenuItem(value: 'replace', child: GText('🔄 Αντικατάσταση με νέο αρχείο')),
+                    if (Platform.isAndroid) const PopupMenuItem(value: 'photo', child: GText('📷 Αντικατάσταση με φωτογραφία')),
+                    const PopupMenuItem(value: 'remove', child: GText('🗑️ Αφαίρεση')),
                   ],
                 ),
               ]),
             ),
           ),
         OutlinedButton(onPressed: add, child: Text(addLabel)),
-        if (Platform.isAndroid) OutlinedButton(onPressed: () => add(camera: true), child: const Text('📷 Φωτογραφία')),
+        if (Platform.isAndroid) OutlinedButton(onPressed: () => add(camera: true), child: const GText('📷 Φωτογραφία')),
       ]);
   }
 }

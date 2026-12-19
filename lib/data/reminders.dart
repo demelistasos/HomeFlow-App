@@ -1,5 +1,6 @@
 // HomeFlow · «Να θυμηθώ» και ημερολόγιο πληρωμών (αντίστοιχο των reminders.js, calendar.js, backup.js)
 import '../core/format.dart';
+import '../core/emoji.dart';
 import 'db.dart';
 import 'model.dart';
 
@@ -181,7 +182,7 @@ extension Reminders on Db {
       const goYear = Act('📅 Έτος', 'goto-page', {'page': 'year'});
       if (over.isNotEmpty && over.length <= 3) {
         for (final o in over) {
-          out.add(Reminder(sort: 45, cls: o.pct > 100 ? 'late' : 'wait', icon: strOf(o.c['icon']),
+          out.add(Reminder(sort: 45, cls: o.pct > 100 ? 'late' : 'wait', icon: keepEmoji + strOf(o.c['icon']),
               text: '${o.c['name']}: ${o.pct > 100 ? 'πάνω από την πρόβλεψη' : 'στο ${o.pct}% της πρόβλεψης'}', sub: '${eur(o.sp)} από ${eur(numOf(o.c['budget']))} για το $y', acts: [goYear]));
         }
       } else if (over.isNotEmpty) {
@@ -231,7 +232,7 @@ extension Reminders on Db {
     }
     final td = todayStr();
     for (final t in transactions.where((t) => t['planned'] == true && strOf(t['date']).substring(0, 7) == s)) {
-      add(t['dayKnown'] == false ? '$s-01' : strOf(t['date']), CalEvent(catIcon(t['categoryId']), catName(t['categoryId']), numOf(t['amount']), strOf(t['type']),
+      add(t['dayKnown'] == false ? '$s-01' : strOf(t['date']), CalEvent(keepEmoji + catIcon(t['categoryId']), catName(t['categoryId']), numOf(t['amount']), strOf(t['type']),
           lt(strOf(t['date']), td) ? 'late' : 'wait', 2, Act('✓ Καταχώρηση', 'confirm-planned', {'id': t['id']}, true)));
     }
     for (final n in notes) {

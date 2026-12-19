@@ -83,7 +83,7 @@ class TaxPage extends StatelessWidget {
         Row(children: [
           Expanded(
             child: Text.rich(TextSpan(children: [
-              TextSpan(text: '🏛️ ${t['name']} – ${t['person']}  ', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+              gSpan('🏛️ ${t['name']} – ${t['person']}  ', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
               TextSpan(text: '$pd από ${inst.length} δόσεις πληρωμένες${rest != 0 ? ' · μένουν ${eur(rest)}' : ' · εξοφλήθηκε ✓'}', style: TextStyle(color: c.ink3)),
             ])),
           ),

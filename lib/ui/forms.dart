@@ -61,7 +61,7 @@ Future<bool> confirmBox(BuildContext context, String title, {String body = '', S
   final r = await showDialog<bool>(
     context: context, animationStyle: motionStyle(context),
     builder: (ctx) => AlertDialog(
-      title: Text(title),
+      title: GText(title),
       content: body.isEmpty ? null : Text(body),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Όχι')),
@@ -91,7 +91,7 @@ class HfChip extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: small ? 10 : 14, vertical: small ? 5 : 8),
-          child: Text(label, style: TextStyle(fontSize: small ? 13.5 : 15, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? c.ink : c.ink2)),
+          child: GText(label, style: TextStyle(fontSize: small ? 13.5 : 15, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? c.ink : c.ink2)),
         ),
       ),
     );
@@ -100,11 +100,11 @@ class HfChip extends StatelessWidget {
 
 Widget _label(BuildContext context, String text) => Padding(
       padding: const EdgeInsets.only(top: 16, bottom: 8),
-      child: Text(text, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: context.hf.ink)),
+      child: GText(text, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: context.hf.ink)),
     );
 
 Widget _hint(BuildContext context, String text, {Color? color}) =>
-    Padding(padding: const EdgeInsets.only(top: 6), child: Text(text, style: TextStyle(fontSize: 13.5, color: color ?? context.hf.ink3)));
+    Padding(padding: const EdgeInsets.only(top: 6), child: GText(text, style: TextStyle(fontSize: 13.5, color: color ?? context.hf.ink3)));
 
 /// Πλέγμα κατηγοριών
 class CatGrid extends StatelessWidget {
@@ -227,7 +227,7 @@ Widget _head(BuildContext context, String title, Color col, List<Widget> actions
     color: col.withValues(alpha: c.dark ? .28 : .12),
     padding: const EdgeInsets.fromLTRB(20, 12, 10, 12),
     child: Row(children: [
-      Expanded(child: Text(title, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: c.ink))),
+      Expanded(child: GText(title, style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: c.ink))),
       ...actions,
     ]),
   );
@@ -440,7 +440,7 @@ class _TxFormState extends State<TxForm> {
       const SizedBox(height: 16),
       TextField(
         controller: noteCtl,
-        decoration: const InputDecoration(hintText: '✏️ Σημείωση (προαιρετικά) – π.χ. λαϊκή, φαρμακείο'),
+        decoration: const InputDecoration(prefixIcon: Icon(Icons.edit_rounded, size: 20), hintText: 'Σημείωση (προαιρετικά) – π.χ. λαϊκή, φαρμακείο'),
         onSubmitted: (_) => _save(),
       ),
       if (notes.isNotEmpty)
@@ -483,7 +483,7 @@ class _TxFormState extends State<TxForm> {
           controlAffinity: ListTileControlAffinity.leading,
           value: f.planned,
           onChanged: (v) => setState(() => f.planned = v == true),
-          title: const Text('⏳ Προγραμματισμένο (δεν έχει πραγματοποιηθεί)'),
+          title: const GText('⏳ Προγραμματισμένο (δεν έχει πραγματοποιηθεί)'),
         ),
         if (f.id == null && f.recurringId.isEmpty && f.tenantId.isEmpty)
           CheckboxListTile(
@@ -491,7 +491,7 @@ class _TxFormState extends State<TxForm> {
             controlAffinity: ListTileControlAffinity.leading,
             value: f.makeRecurring,
             onChanged: (v) => setState(() => f.makeRecurring = v == true),
-            title: const Text('🔁 Επανάληψη κάθε μήνα (πάγιο)'),
+            title: const GText('🔁 Επανάληψη κάθε μήνα (πάγιο)'),
           ),
       ],
       if (error.isNotEmpty) _errorBox(context, error),
@@ -713,7 +713,7 @@ class _NoteFormState extends State<NoteForm> {
             Wrap(spacing: 24, runSpacing: 4, children: [
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _label(context, 'Ημερομηνία'),
-                OutlinedButton(onPressed: () async { final d = await pickDay(context, date); if (d != null) setState(() => date = d); }, child: Text('📅 ${shortDate(date)}')),
+                OutlinedButton(onPressed: () async { final d = await pickDay(context, date); if (d != null) setState(() => date = d); }, child: GText('📅 ${shortDate(date)}')),
               ]),
               SizedBox(
                 width: 200,

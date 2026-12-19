@@ -50,7 +50,7 @@ Future<void> _ask(BuildContext context, AppState app) async {
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Αργότερα')),
-        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('⬇️ Ενημέρωση τώρα')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const GText('⬇️ Ενημέρωση τώρα')),
       ],
     ),
   );
@@ -84,7 +84,7 @@ class UpdateBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: LayoutBuilder(builder: (context, bc) {
           final info = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('🔄 ', style: TextStyle(fontSize: 18)),
+            const GText('🔄 ', style: TextStyle(fontSize: 18)),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(
@@ -98,7 +98,7 @@ class UpdateBar extends StatelessWidget {
           final buttons = <Widget>[
             if (busy && st == 'progress') SizedBox(width: 120, child: LinearProgressIndicator(value: app.updPct / 100)),
             if (!busy) ...[
-              FilledButton(onPressed: () => _ask(context, app), child: Text(Platform.isWindows && app.update!.canAutoWindows ? '⬇️ Ενημέρωση τώρα' : '⬇️ Κατέβασμα')),
+              FilledButton(onPressed: () => _ask(context, app), child: GText(Platform.isWindows && app.update!.canAutoWindows ? '⬇️ Ενημέρωση τώρα' : '⬇️ Κατέβασμα')),
               const SizedBox(width: 8),
               TextButton(onPressed: () { app.updLater = true; app.refresh(); }, child: const Text('Αργότερα')),
             ],
@@ -144,7 +144,7 @@ class VersionPanelBody extends StatelessWidget {
               if (!File(log.file).existsSync()) log('έκδοση $appVersion: δεν έχει γίνει ακόμα καμία ενημέρωση');
               await openFile(log.file);
             },
-            child: const Text('📝 Ημερολόγιο ενημερώσεων'),
+            child: const GText('📝 Ημερολόγιο ενημερώσεων'),
           ),
         OutlinedButton(
           onPressed: () async {
@@ -155,7 +155,7 @@ class VersionPanelBody extends StatelessWidget {
             }
             await openFile(f.path); // στο κινητό ανοίγει «Κοινοποίηση», για να το στείλετε
           },
-          child: const Text('🐞 Ημερολόγιο σφαλμάτων'),
+          child: const GText('🐞 Ημερολόγιο σφαλμάτων'),
         ),
         if (Platform.isWindows)
           OutlinedButton(
@@ -163,7 +163,7 @@ class VersionPanelBody extends StatelessWidget {
               final n = await fixShortcuts(app.updLog);
               app.toast(n > 0 ? 'Οι συντομεύσεις ανανεώθηκαν ($n).' : 'Δεν βρέθηκαν συντομεύσεις για ανανέωση.');
             },
-            child: const Text('🔧 Διόρθωση συντομεύσεων'),
+            child: const GText('🔧 Διόρθωση συντομεύσεων'),
           ),
         if (app.updStatus.isNotEmpty) Text(app.update != null && app.updStatus == 'available' ? 'Υπάρχει νέα έκδοση: ${app.update!.version}' : updStatusText(app), style: TextStyle(color: c.ink3)),
       ]),

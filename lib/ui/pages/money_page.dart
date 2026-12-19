@@ -89,7 +89,7 @@ class MoneyPage extends StatelessWidget {
           value: usd0(t.usd),
           subWidget: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
             Text('Ισοτιμία: 1 € = ${'${db.usdPerEur}'.replaceAll('.', ',')} \$', style: TextStyle(color: c.ink3, fontSize: 14)),
-            TextButton(onPressed: () => openRate(context, app), child: const Text('✎ αλλαγή')),
+            TextButton(onPressed: () => openRate(context, app), child: const GText('✎ αλλαγή')),
           ]),
         ),
       ]),
@@ -181,7 +181,7 @@ class MoneyPage extends StatelessWidget {
           color: c.brandSoft,
           padding: const EdgeInsets.all(14),
           child: Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            const Text('💵 Παρακολούθηση μετρητών: δημιουργήστε λογαριασμό για το πορτοφόλι.'),
+            const GText('💵 Παρακολούθηση μετρητών: δημιουργήστε λογαριασμό για το πορτοφόλι.'),
             smallBtn(context, '+ Λογαριασμός «Μετρητά»', () => newCashAccount(context, app), primary: true),
           ]),
         ),
@@ -204,7 +204,7 @@ class MoneyPage extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(children: [
-                const SizedBox(width: 30, child: Text('🏦', style: TextStyle(fontSize: 18))),
+                const SizedBox(width: 30, child: GText('🏦', style: TextStyle(fontSize: 18))),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text(e.key, style: const TextStyle(fontWeight: FontWeight.w600)),
@@ -246,7 +246,7 @@ class MoneyPage extends StatelessWidget {
     final cur = strOf(a['currency']);
     final mat = strOf(a['maturity']);
     final parts = <InlineSpan>[
-      if (mat.isNotEmpty) TextSpan(text: '⏰ λήγει ${shortDate(mat)}', style: TextStyle(fontWeight: FontWeight.w800, color: daysUntil(mat) <= 7 ? c.exp : null)),
+      if (mat.isNotEmpty) gSpan('⏰ λήγει ${shortDate(mat)}', style: TextStyle(fontWeight: FontWeight.w800, color: daysUntil(mat) <= 7 ? c.exp : null)),
       if (truthy(a['owner'])) TextSpan(text: strOf(a['owner'])),
       if (d.lb != null) TextSpan(text: 'ενημ. ${shortDate(d.lb!.date)}'),
       if (d.prev != null && d.diff.abs() > 0.005)

@@ -36,7 +36,7 @@ void main() {
     app.go('settings');
     app.setTab('settings', 'general');
     await tester.pump(const Duration(milliseconds: 500));
-    final title = find.text('🧩 Εμφάνιση και σειρά σελίδων');
+    final title = find.text('\uFFFC Εμφάνιση και σειρά σελίδων');
     await tester.scrollUntilVisible(find.text('Χωράφι'), 200, scrollable: find.byType(Scrollable).first);
     await tester.pump(const Duration(milliseconds: 300));
     expect(title, findsOneWidget);

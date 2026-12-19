@@ -99,7 +99,8 @@ class _SearchPaletteState extends State<SearchPalette> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
             child: Row(children: [
-              SizedBox(width: 34, child: Text(r.icon, style: const TextStyle(fontSize: 20))),
+              SizedBox(width: 34, // οι σελίδες με απλό εικονίδιο· κατηγορίες και κινήσεις κρατούν το emoji τους
+              child: r.group == 'Σελίδες και ενέργειες' ? Glyph(r.icon, size: 20, color: c.ink2) : Text(r.icon, style: const TextStyle(fontSize: 20))),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(r.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
