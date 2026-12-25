@@ -1,0 +1,86 @@
+# HomeFlow (Flutter) · Χτίσιμο για Mac, iPhone και iPad (σε Mac του GitHub)
+# Δεν βγάζει έκδοση: ελέγχει ότι χτίζεται και ότι ανοίγει, και κρατάει το αποτέλεσμα στα Artifacts για 7 μέρες.
+# Χωρίς λογαριασμό Apple: η εφαρμογή του Mac έχει τοπική υπογραφή· του iPhone χτίζεται μόνο για προσομοιωτή.
+name: Apple
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.3
+  HF_VERSION: 0.2.${{ github.run_number }}
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Flutter
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: xcodebuild -version && flutter --version && flutter pub get
+      - name: Έλεγχοι σε Mac
+        run: flutter test $(ls test/*_test.dart | grep -v screens_test)
+      - name: Χτίσιμο
+        run: flutter build macos --release --build-name=$HF_VERSION --dart-define=HF_VERSION=$HF_VERSION
+      - name: Ανοίγει;
+        run: |
+          app=build/macos/Build/Products/Release/HomeFlow.app
+          codesign --verify --deep "$app"
+          "$app/Contents/MacOS/HomeFlow" > run.log 2>&1 &
+          pid=$!
+          sleep 20
+          screencapture -x mac.png || true
+          cat run.log
+          kill -0 $pid || { echo "::error::Η εφαρμογή έκλεισε μόνη της"; exit 1; }
+          kill $pid
+          ditto -c -k --keepParent "$app" "HomeFlow-Mac.zip"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: HomeFlow-Mac
+          retention-days: 7
+          path: |
+            HomeFlow-Mac.zip
+            mac.png
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - name: Flutter
+        run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version && flutter pub get
+      - name: Χτίσιμο για συσκευή (χωρίς υπογραφή)
+        run: flutter build ios --release --no-codesign --build-name=$HF_VERSION --dart-define=HF_VERSION=$HF_VERSION
+      - name: Χτίσιμο για προσομοιωτή
+        run: flutter build ios --simulator --debug
+      - name: Ανοίγει σε iPhone και iPad;
+        run: |
+          for kind in iPhone iPad; do
+            id=$(xcrun simctl list devices available | grep "$kind" | head -1 | grep -oE '[0-9A-F-]{36}')
+            [ -n "$id" ] || { echo "::error::Δεν βρέθηκε προσομοιωτής $kind"; exit 1; }
+            xcrun simctl boot "$id" || true
+            xcrun simctl bootstatus "$id" -b
+            xcrun simctl install "$id" build/ios/iphonesimulator/Runner.app
+            xcrun simctl launch "$id" com.demelistasos.homeflow
+            sleep 25
+            xcrun simctl io "$id" screenshot "$kind.png"
+            xcrun simctl spawn "$id" launchctl list | grep com.demelistasos.homeflow || { echo "::error::Η εφαρμογή έκλεισε μόνη της στο $kind"; exit 1; }
+            xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ios-screens
+          retention-days: 7
+          path: '*.png'

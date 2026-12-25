@@ -6,6 +6,7 @@ import 'attach.dart';
 import 'package:flutter/services.dart';
 
 import '../app/state.dart';
+import '../core/keys.dart';
 import '../core/format.dart';
 import '../data/db.dart';
 import '../data/model.dart';
@@ -779,7 +780,7 @@ class _FormShellState extends State<FormShell> {
     final c = context.hf;
     final col = widget.color ?? c.brand;
     return CallbackShortcuts(
-      bindings: {if (widget.onSave != null) const SingleActivator(LogicalKeyboardKey.enter, control: true): _save},
+      bindings: {if (widget.onSave != null) cmdKey(LogicalKeyboardKey.enter): _save},
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         _head(context, widget.title, col, [IconButton(tooltip: 'Κλείσιμο (Esc)', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close_rounded))]),
         Flexible(

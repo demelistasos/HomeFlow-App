@@ -5,6 +5,7 @@ import 'exports.dart';
 import 'package:flutter/services.dart';
 
 import '../app/state.dart';
+import '../core/keys.dart';
 import '../data/tx.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -114,7 +115,7 @@ class _SearchPaletteState extends State<SearchPalette> {
                   margin: const EdgeInsets.only(left: 8),
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(border: Border.all(color: c.line2), borderRadius: BorderRadius.circular(6)),
-                  child: Text(r.kbd, style: TextStyle(fontSize: 12, color: c.ink3)),
+                  child: Text(keyText(r.kbd), style: TextStyle(fontSize: 12, color: c.ink3)),
                 ),
             ]),
           ),
@@ -141,7 +142,7 @@ class _SearchPaletteState extends State<SearchPalette> {
         Container(
           decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
           padding: const EdgeInsets.all(10),
-          child: Text('↑ ↓ για επιλογή · Enter για άνοιγμα · Esc για κλείσιμο · Ctrl+K ανοίγει την αναζήτηση από παντού', textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: c.ink3)),
+          child: Text(keyText('↑ ↓ για επιλογή · Enter για άνοιγμα · Esc για κλείσιμο · Ctrl+K ανοίγει την αναζήτηση από παντού'), textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, color: c.ink3)),
         ),
       ]),
     );

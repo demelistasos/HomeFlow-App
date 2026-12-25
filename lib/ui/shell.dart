@@ -7,6 +7,7 @@ import 'exports.dart';
 import 'package:flutter/services.dart';
 
 import '../app/state.dart';
+import '../core/keys.dart';
 import 'pages/cars_page.dart';
 import 'pages/field_page.dart';
 import 'pages/history_page.dart';
@@ -35,14 +36,14 @@ class Shell extends StatelessWidget {
     final page = _page(context);
     final body = Column(children: [UpdateBar(app: app), Expanded(child: page)]);
     final shortcuts = <ShortcutActivator, VoidCallback>{
-      const SingleActivator(LogicalKeyboardKey.keyE, control: true): () => _newTx(context, 'expense'),
-      const SingleActivator(LogicalKeyboardKey.keyI, control: true): () => _newTx(context, 'income'),
-      const SingleActivator(LogicalKeyboardKey.keyK, control: true): () => openSearchPalette(context, app),
+      cmdKey(LogicalKeyboardKey.keyE): () => _newTx(context, 'expense'),
+      cmdKey(LogicalKeyboardKey.keyI): () => _newTx(context, 'income'),
+      cmdKey(LogicalKeyboardKey.keyK): () => openSearchPalette(context, app),
       const SingleActivator(LogicalKeyboardKey.f1): () => openHelp(context),
-      const SingleActivator(LogicalKeyboardKey.keyP, control: true): () => exportSummary(app),
+      cmdKey(LogicalKeyboardKey.keyP): () => exportSummary(app),
       for (var i = 0; i < 9 && i < app.shownPages.length - 1; i++)
-        SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i), control: true): () => app.go(app.shownPages[i].key),
-      const SingleActivator(LogicalKeyboardKey.digit0, control: true): () => app.go('settings'),
+        cmdKey(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i)): () => app.go(app.shownPages[i].key),
+      cmdKey(LogicalKeyboardKey.digit0): () => app.go('settings'),
     };
     return CallbackShortcuts(
       bindings: shortcuts,
@@ -205,7 +206,7 @@ class _Sidebar extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: () => openSearchPalette(context, app),
             icon: const Icon(Icons.search_rounded, size: 20),
-            label: Row(children: [const Text('Αναζήτηση'), const Spacer(), Text('Ctrl K', style: TextStyle(fontSize: 12, color: c.ink3))]),
+            label: Row(children: [const Text('Αναζήτηση'), const Spacer(), Text(keyText('Ctrl K'), style: TextStyle(fontSize: 12, color: c.ink3))]),
           ),
           const SizedBox(height: 8),
           Expanded(
@@ -237,7 +238,7 @@ class _Sidebar extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           onTap: () => app.go(p.key),
           child: Tooltip(
-            message: p.key == 'settings' ? 'Ctrl+0' : i < 9 ? 'Ctrl+${i + 1}' : '',
+            message: keyText(p.key == 'settings' ? 'Ctrl+0' : i < 9 ? 'Ctrl+${i + 1}' : ''),
             waitDuration: const Duration(milliseconds: 700),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),

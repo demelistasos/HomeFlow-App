@@ -43,7 +43,7 @@ Future<bool> _confirmRemove(BuildContext context) async =>
       context: context, animationStyle: motionStyle(context),
       builder: (ctx) => AlertDialog(
         title: const Text('Να αφαιρεθεί αυτό το αρχείο;'),
-        content: Text(Platform.isWindows ? 'Θα πάει στον Κάδο ανακύκλωσης.' : 'Θα διαγραφεί από το κινητό.'),
+        content: Text(Platform.isWindows ? 'Θα πάει στον Κάδο ανακύκλωσης.' : 'Θα διαγραφεί από αυτή τη συσκευή.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ακύρωση')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Αφαίρεση')),
@@ -140,7 +140,7 @@ class AttBlock extends StatelessWidget {
                   itemBuilder: (_) => [
                     const PopupMenuItem(value: 'open', child: GText('📂 Άνοιγμα')),
                     const PopupMenuItem(value: 'replace', child: GText('🔄 Αντικατάσταση με νέο αρχείο')),
-                    if (Platform.isAndroid) const PopupMenuItem(value: 'photo', child: GText('📷 Αντικατάσταση με φωτογραφία')),
+                    if (Platform.isAndroid || Platform.isIOS) const PopupMenuItem(value: 'photo', child: GText('📷 Αντικατάσταση με φωτογραφία')),
                     const PopupMenuItem(value: 'remove', child: GText('🗑️ Αφαίρεση')),
                   ],
                 ),
@@ -148,7 +148,7 @@ class AttBlock extends StatelessWidget {
             ),
           ),
         OutlinedButton(onPressed: add, child: Text(addLabel)),
-        if (Platform.isAndroid) OutlinedButton(onPressed: () => add(camera: true), child: const GText('📷 Φωτογραφία')),
+        if (Platform.isAndroid || Platform.isIOS) OutlinedButton(onPressed: () => add(camera: true), child: const GText('📷 Φωτογραφία')),
       ]);
   }
 }

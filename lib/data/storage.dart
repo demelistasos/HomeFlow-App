@@ -239,6 +239,7 @@ class Storage {
 
   Future<void> openFolder(String dir) async {
     if (Platform.isWindows) await Process.run('explorer', [dir]);
+    if (Platform.isMacOS) await Process.run('open', [dir]);
   }
 
   // ---------- συνημμένα (φάκελος «Συνημμένα» δίπλα στα δεδομένα, όπως στο παλιό) ----------

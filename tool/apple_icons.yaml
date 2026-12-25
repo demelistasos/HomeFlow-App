@@ -1,0 +1,10 @@
+# Εικονίδια Apple: dart run flutter_launcher_icons -f tool/apple_icons.yaml
+# Το iOS θέλει γεμάτο τετράγωνο χωρίς διαφάνεια (tool/logo-ios.png)· στρογγυλεύει μόνο του τις γωνίες.
+flutter_launcher_icons:
+  android: false
+  ios: true
+  image_path_ios: "tool/logo-ios.png"
+  remove_alpha_ios: true
+  macos:
+    generate: true
+    image_path: "assets/logo.png"

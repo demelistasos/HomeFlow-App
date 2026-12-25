@@ -128,12 +128,14 @@ class VersionPanelBody extends StatelessWidget {
         Platform.isWindows
             ? 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα στο πάνω μέρος. Η ενημέρωση γίνεται μόνο όταν πατήσετε «Ενημέρωση τώρα»: '
                 'το HomeFlow κατεβάζει τη νέα έκδοση, ελέγχει ότι κατέβηκε σωστά, κλείνει και ξανανοίγει μόνο του. Τα στοιχεία σας δεν αλλάζουν.'
+            : Platform.isIOS || Platform.isMacOS
+            ? 'Στις συσκευές Apple η νέα έκδοση δεν έρχεται ακόμα μόνη της: εγκαθίσταται από το Mac. Τα στοιχεία σας δεν αλλάζουν.'
             : 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα στο πάνω μέρος με κουμπί «Κατέβασμα». Ανοίγει τη σελίδα της έκδοσης για να εγκαταστήσετε το νέο αρχείο. Τα στοιχεία σας δεν αλλάζουν.',
         style: TextStyle(color: c.ink3),
       ),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        OutlinedButton(
+        if (!Platform.isIOS && !Platform.isMacOS) OutlinedButton(
           onPressed: AppState.updatesEnabled ? () => app.checkUpdates(manual: true) : () => app.toast('Δοκιμαστική λειτουργία: δεν ελέγχεται.'),
           child: const Text('Έλεγχος για νέα έκδοση'),
         ),

@@ -1,4 +1,4 @@
-// HomeFlow · Ειδοποιήσεις στο κινητό (Android) για πληρωμές, δόσεις και υπενθυμίσεις
+// HomeFlow · Ειδοποιήσεις στο κινητό (Android, iPhone, iPad) για πληρωμές, δόσεις και υπενθυμίσεις
 // Κάθε φορά που ανοίγει η εφαρμογή ή αλλάζει κάτι, ξαναπρογραμματίζονται οι ειδοποιήσεις των επόμενων 45 ημερών.
 import 'dart:async';
 import 'dart:io';
@@ -19,7 +19,10 @@ class Notifier {
   bool _ready = false;
   Timer? _debounce;
 
-  static bool get supported => Platform.isAndroid;
+  static bool get supported => Platform.isAndroid || Platform.isIOS;
+
+  /// Το iOS κρατάει ως 64 προγραμματισμένες ειδοποιήσεις· οι πιο κοντινές μπαίνουν πρώτες
+  static const maxPending = 60;
 
   Future<void> _init() async {
     if (_ready) return;
@@ -29,7 +32,7 @@ class Notifier {
     } catch (_) {
       tz.setLocalLocation(tz.getLocation('Europe/Athens'));
     }
-    await _plugin.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+    await _plugin.initialize(settings: const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher'), iOS: DarwinInitializationSettings()));
     await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
     _ready = true;
   }
@@ -49,6 +52,7 @@ class Notifier {
       const details = NotificationDetails(
         android: AndroidNotificationDetails('payments', 'Πληρωμές και υπενθυμίσεις',
             channelDescription: 'Τι πληρώνεται σήμερα και τις επόμενες μέρες', importance: Importance.defaultImportance, styleInformation: BigTextStyleInformation('')),
+        iOS: DarwinNotificationDetails(),
       );
       final nowTz = tz.TZDateTime.now(tz.local);
       var id = 1;
@@ -57,6 +61,7 @@ class Notifier {
         final d = parseDay(n.day);
         for (final t in times) {
           final at = tz.TZDateTime(tz.local, d.year, d.month, d.day, int.parse(t.substring(0, 2)), int.parse(t.substring(3)));
+          if (Platform.isIOS && id > maxPending) return;
           if (at.isBefore(nowTz)) continue; // η ώρα πέρασε: έχει ήδη βγει (ή φαίνεται στις «Υπενθυμίσεις»)
           await _plugin.zonedSchedule(id: id++, scheduledDate: at, notificationDetails: details, androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle, title: n.title, body: n.body);
         }

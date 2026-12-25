@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/help.dart';
+import '../core/keys.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -64,7 +65,7 @@ class _HelpDialogState extends State<_HelpDialog> {
                           decoration: BoxDecoration(color: c.brandSoft, shape: BoxShape.circle),
                           child: Text('${i + 1}', style: TextStyle(fontWeight: FontWeight.w800, color: c.brand)),
                         ),
-                        Expanded(child: Padding(padding: const EdgeInsets.only(top: 3), child: Text(t.$3[i], style: const TextStyle(fontSize: 16, height: 1.35)))),
+                        Expanded(child: Padding(padding: const EdgeInsets.only(top: 3), child: Text(keyText(t.$3[i]), style: const TextStyle(fontSize: 16, height: 1.35)))),
                       ]),
                     ),
                   const SizedBox(height: 6),

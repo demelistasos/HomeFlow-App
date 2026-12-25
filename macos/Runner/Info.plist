@@ -4,6 +4,17 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>el</string>
+		<string>en</string>
+	</array>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Εκεί κρατάει το HomeFlow το αρχείο με τα στοιχεία σας.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Για να αποθηκεύει το HomeFlow αρχεία στον φάκελο που διαλέξατε.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Για το δεύτερο αντίγραφο ασφαλείας σε USB.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIconFile</key>

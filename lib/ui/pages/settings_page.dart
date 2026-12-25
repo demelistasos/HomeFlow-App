@@ -190,7 +190,7 @@ class SettingsPage extends StatelessWidget {
           ]);
         }),
       ),
-      if (Platform.isAndroid)
+      if (Platform.isAndroid || Platform.isIOS)
         Panel(
           title: '🔔 Ειδοποιήσεις',
           child: NoticePanelBody(app: app),
@@ -363,13 +363,13 @@ class SettingsPage extends StatelessWidget {
             isDesktop
                 ? 'Αυτή η δοκιμαστική έκδοση έχει δικό της φάκελο, για να μην αγγίζει ποτέ το αρχείο του παλιού HomeFlow. '
                     'Κάθε μέρα κρατιέται αντίγραφο στον φάκελο «$backupDirName» (τα τελευταία $keepBackups).'
-                : 'Τα δεδομένα είναι μόνο σε αυτό το κινητό. Κάθε μέρα κρατιέται αντίγραφο (τα τελευταία $keepBackups). '
+                : 'Τα δεδομένα είναι μόνο σε αυτή τη συσκευή. Κάθε μέρα κρατιέται αντίγραφο (τα τελευταία $keepBackups). '
                     'Για αντίγραφο σε άλλη θέση, πατήστε «Αποθήκευση αντιγράφου».',
             style: TextStyle(color: c.ink3),
           ),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            if (Platform.isWindows) OutlinedButton(onPressed: () => st.openFolder(st.dataDir), child: const GText('📂 Άνοιγμα φακέλου')),
+            if (Platform.isWindows || Platform.isMacOS) OutlinedButton(onPressed: () => st.openFolder(st.dataDir), child: const GText('📂 Άνοιγμα φακέλου')),
             if (isDesktop) OutlinedButton(onPressed: () => _changeFolder(context), child: const Text('Αλλαγή φακέλου…')),
             OutlinedButton(onPressed: () => _export(context), child: const GText('💾 Αποθήκευση αντιγράφου…')),
             OutlinedButton(onPressed: () => _import(context), child: const GText('📂 Άνοιγμα αρχείου HomeFlow…')),
@@ -423,7 +423,7 @@ class SettingsPage extends StatelessWidget {
           ? [smallBtn(context, kind == 'usb' ? 'Διαλέξτε το USB' : 'Διαλέξτε φάκελο', () => _chooseExtra(context, kind), primary: true)]
           : [
               smallBtn(context, '🛟 Αντίγραφο τώρα', () => app.run(Act('', 'bk-now', {'k': kind})), primary: true),
-              if (Platform.isWindows) smallBtn(context, '📂 Άνοιγμα', () => app.storage.openFolder(p.join(st.dir, extraDirName))),
+              if (Platform.isWindows || Platform.isMacOS) smallBtn(context, '📂 Άνοιγμα', () => app.storage.openFolder(p.join(st.dir, extraDirName))),
               smallBtn(context, 'Αλλαγή', () => _chooseExtra(context, kind)),
               smallBtn(context, 'Αφαίρεση', () => _removeExtra(context, kind)),
             ],

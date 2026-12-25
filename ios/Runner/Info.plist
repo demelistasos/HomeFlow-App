@@ -6,6 +6,17 @@
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>el</string>
+		<string>en</string>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Για να φωτογραφίζετε αποδείξεις και έγγραφα και να τα επισυνάπτετε στις κινήσεις σας.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Για να επισυνάπτετε φωτογραφίες από αποδείξεις και έγγραφα.</string>
 	<key>CFBundleDisplayName</key>
 	<string>HomeFlow</string>
 	<key>CFBundleExecutable</key>
