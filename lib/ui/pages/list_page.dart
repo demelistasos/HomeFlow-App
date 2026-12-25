@@ -62,16 +62,28 @@ class _ListPageState extends State<ListPage> {
     final shown = sorted.take(f.limit).toList();
     final ym = '${f.year != 0 ? f.year : 'όλα'}${f.month != 0 ? '-${pad(f.month)}' : ''}';
 
-    Widget dd<T>(T value, List<(T, String)> items, ValueChanged<T> on, String tip) => Tooltip(
+    Widget dd<T>(T value, List<(T, String)> items, ValueChanged<T> on, String tip, {bool fill = false}) => Tooltip(
           message: tip,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(color: c.btn, borderRadius: BorderRadius.circular(14), border: Border.all(color: c.line2)),
             child: DropdownButtonHideUnderline(
-              child: DropdownButton<T>(value: value, items: [for (final (v, l) in items) DropdownMenuItem(value: v, child: Text(l))], onChanged: (v) { if (v != null) on(v); }),
+              child: DropdownButton<T>(value: value, isExpanded: fill, items: [for (final (v, l) in items) DropdownMenuItem(value: v, child: Text(l))], onChanged: (v) { if (v != null) on(v); }),
             ),
           ),
         );
+
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    final prevM = IconButton(tooltip: 'Προηγούμενος μήνας', onPressed: () => _set(() {
+      if (f.year == 0) f.year = now.year;
+      if (f.month == 0) { f.month = 12; f.year--; } else if (f.month == 1) { f.month = 12; f.year--; } else { f.month--; }
+    }), icon: const Icon(Icons.chevron_left_rounded));
+    final nextM = IconButton(tooltip: 'Επόμενος μήνας', onPressed: () => _set(() {
+      if (f.year == 0) f.year = now.year;
+      if (f.month == 0 || f.month == 12) { f.month = 1; f.year++; } else { f.month++; }
+    }), icon: const Icon(Icons.chevron_right_rounded));
+    final yearDd = dd<int>(f.year, [for (final y in years) (y, '$y'), (0, 'Όλες οι χρονιές')], (v) => _set(() => f.year = v), 'Χρονιά');
+    final monthDd = dd<int>(f.month, [(0, 'Όλοι οι μήνες'), for (var i = 1; i <= 12; i++) (i, months[i - 1])], (v) => _set(() => f.month = v), 'Μήνας', fill: narrow);
 
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
@@ -87,17 +99,10 @@ class _ListPageState extends State<ListPage> {
         current: f.type,
         onSelect: (k) => _set(() { f.type = k; f.cat = ''; app.tabs['list'] = k; }),
       ),
+      // στο κινητό: ‹ μήνας › μαζί σε μία γραμμή, και η χρονιά από κάτω
+      if (narrow) Padding(padding: const EdgeInsets.only(bottom: 8), child: Row(children: [prevM, const SizedBox(width: 8), Expanded(child: monthDd), const SizedBox(width: 8), nextM])),
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        IconButton(tooltip: 'Προηγούμενος μήνας', onPressed: () => _set(() {
-          if (f.year == 0) f.year = now.year;
-          if (f.month == 0) { f.month = 12; f.year--; } else if (f.month == 1) { f.month = 12; f.year--; } else { f.month--; }
-        }), icon: const Icon(Icons.chevron_left_rounded)),
-        dd<int>(f.year, [for (final y in years) (y, '$y'), (0, 'Όλες οι χρονιές')], (v) => _set(() => f.year = v), 'Χρονιά'),
-        dd<int>(f.month, [(0, 'Όλοι οι μήνες'), for (var i = 1; i <= 12; i++) (i, months[i - 1])], (v) => _set(() => f.month = v), 'Μήνας'),
-        IconButton(tooltip: 'Επόμενος μήνας', onPressed: () => _set(() {
-          if (f.year == 0) f.year = now.year;
-          if (f.month == 0 || f.month == 12) { f.month = 1; f.year++; } else { f.month++; }
-        }), icon: const Icon(Icons.chevron_right_rounded)),
+        if (narrow) yearDd else ...[prevM, yearDd, monthDd, nextM],
         smallBtn(context, 'Σήμερα', () => _set(() { f.year = now.year; f.month = now.month; })),
         dd<String>(f.cat, [('', 'Όλες οι κατηγορίες'), for (final x in cats) (strOf(x['id']), '${x['icon']} ${x['name']}')], (v) => _set(() => f.cat = v), 'Κατηγορία'),
         SizedBox(

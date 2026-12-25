@@ -217,14 +217,34 @@ Widget calcHint(BuildContext context, String raw) {
   return isFormula(raw) ? _hint(context, '= ${eur(amt)}', color: context.hf.ink) : const SizedBox.shrink();
 }
 
-Widget _errorBox(BuildContext context, String err) {
-  final c = context.hf;
-  return Container(
-    margin: const EdgeInsets.only(top: 14),
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(color: c.expSoft, borderRadius: BorderRadius.circular(14), border: Border.all(color: c.exp.withValues(alpha: .5))),
-    child: Text(err, style: TextStyle(color: c.exp, fontWeight: FontWeight.w800)),
-  );
+Widget _errorBox(BuildContext context, String err) => _ErrorBox(err);
+
+/// Μήνυμα λάθους φόρμας. Μόλις βγει, η φόρμα κυλάει ως εκεί: στο κινητό έμενε κρυμμένο πιο κάτω.
+class _ErrorBox extends StatefulWidget {
+  const _ErrorBox(this.err);
+  final String err;
+  @override
+  State<_ErrorBox> createState() => _ErrorBoxState();
+}
+
+class _ErrorBoxState extends State<_ErrorBox> {
+  void _show() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Scrollable.ensureVisible(context, alignment: 1, duration: const Duration(milliseconds: 200));
+      });
+  @override
+  void initState() { super.initState(); _show(); }
+  @override
+  void didUpdateWidget(_ErrorBox old) { super.didUpdateWidget(old); if (old.err != widget.err) _show(); }
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return Container(
+      margin: const EdgeInsets.only(top: 14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: c.expSoft, borderRadius: BorderRadius.circular(14), border: Border.all(color: c.exp.withValues(alpha: .5))),
+      child: Text(widget.err, style: TextStyle(color: c.exp, fontWeight: FontWeight.w800)),
+    );
+  }
 }
 
 Widget _head(BuildContext context, String title, Color col, List<Widget> actions) {
@@ -500,7 +520,6 @@ class _TxFormState extends State<TxForm> {
             title: const GText('🔁 Επανάληψη κάθε μήνα (πάγιο)'),
           ),
       ],
-      if (error.isNotEmpty) _errorBox(context, error),
     ];
 
     return PopScope(
@@ -513,6 +532,8 @@ class _TxFormState extends State<TxForm> {
           IconButton(tooltip: 'Κλείσιμο (Esc)', onPressed: _close, icon: const Icon(Icons.close_rounded)),
         ]),
         Flexible(child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: body))),
+        // πάνω από τα κουμπιά, έξω από την κύλιση: φαίνεται πάντα, και με ανοιχτό πληκτρολόγιο
+        if (error.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 10), child: _errorBox(context, error)),
         Container(
           decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),

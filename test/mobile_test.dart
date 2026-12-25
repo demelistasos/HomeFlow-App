@@ -10,6 +10,7 @@ import 'package:homeflow/app/state.dart';
 import 'package:homeflow/core/format.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/main.dart';
+import 'package:homeflow/ui/theme.dart';
 import 'package:homeflow/ui/widgets.dart';
 
 void main() {
@@ -145,5 +146,51 @@ void main() {
     app.hooks!.openTx('expense');
     await t.pump(const Duration(milliseconds: 500));
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('κάρτα: το γυαλί πιάνει όλο το πλάτος της, χωρίς σκιά που περισσεύει', (t) async {
+    await t.pumpWidget(MaterialApp(theme: buildTheme(Hf.light), home: const Scaffold(body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Panel(child: Text('μικρό'))]))));
+    final glass = find.descendant(of: find.byType(Panel), matching: find.byType(BackdropFilter));
+    final inner = find.descendant(of: find.byType(Panel), matching: find.byType(Container)).first;
+    expect(t.getSize(inner), t.getSize(glass));
+  });
+
+  testWidgets('επιλεγμένη καρτέλα: το «−» έχει το χρώμα του κειμένου της', (t) async {
+    await open(t, 'recurring');
+    await t.tap(find.text('Πάγια έξοδα'));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(t.widget<Text>(find.text('−')).style!.color, t.widget<Text>(find.text('Πάγια έξοδα')).style!.color);
+  });
+
+  testWidgets('Κινήσεις στο κινητό: τα βέλη του μήνα στην ίδια γραμμή', (t) async {
+    for (final size in const [Size(402, 874), Size(360, 740)]) {
+      for (final scale in [1.0, 1.15, 1.3]) {
+        await open(t, 'list', size: size, scale: scale);
+        final a = t.getCenter(find.byTooltip('Προηγούμενος μήνας')), b = t.getCenter(find.byTooltip('Επόμενος μήνας'));
+        expect(b.dy, a.dy, reason: '$size ×$scale');
+        expect(b.dx, greaterThan(a.dx));
+      }
+    }
+  });
+
+  testWidgets('φόρμες στο κινητό: το μήνυμα λάθους φαίνεται αμέσως, χωρίς κύλιση', (t) async {
+    final app = await open(t, 'recurring', size: const Size(402, 874), scale: 1.15);
+    Future<void> check(String save, String part) async {
+      await t.tap(find.text(save).hitTestable().last);
+      await t.pumpAndSettle();
+      final msg = find.textContaining(part);
+      expect(msg, findsOneWidget, reason: save);
+      expect(msg.hitTestable(), findsOneWidget, reason: save);
+    }
+    await t.tap(find.text('+ Πάγιο έξοδο'));
+    await t.pumpAndSettle();
+    await check('✓ Αποθήκευση', 'Γράψτε ένα ποσό');
+    await t.tap(find.byTooltip('Κλείσιμο (Esc)'));
+    await t.pumpAndSettle();
+    app.hooks!.openTx('expense');
+    await t.pumpAndSettle();
+    await check('✓ Αποθήκευση', 'Γράψτε ένα ποσό');
+    await t.enterText(find.byType(TextField).first, '10');
+    await check('✓ Αποθήκευση', 'Διαλέξτε κατηγορία');
   });
 }

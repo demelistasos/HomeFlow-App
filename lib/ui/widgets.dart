@@ -61,7 +61,8 @@ class Panel extends StatelessWidget {
           child: BackdropFilter(
             enabled: !c.solid,
             filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-            child: Stack(children: [
+            // passthrough: το γυαλί πιάνει όλο το πλάτος της κάρτας (αλλιώς περισσεύει η σκιά)
+            child: Stack(fit: StackFit.passthrough, children: [
               Container(
                 padding: padding,
                 decoration: BoxDecoration(

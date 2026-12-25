@@ -99,7 +99,7 @@ class Glyph extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ic = glyphIcon(emoji);
-    if (ic == null) return Text(emoji, style: TextStyle(fontSize: size));
+    if (ic == null) return Text(emoji, style: TextStyle(fontSize: size, color: color)); // το χρώμα πιάνει μόνο τα απλά σύμβολα (−, +)
     return Icon(ic, size: size + 2, color: color ?? DefaultTextStyle.of(context).style.color);
   }
 }
