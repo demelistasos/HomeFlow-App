@@ -433,6 +433,10 @@ foreach ($d in $dirs) { if (-not (Test-Path -LiteralPath $d)) { continue }
   foreach ($f in Get-ChildItem -LiteralPath $d -Filter *.lnk) { if ($f.FullName -eq (Join-Path $start 'NIKOnomy.lnk')) { continue }
     $t = $ws.CreateShortcut($f.FullName).TargetPath
     if ((Split-Path $t -Leaf) -match '^homeflow[^\\/]*\.exe$' -or ($t -match 'homeflow' -and $t -match '\.παλιό')) { Fix $f.FullName } } }
+# στην επιφάνεια εργασίας αλλάζει και το όνομα της συντόμευσης (όχι στις καρφιτσωμένες, γιατί ξεκαρφιτσώνονται)
+$desk = [Environment]::GetFolderPath('Desktop'); $new = Join-Path $desk 'NIKOnomy.lnk'
+foreach ($f in @(Get-ChildItem -LiteralPath $desk -Filter '*.lnk')) {
+  if ($f.BaseName -match '^homeflow' -and $ws.CreateShortcut($f.FullName).TargetPath -eq $exe -and -not (Test-Path -LiteralPath $new)) { Rename-Item -LiteralPath $f.FullName -NewName 'NIKOnomy.lnk' } }
 Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden
 Write-Output $n
 ''';
