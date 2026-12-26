@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Το φόντο της εφαρμογής (bg στο lib/ui/theme.dart), για να μην αναβοσβήνει άλλο χρώμα πριν το άνοιγμα -->
+    <color name="launch_bg">#E9ECFA</color>
+</resources>
