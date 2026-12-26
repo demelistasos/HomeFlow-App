@@ -60,7 +60,7 @@ Future<void> exportMonthPdf(AppState app, [int? year, int? month]) async {
     app.toast('Δεν φτιάχτηκε το PDF: $e');
     return;
   }
-  final r = await saveAndOpen(bytes, 'HomeFlow ${months[m - 1]} $y.pdf', ext: 'pdf', dialogTitle: 'Αποθήκευση PDF');
+  final r = await saveAndOpen(bytes, 'NIKOnomy ${months[m - 1]} $y.pdf', ext: 'pdf', dialogTitle: 'Αποθήκευση PDF');
   _report(app, r, 'Αποθηκεύτηκε: ${r.path}');
 }
 

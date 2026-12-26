@@ -10,6 +10,7 @@ import 'app/state.dart';
 import 'app/updater.dart';
 import 'data/storage.dart';
 import 'ui/forms.dart';
+import 'ui/opening.dart';
 import 'ui/pages/start_screens.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -28,12 +29,15 @@ Future<void> main(List<String> args) async {
   installErrorLog(storage.configDir);
   final app = AppState(storage);
   await app.init();
-  runApp(HomeFlowApp(app: app));
+  runApp(HomeFlowApp(app: app, opening: true));
 }
 
 class HomeFlowApp extends StatefulWidget {
-  const HomeFlowApp({super.key, required this.app});
+  const HomeFlowApp({super.key, required this.app, this.opening = false});
   final AppState app;
+
+  /// Η κίνηση με το λογότυπο στο ξεκίνημα
+  final bool opening;
   @override
   State<HomeFlowApp> createState() => _HomeFlowAppState();
 }
@@ -69,7 +73,7 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
         final still = app.reduceMotion || MediaQuery.maybeDisableAnimationsOf(context) == true;
         final mode = pref == 'dark' ? ThemeMode.dark : pref == 'auto' ? ThemeMode.system : ThemeMode.light;
         return MaterialApp(
-          title: 'HomeFlow',
+          title: 'NIKOnomy',
           debugShowCheckedModeBanner: false,
           scaffoldMessengerKey: app.messenger,
           navigatorKey: app.navKey,
@@ -90,7 +94,7 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
               onPointerSignal: (_) => app.activity(),
               child: MediaQuery(
                 data: mq.copyWith(textScaler: TextScaler.linear(scale * mq.textScaler.scale(1)), disableAnimations: mq.disableAnimations || app.reduceMotion),
-                child: GlassBackground(child: child!),
+                child: GlassBackground(child: widget.opening ? Opening(child: child!) : child!),
               ),
             );
           },

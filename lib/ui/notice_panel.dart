@@ -57,7 +57,7 @@ class NoticePanelBody extends StatelessWidget {
           if (times.length < maxNoticeTimes) OutlinedButton(onPressed: () => _pick(context), child: const Text('+ Νέα ώρα')),
         ]),
         const SizedBox(height: 8),
-        Text('Πατήστε μια ώρα για να την αλλάξετε. Ό,τι έχει ήδη πληρωθεί δεν ξαναεμφανίζεται.${Platform.isAndroid ? ' Το Android μπορεί να καθυστερήσει την ειδοποίηση λίγα λεπτά.' : ' Ανοίγετε το HomeFlow πού και πού, για να προγραμματίζονται και οι επόμενες.'}', style: TextStyle(color: c.ink3, fontSize: 13.5)),
+        Text('Πατήστε μια ώρα για να την αλλάξετε. Ό,τι έχει ήδη πληρωθεί δεν ξαναεμφανίζεται.${Platform.isAndroid ? ' Το Android μπορεί να καθυστερήσει την ειδοποίηση λίγα λεπτά.' : ' Ανοίγετε το NIKOnomy πού και πού, για να προγραμματίζονται και οι επόμενες.'}', style: TextStyle(color: c.ink3, fontSize: 13.5)),
       ],
     ]);
   }

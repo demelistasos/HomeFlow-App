@@ -20,7 +20,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (cmd.find(L"--homeflow-finish-update") == std::wstring::npos) {
     HANDLE single = ::CreateMutexW(nullptr, TRUE, L"Local\\HomeFlowSingleInstance");
     if (single != nullptr && ::GetLastError() == ERROR_ALREADY_EXISTS) {
-      HWND other = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"HomeFlow");
+      HWND other = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"NIKOnomy");
+      // μπορεί να είναι ανοιχτή έκδοση με το παλιό όνομα
+      if (other == nullptr) other = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"HomeFlow");
       if (other != nullptr) {
         if (::IsIconic(other)) ::ShowWindow(other, SW_RESTORE);
         ::SetForegroundWindow(other);
@@ -43,7 +45,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"HomeFlow", origin, size)) {
+  if (!window.Create(L"NIKOnomy", origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);

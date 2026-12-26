@@ -130,7 +130,7 @@ XC? xd(String? s) {
 
 List<List<Object?>> xHeadRows(String title, [String? sub]) => [
       [XC(title, 'title')],
-      [XC(sub == null || sub.isEmpty ? 'HomeFlow · ${shortDate(todayStr())}' : sub, 'sub')],
+      [XC(sub == null || sub.isEmpty ? 'NIKOnomy · ${shortDate(todayStr())}' : sub, 'sub')],
       [],
     ];
 
@@ -151,7 +151,7 @@ String attIcon(String n) {
 String attFileName(String name, String rand) => '${DateTime.now().toIso8601String().substring(0, 10)}_${rand}_${name.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')}';
 
 /// Όνομα του PDF ενός μήνα στον φάκελο «Μηνιαίες συνόψεις»
-String monthPdfName(String s) => 'HomeFlow $s ${months[int.parse(s.substring(5)) - 1]}.pdf';
+String monthPdfName(String s) => 'NIKOnomy $s ${months[int.parse(s.substring(5)) - 1]}.pdf';
 
 extension Phase5 on Db {
   // ---------- σύνοψη μήνα ----------
@@ -460,7 +460,7 @@ extension Phase5 on Db {
       final rows = xHeadRows('Ιστορικό χρόνων');
       rows.add(['Χρονιά', 'Έσοδα', 'Έξοδα', 'Διαφορά', 'Πηγή'].map(xh).toList());
       for (final r in historyRows()) {
-        rows.add([xn(r.y), xm(r.i), xm(r.e), r.i != null && r.e != null ? xmz(r.i! - r.e!) : null, r.src == 'Excel' ? 'Σύνολα από το παλιό Excel' : 'Καταχωρήσεις HomeFlow']);
+        rows.add([xn(r.y), xm(r.i), xm(r.e), r.i != null && r.e != null ? xmz(r.i! - r.e!) : null, r.src == 'Excel' ? 'Σύνολα από το παλιό Excel' : 'Καταχωρήσεις NIKOnomy']);
       }
       sheets.add(XSheet('Ιστορικό', rows, [9, 15, 15, 15, 30], freeze: 4, key: 'history'));
     }
@@ -468,7 +468,7 @@ extension Phase5 on Db {
     final key = focus == 'rent' && declTab ? 'decl' : (want[focus] ?? 'home');
     final idx = sheets.indexWhere((s) => s.key == key);
     for (var i = 0; i < sheets.length; i++) { sheets[i].active = i == (idx < 0 ? 0 : idx); }
-    return XBook('HomeFlow $year', sheets);
+    return XBook('NIKOnomy $year', sheets);
   }
 
   /// Μία λίστα κινήσεων σε Excel (ένα φύλλο)

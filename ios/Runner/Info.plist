@@ -18,7 +18,7 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Για να επισυνάπτετε φωτογραφίες από αποδείξεις και έγγραφα.</string>
 	<key>CFBundleDisplayName</key>
-	<string>HomeFlow</string>
+	<string>NIKOnomy</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -26,7 +26,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>HomeFlow</string>
+	<string>NIKOnomy</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

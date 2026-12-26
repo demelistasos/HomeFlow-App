@@ -197,8 +197,8 @@ class _Sidebar extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('HomeFlow', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-                Text('Έσοδα & έξοδα σπιτιού', style: TextStyle(fontSize: 12.5, color: c.ink3)),
+                const Wordmark(size: 20),
+                Text('Όλα τα οικονομικά σας σε τάξη', style: TextStyle(fontSize: 12.5, color: c.ink3)),
               ]),
             ),
           ]),

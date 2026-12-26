@@ -13,6 +13,8 @@ const _exact = {
   'Πληρώσαμε': 'Πληρωμή', 'Χρήματα': 'Λογαριασμοί',
 };
 const _part = {
+  // το νέο όνομα της εφαρμογής (26/12/2026)
+  'HomeFlow': 'NIKOnomy',
   // μηνύματα ελέγχου
   'Γράψτε τι είναι (π.χ. ΕΝΦΙΑ).': 'Γράψτε το είδος της οφειλής (π.χ. ΕΝΦΙΑ).',
   'Γράψτε πόσες δόσεις.': 'Γράψτε τον αριθμό των δόσεων.', 'Γράψτε πόσες ώρες.': 'Γράψτε τις ώρες.', 'Γράψτε τι έγινε.': 'Γράψτε τις εργασίες.',
@@ -43,7 +45,7 @@ dynamic reword(dynamic x, [Map<String, String> ctx = const {}]) {
     };
     return <dynamic>[for (final v in x) reword(v, c)];
   }
-  if (x is! String) return x;
+  if (x is! String || x == 'HomeFlow') return x; // σκέτο «HomeFlow»: σήμανση μέσα στα δεδομένα, δεν αλλάζει
   var s = x;
   if (s.startsWith('<?xml')) {
     final tax = s.contains('>Οφειλή<') && s.contains('>Δόση<');

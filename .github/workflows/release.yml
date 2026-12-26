@@ -140,5 +140,5 @@ jobs:
           cat notes.md
           gh release create "v${HF_VERSION}" HomeFlow-* SHA256SUMS.txt \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
-            --title "HomeFlow ${HF_VERSION}" \
+            --title "NIKOnomy ${HF_VERSION}" \
             --notes-file notes.md

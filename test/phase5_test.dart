@@ -179,7 +179,7 @@ void main() {
     expect(db.attOwner('tenant', t['id'] as String), same2(t));
     expect(db.attOwner('tx', db.transactions.first['id'] as String), same2(db.transactions.first));
     expect(db.attOwner('xyz', 'a'), isNull);
-    expect(monthPdfName('2026-11'), 'HomeFlow 2026-11 Νοέμβριος.pdf');
+    expect(monthPdfName('2026-11'), 'NIKOnomy 2026-11 Νοέμβριος.pdf');
   });
 }
 
