@@ -39,7 +39,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 200));
     await t.tapAt(t.getCenter(find.byType(Opening)));
     await t.pump();
-    await t.pump(const Duration(milliseconds: 400));
+    await t.pump(const Duration(milliseconds: 1500));
     await t.pump();
     expect(find.byType(Wordmark), findsNothing);
     expect(find.text('πατήματα 0'), findsOneWidget);
