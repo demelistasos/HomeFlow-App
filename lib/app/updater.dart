@@ -426,13 +426,17 @@ $exe = $env:HF_EXE; $ws = New-Object -ComObject WScript.Shell; $n = 0
 $start = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
 $dirs = @([Environment]::GetFolderPath('Desktop'), $start, (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'), (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu'))
 function Fix($lnk) { $s = $ws.CreateShortcut($lnk); $s.TargetPath = $exe; $s.WorkingDirectory = (Split-Path $exe); $s.IconLocation = "$exe,0"; $s.Description = 'NIKOnomy – όλα τα οικονομικά σας σε τάξη'; $s.Save(); $script:n++ }
+# Δική μας είναι μόνο όποια συντόμευση ανοίγει ΑΥΤΗ την εφαρμογή ή ένα HomeFlow που δεν υπάρχει πια.
+# Αν στον υπολογιστή υπάρχει και άλλο HomeFlow (π.χ. το παλιό), οι συντομεύσεις του δεν αλλάζουν.
+function Ours($t) { if (-not $t) { return $false }
+  if ($t -eq $exe -or $t.StartsWith((Split-Path $exe) + '.παλιό\', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+  return ((Split-Path $t -Leaf) -match '^homeflow[^\\/]*\.exe$' -and -not (Test-Path -LiteralPath $t)) }
 Fix (Join-Path $start 'NIKOnomy.lnk')
 $oldLnk = Join-Path $start 'HomeFlow.lnk'
-if ((Test-Path -LiteralPath $oldLnk) -and (Split-Path $ws.CreateShortcut($oldLnk).TargetPath -Leaf) -match '^homeflow[^\\/]*\.exe$') { Remove-Item -LiteralPath $oldLnk }
+if ((Test-Path -LiteralPath $oldLnk) -and (Ours $ws.CreateShortcut($oldLnk).TargetPath)) { Remove-Item -LiteralPath $oldLnk }
 foreach ($d in $dirs) { if (-not (Test-Path -LiteralPath $d)) { continue }
   foreach ($f in Get-ChildItem -LiteralPath $d -Filter *.lnk) { if ($f.FullName -eq (Join-Path $start 'NIKOnomy.lnk')) { continue }
-    $t = $ws.CreateShortcut($f.FullName).TargetPath
-    if ((Split-Path $t -Leaf) -match '^homeflow[^\\/]*\.exe$' -or ($t -match 'homeflow' -and $t -match '\.παλιό')) { Fix $f.FullName } } }
+    if (Ours $ws.CreateShortcut($f.FullName).TargetPath) { Fix $f.FullName } } }
 # στην επιφάνεια εργασίας αλλάζει και το όνομα της συντόμευσης (όχι στις καρφιτσωμένες, γιατί ξεκαρφιτσώνονται)
 $desk = [Environment]::GetFolderPath('Desktop'); $new = Join-Path $desk 'NIKOnomy.lnk'
 foreach ($f in @(Get-ChildItem -LiteralPath $desk -Filter '*.lnk')) {
