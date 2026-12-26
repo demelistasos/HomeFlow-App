@@ -19,7 +19,7 @@ String updStatusText(AppState app) => switch (app.updStatus) {
       'progress' => 'Κατέβασμα της νέας έκδοσης… ${app.updPct}%',
       'verifying' => 'Έλεγχος ότι κατέβηκε σωστά…',
       'installing' => 'Ετοιμάζεται η νέα έκδοση…',
-      'restarting' => 'Το HomeFlow κλείνει και ξανανοίγει με τη νέα έκδοση…',
+      'restarting' => 'Το NIKOnomy κλείνει και ξανανοίγει με τη νέα έκδοση…',
       'error' => app.updError ?? 'Παρουσιάστηκε πρόβλημα.',
       _ => '',
     };
@@ -44,7 +44,7 @@ Future<void> _ask(BuildContext context, AppState app) async {
             changesList(ctx, r.changes, max: 10),
             const SizedBox(height: 14),
           ],
-          const Text('Το HomeFlow θα κατεβάσει τη νέα έκδοση, θα ελέγξει ότι κατέβηκε σωστά, θα κλείσει και θα ξανανοίξει μόνο του. '
+          const Text('Το NIKOnomy θα κατεβάσει τη νέα έκδοση, θα ελέγξει ότι κατέβηκε σωστά, θα κλείσει και θα ξανανοίξει μόνο του. '
               'Τα στοιχεία σας δεν αλλάζουν. Πριν από την ενημέρωση κρατιέται και αντίγραφο ασφαλείας.'),
         ]),
       ),
@@ -88,7 +88,7 @@ class UpdateBar extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(
-                  busy || st == 'error' ? updStatusText(app) : 'Υπάρχει νέα έκδοση του HomeFlow (${app.update!.version}).',
+                  busy || st == 'error' ? updStatusText(app) : 'Υπάρχει νέα έκδοση του NIKOnomy (${app.update!.version}).',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 if (!busy && st != 'error' && app.update!.changes.isNotEmpty) changesList(context, app.update!.changes),
@@ -122,12 +122,12 @@ class VersionPanelBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.hf;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('HomeFlow έκδοση $appVersion', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+      Text('NIKOnomy έκδοση $appVersion', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
       const SizedBox(height: 6),
       Text(
         Platform.isWindows
             ? 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα στο πάνω μέρος. Η ενημέρωση γίνεται μόνο όταν πατήσετε «Ενημέρωση τώρα»: '
-                'το HomeFlow κατεβάζει τη νέα έκδοση, ελέγχει ότι κατέβηκε σωστά, κλείνει και ξανανοίγει μόνο του. Τα στοιχεία σας δεν αλλάζουν.'
+                'το NIKOnomy κατεβάζει τη νέα έκδοση, ελέγχει ότι κατέβηκε σωστά, κλείνει και ξανανοίγει μόνο του. Τα στοιχεία σας δεν αλλάζουν.'
             : Platform.isIOS || Platform.isMacOS
             ? 'Στις συσκευές Apple η νέα έκδοση δεν έρχεται ακόμα μόνη της: εγκαθίσταται από το Mac. Τα στοιχεία σας δεν αλλάζουν.'
             : 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα στο πάνω μέρος με κουμπί «Κατέβασμα». Ανοίγει τη σελίδα της έκδοσης για να εγκαταστήσετε το νέο αρχείο. Τα στοιχεία σας δεν αλλάζουν.',

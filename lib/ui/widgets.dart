@@ -133,6 +133,28 @@ class IconTile extends StatelessWidget {
   }
 }
 
+/// Το όνομα όπως γράφεται στο λογότυπο: N.I.K.O.nomy, με μικρές πράσινες τελείες.
+/// Μέσα σε κείμενα γράφουμε NIKOnomy.
+class Wordmark extends StatelessWidget {
+  const Wordmark({super.key, required this.size});
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = TextSpan(text: '.', style: TextStyle(fontSize: size * .55, color: context.hf.inc));
+    return Text.rich(
+      TextSpan(children: [
+        for (final l in const ['N', 'I', 'K', 'O']) ...[TextSpan(text: l), dot],
+        const TextSpan(text: 'nomy', style: TextStyle(fontWeight: FontWeight.w400)),
+      ]),
+      style: TextStyle(fontSize: size, fontWeight: FontWeight.w900),
+      maxLines: 1,
+      softWrap: false,
+      semanticsLabel: 'NIKOnomy',
+    );
+  }
+}
+
 /// Κείμενο με <b>…</b> για τα έντονα (όπως οι υπενθυμίσεις του παλιού HomeFlow)
 class BoldText extends StatelessWidget {
   const BoldText(this.text, {super.key, this.style});

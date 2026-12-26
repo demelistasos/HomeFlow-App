@@ -347,7 +347,7 @@ Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, bool Fun
     var open = others();
     for (var i = 0; i < 60 && open; i++) { await Future<void>.delayed(wait); open = others(); }
     if (open) {
-      log('ΔΕΝ έγινε η ενημέρωση: το HomeFlow είναι ακόμα ανοιχτό σε άλλο παράθυρο. Κλείστε το και πατήστε ξανά «Ενημέρωση τώρα». Δεν άλλαξε τίποτα.');
+      log('ΔΕΝ έγινε η ενημέρωση: το NIKOnomy είναι ακόμα ανοιχτό σε άλλο παράθυρο. Κλείστε το και πατήστε ξανά «Ενημέρωση τώρα». Δεν άλλαξε τίποτα.');
       return false;
     }
     await Future<void>.delayed(wait * 2);
@@ -416,7 +416,7 @@ void cleanOldUpdates(UpdateLog log) {
   } catch (_) {}
 }
 
-/// Windows: το HomeFlow στο μενού Έναρξη και ανανέωση των συντομεύσεων που δείχνουν σε αυτό
+/// Windows: το NIKOnomy στο μενού Έναρξη (αντί για το παλιό «HomeFlow») και ανανέωση των συντομεύσεων που δείχνουν σε αυτό
 /// (επιφάνεια εργασίας, Έναρξη, γραμμή εργασιών), ώστε να ανοίγουν σωστά και να έχουν το σωστό εικονίδιο.
 Future<int> fixShortcuts(UpdateLog log) async {
   if (!Platform.isWindows) return 0;
@@ -425,10 +425,12 @@ $ErrorActionPreference = 'SilentlyContinue'
 $exe = $env:HF_EXE; $ws = New-Object -ComObject WScript.Shell; $n = 0
 $start = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
 $dirs = @([Environment]::GetFolderPath('Desktop'), $start, (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'), (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu'))
-function Fix($lnk) { $s = $ws.CreateShortcut($lnk); $s.TargetPath = $exe; $s.WorkingDirectory = (Split-Path $exe); $s.IconLocation = "$exe,0"; $s.Description = 'HomeFlow – έσοδα & έξοδα σπιτιού'; $s.Save(); $script:n++ }
-Fix (Join-Path $start 'HomeFlow.lnk')
+function Fix($lnk) { $s = $ws.CreateShortcut($lnk); $s.TargetPath = $exe; $s.WorkingDirectory = (Split-Path $exe); $s.IconLocation = "$exe,0"; $s.Description = 'NIKOnomy – όλα τα οικονομικά σας σε τάξη'; $s.Save(); $script:n++ }
+Fix (Join-Path $start 'NIKOnomy.lnk')
+$oldLnk = Join-Path $start 'HomeFlow.lnk'
+if ((Test-Path -LiteralPath $oldLnk) -and (Split-Path $ws.CreateShortcut($oldLnk).TargetPath -Leaf) -match '^homeflow[^\\/]*\.exe$') { Remove-Item -LiteralPath $oldLnk }
 foreach ($d in $dirs) { if (-not (Test-Path -LiteralPath $d)) { continue }
-  foreach ($f in Get-ChildItem -LiteralPath $d -Filter *.lnk) { if ($f.FullName -eq (Join-Path $start 'HomeFlow.lnk')) { continue }
+  foreach ($f in Get-ChildItem -LiteralPath $d -Filter *.lnk) { if ($f.FullName -eq (Join-Path $start 'NIKOnomy.lnk')) { continue }
     $t = $ws.CreateShortcut($f.FullName).TargetPath
     if ((Split-Path $t -Leaf) -match '^homeflow[^\\/]*\.exe$' -or ($t -match 'homeflow' -and $t -match '\.παλιό')) { Fix $f.FullName } } }
 Start-Process ie4uinit.exe -ArgumentList '-show' -WindowStyle Hidden

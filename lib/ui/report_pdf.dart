@@ -183,7 +183,7 @@ Future<Uint8List> monthReportPdf(Db db, MonthReport r) async {
         ),
       );
 
-  final doc = pw.Document(version: PdfVersion.pdf_1_4, title: 'HomeFlow $monthName ${r.y}', author: 'HomeFlow', creator: 'HomeFlow');
+  final doc = pw.Document(version: PdfVersion.pdf_1_4, title: 'NIKOnomy $monthName ${r.y}', author: 'NIKOnomy', creator: 'NIKOnomy');
   final rent = rentTable();
   doc.addPage(pw.Page(
     pageFormat: page,
@@ -200,7 +200,7 @@ Future<Uint8List> monthReportPdf(Db db, MonthReport r) async {
             ])),
             pw.Spacer(),
             pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-              pw.Text('HomeFlow', style: st(size: 10.5, font: f.b, color: _brand)),
+              pw.Text('NIKOnomy', style: st(size: 10.5, font: f.b, color: _brand)),
               pw.Text('Σύνοψη μήνα', style: st(size: 8.5, color: _ink2)),
             ]),
           ]),
@@ -229,7 +229,7 @@ Future<Uint8List> monthReportPdf(Db db, MonthReport r) async {
           child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
             pw.Expanded(child: pw.Text('Τα προγραμματισμένα που δεν έχουν πραγματοποιηθεί δεν υπολογίζονται στα σύνολα. Εκκρεμότητες όπως ήταν στις $today.', style: st(size: 7.5, color: _ink3))),
             pw.SizedBox(width: 12),
-            pw.Text('HomeFlow · $today', style: st(size: 7.5, color: _ink3)),
+            pw.Text('NIKOnomy · $today', style: st(size: 7.5, color: _ink3)),
           ]),
         ),
       ),

@@ -32,22 +32,22 @@ jobs:
         run: flutter build macos --release --build-name=$HF_VERSION --dart-define=HF_VERSION=$HF_VERSION
       - name: Ανοίγει;
         run: |
-          app=build/macos/Build/Products/Release/HomeFlow.app
+          app=build/macos/Build/Products/Release/NIKOnomy.app
           codesign --verify --deep "$app"
-          "$app/Contents/MacOS/HomeFlow" > run.log 2>&1 &
+          "$app/Contents/MacOS/NIKOnomy" > run.log 2>&1 &
           pid=$!
           sleep 20
           screencapture -x mac.png || true
           cat run.log
           kill -0 $pid || { echo "::error::Η εφαρμογή έκλεισε μόνη της"; exit 1; }
           kill $pid
-          ditto -c -k --keepParent "$app" "HomeFlow-Mac.zip"
+          ditto -c -k --keepParent "$app" "NIKOnomy-Mac.zip"
       - uses: actions/upload-artifact@v5
         with:
-          name: HomeFlow-Mac
+          name: NIKOnomy-Mac
           retention-days: 7
           path: |
-            HomeFlow-Mac.zip
+            NIKOnomy-Mac.zip
             mac.png
 
   ios:

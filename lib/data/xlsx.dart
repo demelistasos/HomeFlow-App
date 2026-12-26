@@ -137,7 +137,7 @@ ${[for (var i = 0; i < n; i++) '<Override PartName="/xl/worksheets/sheet${i + 1}
     ('_rels/.rels', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>'''),
     ('docProps/core.xml', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${_esc(book.title.isEmpty ? 'HomeFlow' : book.title)}</dc:title><dc:creator>HomeFlow</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">$created</dcterms:created></cp:coreProperties>'''),
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${_esc(book.title.isEmpty ? 'NIKOnomy' : book.title)}</dc:title><dc:creator>NIKOnomy</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">$created</dcterms:created></cp:coreProperties>'''),
     ('xl/workbook.xml', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView activeTab="$activeIdx"/></bookViews><sheets>${[for (var i = 0; i < n; i++) '<sheet name="${_esc(names[i])}" sheetId="${i + 1}" r:id="rId${i + 1}"/>'].join()}</sheets></workbook>'''),
     ('xl/_rels/workbook.xml.rels', '''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -221,4 +221,4 @@ Map<String, String> unzipText(Uint8List buf) {
 Uint8List buildXlsx(XBook book) => zipFiles(xlsxFiles(book));
 
 /// Όνομα αρχείου για το συγκεντρωτικό Excel, όπως στο παλιό
-String xlsxName(int year) => 'HomeFlow-$year-${todayStr()}.xlsx';
+String xlsxName(int year) => 'NIKOnomy-$year-${todayStr()}.xlsx';

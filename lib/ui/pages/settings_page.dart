@@ -199,7 +199,7 @@ class SettingsPage extends StatelessWidget {
         title: '🔒 PIN στο άνοιγμα',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (pinCfg != null) ...[
-            const Text('Το HomeFlow ζητάει PIN κάθε φορά που ανοίγει.'),
+            const Text('Το NIKOnomy ζητάει PIN κάθε φορά που ανοίγει.'),
             const SizedBox(height: 12),
             Text('Αυτόματο κλείδωμα μετά από αδράνεια:', style: TextStyle(fontWeight: FontWeight.w700, color: c.ink2)),
             const SizedBox(height: 8),
@@ -213,7 +213,7 @@ class SettingsPage extends StatelessWidget {
               OutlinedButton(onPressed: () => _pinOff(context), style: OutlinedButton.styleFrom(foregroundColor: c.exp), child: const Text('Αφαίρεση PIN')),
             ]),
           ] else ...[
-            Text('Αν οριστεί, το HomeFlow θα ζητάει έναν 4ψήφιο αριθμό κάθε φορά που ανοίγει, ώστε να μη βλέπει κανείς άλλος τα οικονομικά σας.', style: TextStyle(color: c.ink3)),
+            Text('Αν οριστεί, το NIKOnomy θα ζητάει έναν 4ψήφιο αριθμό κάθε φορά που ανοίγει, ώστε να μη βλέπει κανείς άλλος τα οικονομικά σας.', style: TextStyle(color: c.ink3)),
             const SizedBox(height: 12),
             FilledButton(onPressed: () => _pinDialog(context), child: const GText('🔒 Ορισμός PIN')),
           ],
@@ -279,7 +279,7 @@ class SettingsPage extends StatelessWidget {
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
             title: const GText('🔒 Γράψτε αυτόν τον κωδικό σε χαρτί'),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('Αν ξεχάσετε το PIN, με αυτόν τον κωδικό ξεκλειδώνει το HomeFlow. Γράψτε τον και φυλάξτε τον σε ασφαλές σημείο.'),
+              const Text('Αν ξεχάσετε το PIN, με αυτόν τον κωδικό ξεκλειδώνει το NIKOnomy. Γράψτε τον και φυλάξτε τον σε ασφαλές σημείο.'),
               const SizedBox(height: 14),
               Container(
                 padding: const EdgeInsets.all(16),
@@ -292,7 +292,7 @@ class SettingsPage extends StatelessWidget {
             actions: [FilledButton(onPressed: wrote ? () => Navigator.pop(ctx) : null, child: const Text('Συνέχεια'))],
           )),
     );
-    app.toast('Το PIN ορίστηκε. Θα ζητείται κάθε φορά που ανοίγει το HomeFlow.');
+    app.toast('Το PIN ορίστηκε. Θα ζητείται κάθε φορά που ανοίγει το NIKOnomy.');
   }
 
   Future<void> _pinOff(BuildContext context) async {
@@ -372,8 +372,8 @@ class SettingsPage extends StatelessWidget {
             if (Platform.isWindows || Platform.isMacOS) OutlinedButton(onPressed: () => st.openFolder(st.dataDir), child: const GText('📂 Άνοιγμα φακέλου')),
             if (isDesktop) OutlinedButton(onPressed: () => _changeFolder(context), child: const Text('Αλλαγή φακέλου…')),
             OutlinedButton(onPressed: () => _export(context), child: const GText('💾 Αποθήκευση αντιγράφου…')),
-            OutlinedButton(onPressed: () => _import(context), child: const GText('📂 Άνοιγμα αρχείου HomeFlow…')),
-            OutlinedButton(onPressed: () => exportTx(app, app.db!.transactions, 'Όλες οι κινήσεις', 'HomeFlow-όλες-οι-κινήσεις.xlsx'), child: const GText('📊 Όλες οι κινήσεις για Excel')),
+            OutlinedButton(onPressed: () => _import(context), child: const GText('📂 Άνοιγμα αρχείου NIKOnomy…')),
+            OutlinedButton(onPressed: () => exportTx(app, app.db!.transactions, 'Όλες οι κινήσεις', 'NIKOnomy-όλες-οι-κινήσεις.xlsx'), child: const GText('📊 Όλες οι κινήσεις για Excel')),
           ]),
           if (truthy(s['importNote'])) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Εισαγωγή από ${truthy(s['importedFrom']) ? strOf(s['importedFrom']) : 'Excel'}. ${strOf(s['importNote'])}', style: TextStyle(color: c.ink3))),
         ]),
@@ -382,13 +382,13 @@ class SettingsPage extends StatelessWidget {
         Panel(
           title: '🛟 Δεύτερο αντίγραφο',
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Τα αντίγραφα στον ίδιο υπολογιστή δεν βοηθούν αν χαλάσει ο δίσκος. Εδώ ορίζετε δεύτερη θέση, όπου το HomeFlow κρατάει αυτόματα αντίγραφο σε κάθε αποθήκευση. '
+            Text('Τα αντίγραφα στον ίδιο υπολογιστή δεν βοηθούν αν χαλάσει ο δίσκος. Εδώ ορίζετε δεύτερη θέση, όπου το NIKOnomy κρατάει αυτόματα αντίγραφο σε κάθε αποθήκευση. '
                 'Κρατιούνται τα αντίγραφα των τελευταίων $keepExtra ημερών.', style: TextStyle(color: c.ink3)),
             const SizedBox(height: 8),
             _extraRow(context, 'cloud', '☁️', 'Στο cloud (OneDrive ή Google Drive)',
                 'Διαλέξτε έναν φάκελο μέσα στο OneDrive ή στο Google Drive. Από εκεί τα αντίγραφα ανεβαίνουν αυτόματα στο διαδίκτυο.', b?.cloud),
             _extraRow(context, 'usb', '🔌', 'Σε USB',
-                'Βάλτε ένα USB στον υπολογιστή και διαλέξτε το. Όποτε είναι συνδεδεμένο, το HomeFlow γράφει αντίγραφο.', b?.usb),
+                'Βάλτε ένα USB στον υπολογιστή και διαλέξτε το. Όποτε είναι συνδεδεμένο, το NIKOnomy γράφει αντίγραφο.', b?.usb),
           ]),
         ),
       Panel(
@@ -447,14 +447,14 @@ class SettingsPage extends StatelessWidget {
 
   Future<void> _changeFolder(BuildContext context) async {
     // ignore: deprecated_member_use
-    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Επιλέξτε φάκελο για τα δεδομένα του HomeFlow');
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Επιλέξτε φάκελο για τα δεδομένα του NIKOnomy');
     if (dir == null || !context.mounted) return;
     var useExisting = false;
     if (app.storage.hasFileIn(dir)) {
       final r = await showDialog<int>(
         context: context, animationStyle: motionStyle(context),
         builder: (ctx) => AlertDialog(
-          title: const Text('Στον φάκελο υπάρχει ήδη αρχείο HomeFlow.'),
+          title: const Text('Στον φάκελο υπάρχει ήδη αρχείο NIKOnomy.'),
           content: const Text('Επιλέξτε ενέργεια:'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, 2), child: const Text('Ακύρωση')),
@@ -474,7 +474,7 @@ class SettingsPage extends StatelessWidget {
   Future<void> _export(BuildContext context) async {
     final bytes = Uint8List.fromList(utf8.encode(jsonEncode(app.db!.data)));
     try {
-      final uri = await FilePicker.saveFile(fileName: 'HomeFlow-αντίγραφο-${todayStr()}.json', bytes: bytes, mimeType: 'application/json', dialogTitle: 'Αποθήκευση αντιγράφου');
+      final uri = await FilePicker.saveFile(fileName: 'NIKOnomy-αντίγραφο-${todayStr()}.json', bytes: bytes, mimeType: 'application/json', dialogTitle: 'Αποθήκευση αντιγράφου');
       if (uri != null) app.toast('Το αντίγραφο αποθηκεύτηκε ✓');
     } catch (e) {
       app.toast('Δεν αποθηκεύτηκε: $e');
@@ -482,7 +482,7 @@ class SettingsPage extends StatelessWidget {
   }
 
   Future<void> _import(BuildContext context) async {
-    final f = await FilePicker.pickFile(dialogTitle: 'Επιλέξτε αρχείο HomeFlow', type: FileType.custom, allowedExtensions: ['json']);
+    final f = await FilePicker.pickFile(dialogTitle: 'Επιλέξτε αρχείο NIKOnomy', type: FileType.custom, allowedExtensions: ['json']);
     if (f == null || !context.mounted) return;
     final bytes = await f.readAsBytes();
     if (!context.mounted) return;

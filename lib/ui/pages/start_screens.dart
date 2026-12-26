@@ -31,14 +31,16 @@ class WelcomeScreen extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Center(child: ClipRRect(borderRadius: BorderRadius.circular(22), child: Image.asset('assets/logo.png', width: 84, height: 84))),
                 const SizedBox(height: 14),
-                const Text('Καλώς ήρθατε στο HomeFlow', textAlign: TextAlign.center, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+                const Text('Καλώς ήρθατε στο', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                const Center(child: Wordmark(size: 34)),
+                Text('Όλα τα οικονομικά σας σε τάξη', textAlign: TextAlign.center, style: TextStyle(fontSize: 15, color: c.ink3)),
                 const SizedBox(height: 16),
                 Panel(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    const Text('Διαχείριση εσόδων και εξόδων του σπιτιού. Επιλέξτε πώς θα ξεκινήσετε.', style: TextStyle(fontSize: 17)),
+                    const Text('Για ένα άτομο ή για όλη την οικογένεια: έσοδα, έξοδα, σπίτι και όλα τα υπόλοιπα. Επιλέξτε πώς θα ξεκινήσετε.', style: TextStyle(fontSize: 17)),
                     if (app.loadError != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(app.loadError!, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700))),
                     const SizedBox(height: 16),
-                    big('📂 Άνοιγμα αρχείου HomeFlow', () => _import(context), primary: true),
+                    big('📂 Άνοιγμα αρχείου NIKOnomy', () => _import(context), primary: true),
                     big('🧪 Δοκιμή με ενδεικτικά δεδομένα', app.loadDemo),
                     big('✨ Νέο αρχείο', app.startFresh),
                     const SizedBox(height: 6),
@@ -59,7 +61,7 @@ class WelcomeScreen extends StatelessWidget {
   }
 
   Future<void> _import(BuildContext context) async {
-    final f = await FilePicker.pickFile(dialogTitle: 'Επιλέξτε αρχείο HomeFlow', type: FileType.custom, allowedExtensions: ['json']);
+    final f = await FilePicker.pickFile(dialogTitle: 'Επιλέξτε αρχείο NIKOnomy', type: FileType.custom, allowedExtensions: ['json']);
     if (f == null) return;
     final err = await app.importBytes(await f.readAsBytes(), f.name);
     if (err != null) app.toast(err);
@@ -118,7 +120,7 @@ class _LockScreenState extends State<LockScreen> {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 ClipRRect(borderRadius: BorderRadius.circular(20), child: Image.asset('assets/logo.png', width: 76, height: 76)),
                 const SizedBox(height: 10),
-                const Text('HomeFlow', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
+                const Wordmark(size: 30),
                 const SizedBox(height: 10),
                 if (!codeMode) ...[
                   Text(busy ? 'Έλεγχος…' : 'Γράψτε το PIN σας', style: const TextStyle(fontSize: 18)),

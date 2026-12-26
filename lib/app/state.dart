@@ -215,7 +215,7 @@ class AppState extends ChangeNotifier {
     final from = storage.cfg('updatedFrom') as String?;
     if (from != null) {
       storage.setCfg('updatedFrom', null);
-      Timer(const Duration(seconds: 2), () => toast(from != appVersion ? 'Το HomeFlow ενημερώθηκε στην έκδοση $appVersion ✓' : 'Η ενημέρωση δεν ολοκληρώθηκε. Δείτε το ημερολόγιο ενημερώσεων στις Ρυθμίσεις.'));
+      Timer(const Duration(seconds: 2), () => toast(from != appVersion ? 'Το NIKOnomy ενημερώθηκε στην έκδοση $appVersion ✓' : 'Η ενημέρωση δεν ολοκληρώθηκε. Δείτε το ημερολόγιο ενημερώσεων στις Ρυθμίσεις.'));
     }
     if (Platform.isWindows) {
       Timer(const Duration(seconds: 15), () => cleanOldUpdates(updLog));
@@ -239,7 +239,7 @@ class AppState extends ChangeNotifier {
   Future<String?> importBytes(List<int> bytes, String name) async {
     try {
       final d = jsonDecode(utf8.decode(bytes));
-      if (!validData(d)) return 'Αυτό το αρχείο δεν είναι αρχείο HomeFlow.';
+      if (!validData(d)) return 'Αυτό το αρχείο δεν είναι αρχείο NIKOnomy.';
       await replaceData((d as Map).cast<String, dynamic>(), name);
       return null;
     } catch (e) {

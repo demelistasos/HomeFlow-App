@@ -89,8 +89,9 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
+            // CompanyName και ProductName ΔΕΝ αλλάζουν: από αυτά βγαίνει ο φάκελος των ρυθμίσεων (path_provider)
             VALUE "CompanyName", "HomeFlow" "\0"
-            VALUE "FileDescription", "HomeFlow" "\0"
+            VALUE "FileDescription", "NIKOnomy" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "HomeFlow" "\0"
             VALUE "LegalCopyright", "HomeFlow" "\0"
