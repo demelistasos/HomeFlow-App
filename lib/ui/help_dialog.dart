@@ -6,14 +6,15 @@ import '../core/keys.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-Future<void> openHelp(BuildContext context, [int? topic]) => showDialog<void>(
+Future<void> openHelp(BuildContext context, [int? topic, List<String> hiddenPages = const []]) => showDialog<void>(
       context: context, animationStyle: motionStyle(context),
-      builder: (ctx) => _HelpDialog(topic: topic),
+      builder: (ctx) => _HelpDialog(topic: topic, hiddenPages: hiddenPages),
     );
 
 class _HelpDialog extends StatefulWidget {
-  const _HelpDialog({this.topic});
+  const _HelpDialog({this.topic, required this.hiddenPages});
   final int? topic;
+  final List<String> hiddenPages;
   @override
   State<_HelpDialog> createState() => _HelpDialogState();
 }
@@ -35,6 +36,7 @@ class _HelpDialogState extends State<_HelpDialog> {
         child: t == null
             ? ListView(shrinkWrap: true, children: [
                 for (var i = 0; i < helpTopics.length; i++)
+                  if (helpShown(i, widget.hiddenPages))
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Material(

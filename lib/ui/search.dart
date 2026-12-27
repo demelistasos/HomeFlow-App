@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../app/state.dart';
 import '../core/keys.dart';
+import '../data/help.dart';
 import '../data/tx.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -23,6 +24,26 @@ Future<void> openSearchPalette(BuildContext context, AppState app) async {
   );
   if (go == null || !context.mounted) return;
   runSearchGo(app, go);
+}
+
+/// Τα αποτελέσματα χωρίς τις κρυμμένες σελίδες, με τα πλήκτρα όπως είναι στο μενού.
+/// Τα ίδια τα στοιχεία (π.χ. ένας ενοικιαστής) βρίσκονται πάντα, και αν η σελίδα τους είναι κρυμμένη.
+List<SearchHit> searchHits(AppState app, String q) {
+  final hidden = app.hiddenPages;
+  final menu = [for (final p in app.shownPages) p.key];
+  final out = <SearchHit>[];
+  for (final r in app.db!.searchAll(q)) {
+    final a = r.go.args;
+    if (r.go.kind == 'help' && a['topic'] != null && !helpShown(a['topic'] as int, hidden)) continue;
+    final command = r.group == 'Σελίδες και ενέργειες' || r.group == 'Γρήγορα';
+    if (!command || r.go.kind != 'page') { out.add(r); continue; }
+    final page = a['page'] as String;
+    if (hidden.contains(page)) continue;
+    if (a['tab'] != null || page == 'settings') { out.add(r); continue; }
+    final i = menu.indexOf(page);
+    out.add(SearchHit(r.group, r.icon, r.title, sub: r.sub, kbd: i < 9 ? 'Ctrl+${i + 1}' : '', go: r.go));
+  }
+  return out;
 }
 
 void runSearchGo(AppState app, SearchGo go) {
@@ -43,7 +64,7 @@ void runSearchGo(AppState app, SearchGo go) {
       exportMonthPdf(app);
     case 'help':
       final c = app.navKey.currentContext;
-      if (c != null) openHelp(c, a['topic'] as int?);
+      if (c != null) openHelp(c, a['topic'] as int?, app.hiddenPages);
     case 'list':
       app.openList(year: a['year'] as int?, cat: (a['cat'] as String?) ?? '', q: (a['q'] as String?) ?? '');
     default:
@@ -67,8 +88,8 @@ class _SearchPaletteState extends State<SearchPalette> {
   @override
   void initState() {
     super.initState();
-    res = widget.app.db!.searchAll('');
-    ctl.addListener(() => setState(() { res = widget.app.db!.searchAll(ctl.text); sel = 0; }));
+    res = searchHits(widget.app, '');
+    ctl.addListener(() => setState(() { res = searchHits(widget.app, ctl.text); sel = 0; }));
   }
 
   @override
