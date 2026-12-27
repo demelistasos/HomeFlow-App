@@ -11,10 +11,11 @@ import 'db.dart';
 /// Ρυθμίσεις του κάθε μέλους ή της συσκευής του: δεν φεύγουν ποτέ από το δικό του αρχείο.
 const personalSettings = {
   'pin', 'theme', 'fontScale', 'hiddenPages', 'pageOrder', 'notify', 'notifyTimes', 'autoFit', 'callMe', 'monthClose', 'closedMonth',
+  'accByCat', // «ποιος λογαριασμός ανά κατηγορία»: το θυμάται η εφαρμογή για τον καθένα
 };
 
 /// Ρυθμίσεις που είναι κοινές για όλη την οικογένεια. Ό,τι δεν είναι εδώ, δεν μοιράζεται.
-const sharedSettings = {'persons', 'methods', 'accByCat', 'rentCategoryId', 'taxCategoryId', 'usdPerEur', 'migrations'};
+const sharedSettings = {'persons', 'methods', 'rentCategoryId', 'taxCategoryId', 'usdPerEur', 'migrations'};
 
 /// Λίστες με εγγραφές, και ποιες λίστες μέσα τους ταξιδεύουν χωριστά (με το πεδίο που τις ξεχωρίζει)
 const _lists = <String, Map<String, String>>{

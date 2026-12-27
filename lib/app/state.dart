@@ -13,6 +13,7 @@ import '../data/model.dart';
 import '../data/reminders.dart';
 import '../data/storage.dart';
 import '../data/tx.dart';
+import 'cloud.dart';
 import 'notify.dart';
 import 'updater.dart';
 
@@ -58,6 +59,8 @@ class AppState extends ChangeNotifier {
   final messenger = GlobalKey<ScaffoldMessengerState>();
   final navKey = GlobalKey<NavigatorState>();
   UiHooks? hooks;
+  /// Λογαριασμός και οικογένεια (null: δεν έχει ενεργοποιηθεί σε αυτή την έκδοση)
+  Cloud? cloud;
   final listFilter = ListFilter();
 
   Db? db;

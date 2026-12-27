@@ -1,0 +1,171 @@
+// NIKOnomy · Λογαριασμός και οικογένεια (Supabase)
+// Σύνδεση, δημιουργία οικογένειας, προσκλήσεις, μέλη. Οι κανόνες για το ποιος βλέπει τι
+// είναι στη βάση (supabase/migrations), όχι εδώ: η εφαρμογή απλώς ρωτάει.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+import 'package:supabase/supabase.dart';
+
+import '../data/storage.dart';
+
+/// Μέχρι να είναι έτοιμος ο συγχρονισμός, οι λογαριασμοί φαίνονται μόνο με --dart-define=CLOUD=true
+const cloudEnabled = bool.fromEnvironment('CLOUD');
+/// Δημόσια στοιχεία: μόνα τους δεν δίνουν πρόσβαση σε τίποτα (προστατεύουν οι κανόνες της βάσης).
+const cloudUrl = String.fromEnvironment('CLOUD_URL', defaultValue: 'https://oqiglulrsqnxcdkqmuxo.supabase.co');
+const cloudKey = String.fromEnvironment('CLOUD_KEY', defaultValue: 'sb_publishable_isl-PenifHyrjz5dwc1cdQ_mW3AxQ7r');
+
+class Member {
+  const Member({required this.userId, required this.name, required this.admin, required this.seesAll});
+  Member.of(Map<String, dynamic> r) : this(userId: '${r['user_id']}', name: '${r['name']}', admin: r['role'] == 'admin', seesAll: r['access'] == 'all');
+  final String userId, name;
+  final bool admin, seesAll;
+}
+
+class Invite {
+  const Invite({required this.id, required this.seesAll, required this.expires});
+  final String id;
+  final bool seesAll;
+  final DateTime expires;
+}
+
+class Cloud extends ChangeNotifier {
+  Cloud(this.storage, {String url = cloudUrl, String key = cloudKey})
+      : _db = SupabaseClient(url, key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit)) {
+    _sub = _db.auth.onAuthStateChange.listen((s) {
+      if (s.session != null) { storage.setCfg(_cfgKey, jsonEncode(s.session!.toJson())); }
+      if (s.event == AuthChangeEvent.signedOut) { storage.setCfg(_cfgKey, null); _clear(); }
+      notifyListeners();
+    }, onError: (Object _) {/* χωρίς ίντερνετ: ξαναδοκιμάζει μόνο του */});
+  }
+
+  static const _cfgKey = 'cloudSession';
+  final Storage storage;
+  final SupabaseClient _db;
+  late final StreamSubscription<AuthState> _sub;
+
+  String? familyId, familyName;
+  List<Member> members = [];
+  List<Invite> invites = [];
+  /// Έχει διαβαστεί η οικογένεια (αλλιώς δεν ξέρουμε αν υπάρχει)
+  bool loaded = false;
+  /// Ο λογαριασμός φτιάχτηκε και περιμένει το πάτημα στο email
+  bool waitsForEmail = false;
+
+  String? get userId => _db.auth.currentUser?.id;
+  String? get email => _db.auth.currentUser?.email;
+  bool get signedIn => _db.auth.currentSession != null;
+  Member? get me => members.where((m) => m.userId == userId).firstOrNull;
+
+  void _clear() { familyId = null; familyName = null; members = []; invites = []; loaded = false; }
+
+  @override
+  void dispose() { _sub.cancel(); _db.dispose(); super.dispose(); }
+
+  /// Στο άνοιγμα: συνεχίζει με την προηγούμενη σύνδεση
+  Future<void> restore() async {
+    final s = storage.cfg(_cfgKey);
+    if (s is! String) return;
+    try { await _db.auth.recoverSession(s); await load(); } catch (e) { debugPrint('cloud: $e'); }
+    notifyListeners();
+  }
+
+  /// Τρέχει μια ενέργεια. Επιστρέφει μήνυμα λάθους ή null.
+  Future<String?> _try(Future<String?> Function() f) async {
+    String? err;
+    waitsForEmail = false;
+    try { err = await f(); } catch (e) { debugPrint('cloud: $e'); err = cloudError(e); }
+    notifyListeners();
+    return err;
+  }
+
+  // ---------- λογαριασμός ----------
+  Future<String?> signUp(String email, String password) => _try(() async {
+        final r = await _db.auth.signUp(email: email.trim(), password: password);
+        waitsForEmail = r.session == null;
+        if (waitsForEmail) return 'Σας στείλαμε email. Πατήστε τον σύνδεσμο που έχει μέσα και μετά συνδεθείτε εδώ.';
+        await load();
+        return null;
+      });
+
+  Future<String?> signIn(String email, String password) => _try(() async {
+        await _db.auth.signInWithPassword(email: email.trim(), password: password);
+        await load();
+        return null;
+      });
+
+  Future<String?> signOut() => _try(() async { await _db.auth.signOut(scope: SignOutScope.local); return null; });
+
+  // ---------- οικογένεια ----------
+  Future<void> load() async {
+    final h = await _db.from('households').select('id, name').maybeSingle();
+    if (h == null) { _clear(); loaded = true; return; }
+    final m = await _db.from('members').select('user_id, name, role, access').order('joined_at');
+    // μόνο ο admin παίρνει προσκλήσεις· για τα μέλη η λίστα έρχεται άδεια
+    final i = await _db.from('invites').select('id, access, expires_at').isFilter('used_at', null).gt('expires_at', DateTime.now().toUtc().toIso8601String()).order('created_at');
+    familyId = '${h['id']}';
+    familyName = '${h['name']}';
+    members = [for (final r in m) Member.of(r)]..sort((a, b) => (b.admin ? 1 : 0) - (a.admin ? 1 : 0));
+    invites = [for (final r in i) Invite(id: '${r['id']}', seesAll: r['access'] == 'all', expires: DateTime.parse('${r['expires_at']}').toLocal())];
+    loaded = true;
+  }
+
+  Future<String?> refresh() => _try(() async { await load(); return null; });
+
+  Future<String?> createFamily(String name, String myName) => _try(() async {
+        await _db.rpc<dynamic>('create_household', params: {'p_name': name.trim(), 'p_my_name': myName.trim()});
+        await load();
+        return null;
+      });
+
+  Future<String?> join(String code, String myName) => _try(() async {
+        await _db.rpc<dynamic>('join_household', params: {'p_code': code, 'p_my_name': myName.trim()});
+        await load();
+        return null;
+      });
+
+  /// Νέος κωδικός πρόσκλησης, π.χ. «ABCDE-FGH23». Φαίνεται μόνο τώρα.
+  Future<({String? code, String? error})> invite({required bool seesAll}) async {
+    String? code;
+    final err = await _try(() async {
+      final c = '${await _db.rpc<dynamic>('create_invite', params: {'p_access': seesAll ? 'all' : 'own'})}';
+      code = '${c.substring(0, 5)}-${c.substring(5)}';
+      await load();
+      return null;
+    });
+    return (code: code, error: code == null ? err : null);
+  }
+
+  Future<String?> cancelInvite(Invite i) => _try(() async { await _db.from('invites').delete().eq('id', i.id); await load(); return null; });
+
+  Future<String?> setSeesAll(Member m, bool all) => _try(() async {
+        await _db.from('members').update({'access': all ? 'all' : 'own'}).eq('user_id', m.userId);
+        await load();
+        return null;
+      });
+
+  /// Ο admin αφαιρεί μέλος, ή ένα μέλος αποχωρεί
+  Future<String?> remove(Member m) => _try(() async { await _db.from('members').delete().eq('user_id', m.userId); await load(); return null; });
+}
+
+/// Τα λάθη σε απλά ελληνικά
+String cloudError(Object e) {
+  if (e is SocketException || e is HandshakeException || e is TimeoutException || e is AuthRetryableFetchException || '$e'.contains('ClientException')) {
+    return 'Δεν υπάρχει σύνδεση στο ίντερνετ. Ξαναδοκιμάστε σε λίγο.';
+  }
+  final code = e is AuthException ? e.code : e is PostgrestException ? e.message : null;
+  return switch (code) {
+    'invalid_credentials' => 'Το email ή ο κωδικός δεν είναι σωστά.',
+    'email_not_confirmed' => 'Πατήστε πρώτα τον σύνδεσμο στο email που σας στείλαμε.',
+    'user_already_exists' || 'email_exists' => 'Υπάρχει ήδη λογαριασμός με αυτό το email. Πατήστε «Σύνδεση».',
+    'weak_password' => 'Ο κωδικός είναι πολύ εύκολος. Γράψτε έναν μεγαλύτερο.',
+    'email_address_invalid' || 'validation_failed' => 'Το email δεν είναι σωστό.',
+    'email_address_not_authorized' => 'Δεν μπορεί να σταλεί email σε αυτή τη διεύθυνση ακόμα.',
+    'over_email_send_rate_limit' || 'over_request_rate_limit' => 'Έγιναν πολλές προσπάθειες. Ξαναδοκιμάστε σε λίγο.',
+    'bad_code' => 'Ο κωδικός πρόσκλησης δεν ισχύει. Ζητήστε νέον από τον διαχειριστή.',
+    'already_member' => 'Είστε ήδη σε μια οικογένεια.',
+    'too_many_invites' => 'Υπάρχουν ήδη 10 ανοιχτές προσκλήσεις. Ακυρώστε κάποια πρώτα.',
+    _ => 'Κάτι δεν πήγε καλά. Ξαναδοκιμάστε σε λίγο.',
+  };
+}

@@ -21,6 +21,7 @@ import '../files.dart';
 import '../update_ui.dart';
 import '../widgets.dart';
 import 'categories_panel.dart';
+import 'family_panel.dart';
 
 
 class SettingsPage extends StatelessWidget {
@@ -29,12 +30,14 @@ class SettingsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const items = [
-      TabItem('general', 'Εμφάνιση & πρόσωπα', icon: '🎨'),
-      TabItem('exp', 'Κατηγορίες εξόδων', icon: '📂'),
-      TabItem('inc', 'Κατηγορίες εσόδων', icon: '💶'),
-      TabItem('data', 'Τα δεδομένα μου', icon: '💾'),
-      TabItem('version', 'Έκδοση', icon: '🔄'),
+    final cloud = app.cloud;
+    final items = [
+      const TabItem('general', 'Εμφάνιση & πρόσωπα', icon: '🎨'),
+      if (cloud != null) const TabItem('family', 'Οικογένεια', icon: '👪'),
+      const TabItem('exp', 'Κατηγορίες εξόδων', icon: '📂'),
+      const TabItem('inc', 'Κατηγορίες εσόδων', icon: '💶'),
+      const TabItem('data', 'Τα δεδομένα μου', icon: '💾'),
+      const TabItem('version', 'Έκδοση', icon: '🔄'),
     ];
     final cur = items.any((i) => i.k == app.tabs['settings']) ? app.tabs['settings']! : 'general';
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
@@ -44,6 +47,7 @@ class SettingsPage extends StatelessWidget {
       ...switch (cur) {
         'data' => _data(context),
         'version' => _version(context),
+        'family' => [FamilyPanel(app: app, cloud: cloud!)],
         'exp' => [CategoriesPanel(app: app, type: 'expense')],
         'inc' => [CategoriesPanel(app: app, type: 'income')],
         _ => _general(context),
