@@ -7,6 +7,7 @@ import '../../core/emoji.dart';
 import '../../core/format.dart';
 import '../../data/db.dart';
 import '../../data/phase5.dart';
+import '../forms.dart' show HfChip;
 import '../forms3.dart' show suggestBudgets;
 import '../theme.dart';
 import '../widgets.dart';
@@ -148,25 +149,41 @@ class CategoriesPanel extends StatelessWidget {
 
   Future<void> _add(BuildContext context, Db db) async {
     final ctl = TextEditingController();
+    final ideas = db.catIdeas(type);
     String? err;
     await showDialog<void>(
       context: context, animationStyle: motionStyle(context),
       builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
-        void ok() {
-          final e = db.addCat(type, ctl.text, 'c${uid()}');
+        void add(String name, [String? icon]) {
+          final e = db.addCat(type, name, 'c${uid()}', icon: icon);
           if (e != null) { set(() => err = e); return; }
           app.changed();
-          app.toast('Νέα κατηγορία: ${ctl.text.trim()}');
+          app.toast('Νέα κατηγορία: ${name.trim()}');
           Navigator.pop(ctx);
         }
+        void ok() => add(ctl.text);
         return AlertDialog(
           title: Text(type == 'expense' ? 'Νέα κατηγορία εξόδων' : 'Νέα κατηγορία εσόδων'),
-          content: TextField(controller: ctl, autofocus: true, onSubmitted: (_) => ok(), decoration: InputDecoration(labelText: 'Όνομα', errorText: err)),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const SizedBox(height: 6), // να μην κόβεται η ετικέτα του πεδίου
+                TextField(controller: ctl, autofocus: true, onSubmitted: (_) => ok(), decoration: InputDecoration(labelText: 'Όνομα', errorText: err)),
+                if (ideas.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text('Ή πατήστε μία έτοιμη', style: TextStyle(fontWeight: FontWeight.w700, color: ctx.hf.ink2)),
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [for (final (n, i) in ideas) HfChip('$i $n', sel: false, onTap: () => add(n, i))]),
+                ],
+              ]),
+            ),
+          ),
           actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Ακύρωση')), FilledButton(onPressed: ok, child: const Text('✓ Αποθήκευση'))],
         );
       }),
     );
-    ctl.dispose();
+    // όχι ctl.dispose() εδώ: το πεδίο φαίνεται ακόμα όσο κλείνει το παράθυρο
   }
 
   Future<void> _pickIcon(BuildContext context, J cat) async {
@@ -207,7 +224,7 @@ class CategoriesPanel extends StatelessWidget {
         );
       },
     );
-    own.dispose();
+    // όχι own.dispose() εδώ: το πεδίο φαίνεται ακόμα όσο κλείνει το παράθυρο
     if (v == null) return;
     var icon = v;
     if (v.startsWith('\u0000')) {
