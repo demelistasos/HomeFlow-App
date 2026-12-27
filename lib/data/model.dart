@@ -2,6 +2,9 @@
 import '../core/format.dart';
 import 'db.dart';
 
+/// Σταθερό id για την κίνηση ενός πάγιου σε έναν μήνα: κάθε συσκευή φτιάχνει την ίδια, όχι δεύτερη.
+String recTxId(String recId, String ym) => 'g_${recId}_$ym';
+
 extension Model on Db {
   // ======================= πάγια =======================
   bool recurringDue(J r, String s) {
@@ -29,10 +32,17 @@ extension Model on Db {
 
   bool recEnded(J r) => truthy(r['until']) && lt(strOf(r['until']), curYM());
 
+  /// Ο μήνας του πάγιου στον οποίο ανήκει η κίνηση. Όσες έφτιαξε η εφαρμογή τον έχουν στο id,
+  /// ώστε να μένει ίδιος και αν αλλάξει η ημερομηνία· στις παλιότερες είναι ο μήνας της ημερομηνίας.
+  String recMonth(J t) {
+    final id = strOf(t['id']), pre = recTxId(strOf(t['recurringId']), '');
+    return id.startsWith(pre) ? id.substring(pre.length) : strOf(t['date']).substring(0, 7);
+  }
+
   /// Φτιάχνει τις «προγραμματισμένες» κινήσεις των παγίων ως τον επόμενο μήνα. Επιστρέφει πόσες έφτιαξε.
   int generateRecurring() {
     final horizon = addMonths(curYM(), 1);
-    final have = {for (final t in transactions) if (truthy(t['recurringId'])) '${t['recurringId']}|${strOf(t['date']).substring(0, 7)}'};
+    final have = {for (final t in transactions) if (truthy(t['recurringId'])) '${t['recurringId']}|${recMonth(t)}'};
     var added = 0;
     for (final r in recurring) {
       if (!truthy(r['active'])) continue;
@@ -45,7 +55,7 @@ extension Model on Db {
         final n = instNo(r, s);
         final note = strOf(r['note']);
         transactions.add({
-          'id': uid(), 'date': '$s-${pad(day < lastDay(s) ? day : lastDay(s))}', 'dayKnown': true, 'type': r['type'], 'amount': r['amount'],
+          'id': recTxId(strOf(r['id']), s), 'date': '$s-${pad(day < lastDay(s) ? day : lastDay(s))}', 'dayKnown': true, 'type': r['type'], 'amount': r['amount'],
           'categoryId': r['categoryId'], 'note': note + (n != null ? '${note.isNotEmpty ? ' ' : ''}(δόση $n/${r['total']})' : ''),
           'person': strOf(r['person']), 'method': strOf(r['method']), 'planned': true,
           'recurringId': r['id'], 'tenantId': '', 'source': 'recurring', 'created': DateTime.now().toUtc().toIso8601String(),
