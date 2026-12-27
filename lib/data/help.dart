@@ -1,5 +1,9 @@
 // HomeFlow · Βοήθεια «Πώς κάνω…;» (ίδια κείμενα με το help.js του παλιού HomeFlow)
 
+/// Ερωτήσεις που αφορούν μία μόνο σελίδα (με το εικονίδιό τους): κρύβονται όταν είναι κρυμμένη η σελίδα
+const _helpPage = {'🔑': 'rent', '🚪': 'rent', '💰': 'money', '🏦': 'money', '🏛️': 'tax', '🔁': 'recurring', '🛡️': 'recurring', '🚗': 'cars'};
+bool helpShown(int topic, List<String> hiddenPages) => !hiddenPages.contains(_helpPage[helpTopics[topic].$1]);
+
 /// (εικονίδιο, ερώτηση, βήματα)
 const helpTopics = <(String, String, List<String>)>[
   ('➖', 'Πώς καταχωρώ ένα έξοδο;', [

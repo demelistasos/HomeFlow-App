@@ -39,7 +39,7 @@ class Shell extends StatelessWidget {
       cmdKey(LogicalKeyboardKey.keyE): () => _newTx(context, 'expense'),
       cmdKey(LogicalKeyboardKey.keyI): () => _newTx(context, 'income'),
       cmdKey(LogicalKeyboardKey.keyK): () => openSearchPalette(context, app),
-      const SingleActivator(LogicalKeyboardKey.f1): () => openHelp(context),
+      const SingleActivator(LogicalKeyboardKey.f1): () => openHelp(context, null, app.hiddenPages),
       cmdKey(LogicalKeyboardKey.keyP): () => exportSummary(app),
       for (var i = 0; i < 9 && i < app.shownPages.length - 1; i++)
         cmdKey(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i)): () => app.go(app.shownPages[i].key),

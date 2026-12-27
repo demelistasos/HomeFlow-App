@@ -8,12 +8,21 @@ import '../../data/storage.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key, required this.app});
   final AppState app;
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
+  AppState get app => widget.app;
+  /// «Νέο αρχείο»: πρώτα διαλέγει ενότητες
+  bool picking = false;
 
   @override
   Widget build(BuildContext context) {
+    if (picking) return SectionsScreen(app: app, onBack: () => setState(() => picking = false));
     final c = context.hf;
     Widget big(String label, VoidCallback onTap, {bool primary = false}) => Padding(
           padding: const EdgeInsets.only(bottom: 10),
@@ -42,7 +51,7 @@ class WelcomeScreen extends StatelessWidget {
                     const SizedBox(height: 16),
                     big('📂 Άνοιγμα αρχείου NIKOnomy', () => _import(context), primary: true),
                     big('🧪 Δοκιμή με ενδεικτικά δεδομένα', app.loadDemo),
-                    big('✨ Νέο αρχείο', app.startFresh),
+                    big('✨ Νέο αρχείο', () => setState(() => picking = true)),
                     const SizedBox(height: 6),
                     Text(
                       isDesktop
@@ -65,6 +74,82 @@ class WelcomeScreen extends StatelessWidget {
     if (f == null) return;
     final err = await app.importBytes(await f.readAsBytes(), f.name);
     if (err != null) app.toast(err);
+  }
+}
+
+/// Νέο αρχείο: ποιες ενότητες θέλει να βλέπει. Οι υπόλοιπες απλώς κρύβονται από το μενού.
+class SectionsScreen extends StatefulWidget {
+  const SectionsScreen({super.key, required this.app, required this.onBack});
+  final AppState app;
+  final VoidCallback onBack;
+  @override
+  State<SectionsScreen> createState() => _SectionsScreenState();
+}
+
+class _SectionsScreenState extends State<SectionsScreen> {
+  final on = {for (final (k, _, start) in AppState.sections) if (start) k};
+  bool busy = false;
+
+  Future<void> _start() async {
+    if (busy) return;
+    setState(() => busy = true);
+    await widget.app.startFresh(hidden: [for (final (k, _, _) in AppState.sections) if (!on.contains(k)) k]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (did, _) { if (!did) widget.onBack(); },
+      child: Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const Text('Τι θέλετε να παρακολουθείτε;', textAlign: TextAlign.center, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text('Τα έσοδα και τα έξοδα υπάρχουν πάντα. Ό,τι δεν επιλέξετε δεν εμφανίζεται στο μενού, και το προσθέτετε όποτε θέλετε από τις Ρυθμίσεις.',
+                      textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: c.ink2)),
+                  const SizedBox(height: 16),
+                  Panel(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(children: [
+                        for (final (k, about, _) in AppState.sections)
+                          () {
+                            final p = pages.firstWhere((x) => x.key == k);
+                            return CheckboxListTile(
+                              value: on.contains(k),
+                              onChanged: (v) => setState(() => v == true ? on.add(k) : on.remove(k)),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              secondary: Icon(p.icon, color: on.contains(k) ? c.brand : c.ink3),
+                              title: Text(p.label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                              subtitle: Text(about, style: TextStyle(color: c.ink3)),
+                            );
+                          }(),
+                      ]),
+                    ),
+                  ),
+                  FilledButton(
+                    onPressed: busy ? null : _start,
+                    style: FilledButton.styleFrom(padding: const EdgeInsets.all(18)),
+                    child: const Text('Ξεκινάμε', style: TextStyle(fontSize: 17)),
+                  ),
+                  const SizedBox(height: 8),
+                  TextButton(onPressed: busy ? null : widget.onBack, child: const GText('◀ Πίσω')),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
