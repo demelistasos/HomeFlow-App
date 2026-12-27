@@ -510,12 +510,18 @@ extension Phase5 on Db {
     for (var k = 0; k < list.length; k++) { list[k]['order'] = k + (c['type'] == 'income' ? 100 : 0); }
   }
 
-  String? addCat(String type, String name, String id) {
+  String? addCat(String type, String name, String id, {String? icon}) {
     name = name.trim();
     if (name.isEmpty) return 'Γράψτε ένα όνομα.';
     final order = [0, ...categories.map((c) => numOf(c['order']))].reduce(math.max).toInt() + 1;
-    categories.add({'id': id, 'name': name, 'icon': type == 'expense' ? '📦' : '💶', 'type': type, 'color': palette[order % palette.length], 'budget': null, 'extra': false, 'archived': false, 'order': order});
+    categories.add({'id': id, 'name': name, 'icon': icon ?? (type == 'expense' ? '📦' : '💶'), 'type': type, 'color': palette[order % palette.length], 'budget': null, 'extra': false, 'archived': false, 'order': order});
     return null;
+  }
+
+  /// Οι έτοιμες προτάσεις που δεν υπάρχουν ήδη (ούτε κρυφές)
+  List<(String, String)> catIdeas(String type) {
+    final have = {for (final c in catsOf(type)) normS(strOf(c['name']))};
+    return [for (final (n, i, t) in suggestedCategories) if (t == type && !have.contains(normS(n))) (n, i)];
   }
 
   /// Διαγραφή κατηγορίας: μόνο αν δεν έχει καμία κίνηση

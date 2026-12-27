@@ -446,7 +446,12 @@ extension Phase3 on Db {
         J? cat;
         for (final x in categories) { if (x['type'] == 'expense' && RegExp('αυτοκίν', caseSensitive: false).hasMatch(strOf(x['name']))) { cat = x; break; } }
         cat ??= catById(c['fuelCategoryId']);
-        if (cat != null) transactions.add(_expenseTx(d.date, cost, strOf(cat['id']), '${c['name']}: ${d.work}'));
+        // χωρίς κατάλληλη κατηγορία το έξοδο θα χανόταν
+        if (cat == null) {
+          cat = {'id': 'c${uid()}', 'name': 'Αυτοκίνητο', 'icon': '🚗', 'type': 'expense', 'color': '#475569', 'budget': null, 'extra': false, 'archived': false, 'order': 96};
+          categories.add(cat);
+        }
+        transactions.add(_expenseTx(d.date, cost, strOf(cat['id']), '${c['name']}: ${d.work}'));
       }
     }
     c['services'] = svs;

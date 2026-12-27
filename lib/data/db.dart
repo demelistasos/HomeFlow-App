@@ -73,7 +73,7 @@ class Db {
 // ======================= νέο αρχείο και διόρθωση παλιών αρχείων =======================
 J defaultData() => {
       'app': 'HomeFlow', 'version': 1,
-      'settings': {'persons': <dynamic>[], 'methods': ['Μετρητά', 'Τράπεζα', 'Κάρτα'], 'fontScale': 1.15},
+      'settings': {'persons': <dynamic>[], 'methods': ['Μετρητά', 'Τράπεζα', 'Κάρτα'], 'fontScale': 1.15, 'basicCats': true},
       'categories': [
         for (var i = 0; i < defaultCategories.length; i++)
           {'id': 'c${uid()}', 'name': defaultCategories[i].$1, 'icon': defaultCategories[i].$2, 'type': defaultCategories[i].$3,
@@ -111,7 +111,8 @@ J normalize(Map raw) {
   d['field'] = _assign({'waterings': <dynamic>[], 'payments': <dynamic>[], 'categoryId': ''}, (d['field'] as Map?) ?? {});
   final field = d['field'] as J;
   final catList = d['categories'] as List<J>;
-  if (!truthy(field['categoryId']) || !catList.any((c) => c['id'] == field['categoryId'])) {
+  // Τα νέα αρχεία ξεκινούν μόνο με τις βασικές κατηγορίες· το «Χωράφι» μπαίνει όταν χρειαστεί (fieldCatId).
+  if (s['basicCats'] != true && (!truthy(field['categoryId']) || !catList.any((c) => c['id'] == field['categoryId']))) {
     J? c;
     for (final x in catList) { if (x['type'] == 'expense' && RegExp('χωράφ', caseSensitive: false).hasMatch(strOf(x['name']))) { c = x; break; } }
     if (c == null) {
