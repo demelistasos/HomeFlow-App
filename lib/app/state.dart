@@ -231,7 +231,15 @@ class AppState extends ChangeNotifier {
 
   // ---------- πρώτο άνοιγμα ----------
   /// Και τα καινούργια δεδομένα περνούν από το normalize: αλλιώς λείπουν κομμάτια (π.χ. χωράφι) μέχρι την επόμενη εκκίνηση.
-  Future<void> startFresh() async { db = Db(normalize(defaultData())); await persist(); page = 'home'; notifyListeners(); }
+  /// [hidden]: οι ενότητες που ο χρήστης είπε ότι δεν χρειάζεται (SectionsScreen). Ξαναφαίνονται από τις Ρυθμίσεις.
+  Future<void> startFresh({Iterable<String> hidden = const []}) async {
+    final d = Db(normalize(defaultData()));
+    if (hidden.isNotEmpty) d.settings['hiddenPages'] = [for (final k in optionalPages) if (hidden.contains(k)) k];
+    db = d;
+    await persist();
+    page = 'home';
+    notifyListeners();
+  }
 
   Future<void> loadDemo() async {
     final text = await rootBundle.loadString('assets/demo/demo-data.json');
@@ -278,6 +286,18 @@ class AppState extends ChangeNotifier {
   static const optionalPages = ['rent', 'money', 'recurring', 'tax', 'people', 'cars', 'field', 'year', 'history'];
   List<String> get hiddenPages => [for (final x in (db?.settings['hiddenPages'] as List?) ?? const []) '$x'];
   bool pageOn(String k) => !hiddenPages.contains(k);
+  /// Τι ζητάει η πρώτη οθόνη από έναν νέο χρήστη: ενότητα, σε ποιον χρειάζεται, αν είναι ανοιχτή από την αρχή.
+  static const sections = [
+    ('recurring', 'Λογαριασμοί που έρχονται κάθε μήνα, συνδρομές, ασφάλειες', true),
+    ('money', 'Υπόλοιπα σε τράπεζες και μετρητά', true),
+    ('year', 'Όλη η χρονιά σε έναν πίνακα, ανά κατηγορία', true),
+    ('history', 'Σύγκριση με προηγούμενα χρόνια', true),
+    ('tax', 'Φόροι και ΕΝΦΙΑ σε δόσεις', false),
+    ('people', 'Ποιος σας χρωστάει και σε ποιον χρωστάτε', false),
+    ('cars', 'Χιλιόμετρα, σέρβις και ΚΤΕΟ', false),
+    ('rent', 'Για όσους νοικιάζουν ακίνητο σε άλλους', false),
+    ('field', 'Ποτίσματα και πληρωμές', false),
+  ];
   /// Όλες οι σελίδες με τη σειρά που διάλεξε ο χρήστης (Ρυθμίσεις → σύρσιμο)· οι Ρυθμίσεις πάντα τελευταίες.
   /// Στο κινητό οι 4 πρώτες μπαίνουν στην κάτω μπάρα.
   List<PageInfo> get orderedPages {
