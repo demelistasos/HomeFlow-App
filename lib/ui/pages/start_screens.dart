@@ -73,7 +73,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     const SizedBox(height: 6),
                     Text(
                       isDesktop
-                          ? 'Τα στοιχεία σας μένουν μόνο σε αυτόν τον υπολογιστή, στον φάκελο «${p.basename(app.storage.dataDir)}».'
+                          ? 'Τα στοιχεία σας αποθηκεύονται σε αυτόν τον υπολογιστή, στον φάκελο «${p.basename(app.storage.dataDir)}».'
                           : 'Τα στοιχεία σας μένουν μόνο σε αυτή τη συσκευή.',
                       style: TextStyle(color: c.ink3, fontSize: 14),
                     ),
