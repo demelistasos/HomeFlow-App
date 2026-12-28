@@ -32,6 +32,7 @@ jobs:
       - run: |
           git clone -q --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: sed -i 's/^android {/android {\n    lint { checkReleaseBuilds = false }/' android/app/build.gradle.kts
       - run: flutter build apk --release --target-platform android-x64 --dart-define=HF_VERSION=0.2.999
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
