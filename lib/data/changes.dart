@@ -12,6 +12,7 @@ import 'db.dart';
 const personalSettings = {
   'pin', 'theme', 'fontScale', 'hiddenPages', 'pageOrder', 'notify', 'notifyTimes', 'autoFit', 'callMe', 'monthClose', 'closedMonth',
   'accByCat', // «ποιος λογαριασμός ανά κατηγορία»: το θυμάται η εφαρμογή για τον καθένα
+  'bankAccs', 'bankRules', // τι θυμάται από τα PDF της τράπεζας του καθενός
 };
 
 /// Ρυθμίσεις που είναι κοινές για όλη την οικογένεια. Ό,τι δεν είναι εδώ, δεν μοιράζεται.

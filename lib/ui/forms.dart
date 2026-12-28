@@ -423,6 +423,7 @@ class _TxFormState extends State<TxForm> {
       _label(context, 'Ποσό'),
       Focus(focusNode: amountFocus, skipTraversal: true, child: AmountField(ctl: amountCtl, onSubmit: _save)),
       calcHint(context, f.amountStr),
+      if ((f.refunds ?? const []).isNotEmpty) _hint(context, 'Γράψτε όσα πληρώσατε. Σας επέστρεψαν ${eur(db.refunded({'refunds': f.refunds}))} και αφαιρούνται μόνα τους.'),
       if (ten != null && share != 100)
         _hint(context, 'Γράψτε ολόκληρο το ποσό της πληρωμής. Στα έσοδα καταχωρείται το μερίδιό μας, ${jsNum(share)}%: ${amt != null && !amt.isNaN ? eur(amt * share / 100) : '—'}', color: c.ink2),
       // ---------- κατηγορία ----------

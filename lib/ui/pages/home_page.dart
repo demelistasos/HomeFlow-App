@@ -7,6 +7,7 @@ import '../../core/format.dart';
 import '../../data/db.dart';
 import '../../data/model.dart';
 import '../../data/reminders.dart';
+import '../../data/tx.dart';
 import '../forms3.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -456,7 +457,7 @@ class TxRow extends StatelessWidget {
     final c = context.hf;
     final income = t['type'] == 'income';
     final tn = truthy(t['tenantId']) ? db.tenantById(t['tenantId']) : null;
-    final sub = [dateLabel(t), if (tn != null) '🔑 ${tn['name']}', strOf(t['person']), strOf(t['method']), if ((t['attachments'] as List?)?.isNotEmpty ?? false) '📎']
+    final sub = [dateLabel(t), if (tn != null) '🔑 ${tn['name']}', strOf(t['person']), strOf(t['method']), db.refundText(t), if ((t['attachments'] as List?)?.isNotEmpty ?? false) '📎']
         .where((x) => x.isNotEmpty).join(' · ');
     return RowItem(
       onTap: onTap,
