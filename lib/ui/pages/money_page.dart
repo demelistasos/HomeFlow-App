@@ -1,5 +1,6 @@
 // HomeFlow · Σελίδα «Χρήματα» (money.js, extras.js): λογαριασμοί, σύνολα, πίτα, πορεία
 import 'package:flutter/material.dart';
+import '../bank_dialog.dart';
 import '../exports.dart';
 
 import '../../app/state.dart';
@@ -24,6 +25,7 @@ class MoneyPage extends StatelessWidget {
     final head = pageHead(context, const Text('Λογαριασμοί'), [
       smallBtn(context, '+ Νέος λογαριασμός', () => openAccForm(context, app), primary: true),
       if (db.cashAccounts().isEmpty) smallBtn(context, '+ 💵 Μετρητά', () => newCashAccount(context, app)),
+      smallBtn(context, '⬇ Από PDF τράπεζας', () => importBankPdf(context, app)),
       smallBtn(context, '📊 Excel', () => exportSummary(app)),
     ]);
     if (accs.isEmpty) {

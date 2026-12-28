@@ -48,6 +48,8 @@ class TxDraft {
   List<String> covers = [];
   String? source, created;
   List<dynamic>? attachments;
+  /// Όσα μας επέστρεψαν για αυτό το έξοδο: {from, amount, date}
+  List<dynamic>? refunds;
   int batchCount = 0;
 
   factory TxDraft.of(J t, double paid) => TxDraft(type: strOf(t['type']))
@@ -66,7 +68,8 @@ class TxDraft {
     ..covers = [for (final c in (t['covers'] as List?) ?? const []) '$c']
     ..source = t['source'] as String?
     ..created = t['created'] as String?
-    ..attachments = t['attachments'] as List?;
+    ..attachments = t['attachments'] as List?
+    ..refunds = t['refunds'] as List?;
 }
 
 /// Αποτέλεσμα αποθήκευσης κίνησης
@@ -142,6 +145,7 @@ const searchCommands = <(String, String, String, SearchGo, String)>[
   ('🔔', 'Νέα υπενθύμιση', 'υπενθυμιση σημειωση θυμηθω', SearchGo('note'), ''),
   ('📊', 'Συγκεντρωτικό Excel', 'εκτυπωση excel αρχειο', SearchGo('excel'), 'Ctrl+P'),
   ('📄', 'PDF μήνα (σύνοψη για αρχείο ή λογιστή)', 'εκτυπωση pdf συνοψη μηνα λογιστησ', SearchGo('pdf'), ''),
+  ('⬇', 'Κινήσεις από PDF τράπεζας', 'τραπεζα pdf εισαγωγη κινηση λογαριασμου αυτοματα', SearchGo('bank'), ''),
   ('❓', 'Βοήθεια', 'βοηθεια οδηγιεσ πωσ', SearchGo('help'), 'F1'),
 ];
 const _quick = ['Νέο έξοδο', 'Νέο έσοδο', 'Υπενθυμίσεις', 'Ημερολόγιο πληρωμών', 'Ενοίκια', 'Συγκεντρωτικό Excel', 'Βοήθεια'];
@@ -307,6 +311,7 @@ extension TxLogic on Db {
       if (f.accountId.isNotEmpty) 'accountId': f.accountId,
       if (isRent && f.tenantId.isNotEmpty && f.covers.length > 1 && coverOptions(f, amt) != null) 'covers': f.covers,
     };
+    if (f.type == 'expense' && (f.refunds ?? const []).isNotEmpty) { rec['refunds'] = f.refunds; applyRefunds(rec, amt); }
     if (f.id == null || f.accTouched) rememberAcc(strOf(rec['categoryId']), f.accountId);
     if (f.id != null) {
       final i = transactions.indexWhere((t) => t['id'] == f.id);
@@ -328,6 +333,14 @@ extension TxLogic on Db {
     }
     return TxSaved(rec, null, newRec);
   }
+
+  double refunded(J t) => round2(listOf(t['refunds']).fold<double>(0, (a, r) => a + numOf(r['amount'])));
+
+  /// Στα έξοδα μετράει ό,τι έμεινε σε εμάς. Το «rentAmount» κρατά όσα πληρώθηκαν (paidOf), όπως στα ενοίκια με μερίδιο.
+  void applyRefunds(J t, double paid) => t..['rentAmount'] = paid..['amount'] = round2(paid > refunded(t) ? paid - refunded(t) : 0);
+
+  /// «πληρώσατε 82,00 €, σας επέστρεψαν 39,00 €»
+  String refundText(J t) => listOf(t['refunds']).isEmpty ? '' : 'πληρώσατε ${eur(paidOf(t))}, σας επέστρεψαν ${eur(refunded(t))}';
 
   /// Αναίρεση νέας κίνησης (και του πάγιου που φτιάχτηκε μαζί)
   void undoNewTx(TxSaved s) {
