@@ -339,7 +339,7 @@ extension TxLogic on Db {
   /// Στα έξοδα μετράει ό,τι έμεινε σε εμάς. Το «rentAmount» κρατά όσα πληρώθηκαν (paidOf), όπως στα ενοίκια με μερίδιο.
   void applyRefunds(J t, double paid) => t..['rentAmount'] = paid..['amount'] = round2(paid > refunded(t) ? paid - refunded(t) : 0);
 
-  /// «πληρώσατε 82,00 €, σας επέστρεψαν 39,00 €»
+  /// «πληρώσατε 50,00 €, σας επέστρεψαν 30,00 €»
   String refundText(J t) => listOf(t['refunds']).isEmpty ? '' : 'πληρώσατε ${eur(paidOf(t))}, σας επέστρεψαν ${eur(refunded(t))}';
 
   /// Αναίρεση νέας κίνησης (και του πάγιου που φτιάχτηκε μαζί)

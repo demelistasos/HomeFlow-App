@@ -31,10 +31,10 @@ const _rows = <_R>[
   ('04/11/2026', '04/11/2026', '013', 'DOKIMIS PETROS', 9),
   ('05/11/2026', '05/11/2026', '013', 'PARADEIGMA ANNA', 7.5),
   ('06/11/2026', '06/11/2026', '022', 'ENTOLH 700XXAAAA11', -12),
-  ('07/11/2026', '06/11/2026', '040', 'Spotify P00AA11BB2', -8.99),
+  ('09/11/2026', '08/11/2026', '040', 'Spotify P00AA11BB2', -7.49),
   ('10/11/2026', '09/11/2026', '040', 'AGNOSTO MAGAZI', -21),
-  ('12/11/2026', '12/11/2026', '064', 'ΔΟΚΙΜΑΣΤΙΚΟΣ ΝΙΚΟΣ ΙΩΑΝΝΗΣ', 1200),
-  ('21/11/2026', '20/11/2026', '040', 'NOVA', -40),
+  ('13/11/2026', '13/11/2026', '064', 'ΔΟΚΙΜΑΣΤΙΚΟΣ ΝΙΚΟΣ ΙΩΑΝΝΗΣ', 1200),
+  ('24/11/2026', '23/11/2026', '040', 'NOVA', -40),
 ];
 
 List<String> _lines([List<_R> rows = _rows, double opening = 500]) {
@@ -79,7 +79,7 @@ void main() {
   group('διάβασμα', () {
     test('κινήσεις, υπόλοιπα, δικαιούχοι', () {
       final s = parseStatement(_lines());
-      expect((s.bank, s.last4, s.label, s.date, s.opening, s.closing), ('Εθνική', '1234', 'Νοέμβριος 2026', '2026-11-30', 500, 1524.41));
+      expect((s.bank, s.last4, s.label, s.date, s.opening, s.closing), ('Εθνική', '1234', 'Νοέμβριος 2026', '2026-11-30', 500, 1525.91));
       expect(s.rows.length, _rows.length);
       expect(s.holders, ['ΝΙΚΟΣ ΔΟΚΙΜΑΣΤΙΚΟΣ']);
       expect((s.rows.first.day, s.rows.first.booked, s.rows.first.income), ('2026-10-31', '2026-11-02', false));
@@ -128,7 +128,7 @@ void main() {
     });
 
     test('ίδιο επώνυμο με άλλο όνομα δεν είναι ο δικαιούχος', () {
-      final b = BankImport(_db(), parseStatement(_lines([('12/11/2026', '12/11/2026', '064', 'ΔΟΚΙΜΑΣΤΙΚΟΣ ΠΕΤΡΟΣ ΝΙΚΟΣ', 24)])));
+      final b = BankImport(_db(), parseStatement(_lines([('13/11/2026', '13/11/2026', '064', 'ΔΟΚΙΜΑΣΤΙΚΟΣ ΠΕΤΡΟΣ ΝΙΚΟΣ', 37)])));
       expect(b.items.single.ask, BankAsk.category);
     });
 
@@ -203,7 +203,7 @@ void main() {
       _answerAll(b);
       b.apply();
       final t = db.transactions.where((t) => t['recurringId'] == 'r1' && strOf(t['date']).startsWith('2026-11')).single;
-      expect((t['planned'], t['date'], t['amount'], t['accountId']), (false, '2026-11-20', 40.0, 'eth'));
+      expect((t['planned'], t['date'], t['amount'], t['accountId']), (false, '2026-11-23', 40.0, 'eth'));
       expect(db.generateRecurring(), 0);
     });
 
@@ -243,9 +243,9 @@ void main() {
     final r = b.apply();
     expect(r.count, _rows.length);
     double bal(String id) => db.accBalanceAt(db.accById(id)!)!.balance;
-    expect((bal('eth'), bal('cash'), bal('alt')), (1524.41, 580.0, -700.0));
+    expect((bal('eth'), bal('cash'), bal('alt')), (1525.91, 580.0, -700.0));
     expect(db.sum(db.transactions.where((t) => t['type'] == 'income')), 16.5);
-    expect(db.sum(db.transactions.where((t) => t['type'] == 'expense')), 112.09);
+    expect(db.sum(db.transactions.where((t) => t['type'] == 'expense')), 110.59);
     r.undo();
     expect(jsonEncode(db.data), before);
   });
@@ -300,7 +300,7 @@ void main() {
     final t = db.transactions.singleWhere((t) => t['bankKey'] == 'γαλαξιασ');
     expect((t['amount'], db.paidOf(t), old['amount'], db.paidOf(old)), (21.10, 30.10, 42.5, 50.0));
     expect(db.transactions.where((t) => t['type'] == 'income' && numOf(t['amount']) < 100), isEmpty);
-    expect(db.accBalanceAt(db.accById('eth')!)!.balance, 1524.41);
+    expect(db.accBalanceAt(db.accById('eth')!)!.balance, 1525.91);
     // αλλαγή του εξόδου από τη φόρμα: η επιστροφή δεν χάνεται
     db.saveTx(TxDraft.of(t, db.paidOf(t))..amountStr = '40');
     final edited = db.transactions.singleWhere((x) => x['id'] == t['id']);
@@ -328,7 +328,7 @@ void main() {
     _answerAll(b);
     b.apply();
     final cash = db.cashAccounts().single;
-    expect((db.accBalanceAt(cash)!.balance, db.accBalanceAt(db.accById('eth')!)!.balance), (80.0, 1524.41));
+    expect((db.accBalanceAt(cash)!.balance, db.accBalanceAt(db.accById('eth')!)!.balance), (80.0, 1525.91));
     db.saveTx(TxDraft(type: 'expense')..amountStr = '30'..categoryId = _cat(db, 'Διάφορα')..date = '2026-12-01'..accountId = strOf(cash['id']));
     expect(db.accBalanceAt(cash)!.balance, 50);
     // την επόμενη φορά μπαίνουν στα ίδια μετρητά
@@ -350,7 +350,7 @@ void main() {
     b.setTransfer(_item(b, 'ΔΟΚΙΜΑΣΤΙΚΟΣ'), 'alt');
     _answerAll(b);
     b.apply();
-    final other = parseStatement([for (final l in _lines([('12/11/2026', '12/11/2026', '022', 'ENTOLH 700XXCCCC33', -1200)], 2000)) l.replaceAll('1234', '9999')]);
+    final other = parseStatement([for (final l in _lines([('13/11/2026', '13/11/2026', '022', 'ENTOLH 700XXCCCC33', -1200)], 2000)) l.replaceAll('1234', '9999')]);
     expect(BankImport(db, other, account: 'alt').items.single.ask, BankAsk.duplicate);
   });
 
@@ -361,7 +361,7 @@ void main() {
     final open = b.open.length;
     expect(b.apply().count, _rows.length - open);
     final a = db.accounts.singleWhere((a) => a['bank'] == 'Εθνική');
-    expect(db.accBalanceAt(a)!.balance, 1524.41);
+    expect(db.accBalanceAt(a)!.balance, 1525.91);
     expect(BankImport(db, parseStatement(_lines())).acc, a['id']);
   });
 
