@@ -234,7 +234,22 @@ class Storage {
     final src = File(dataFile);
     if (!src.existsSync()) return;
     final dir = Directory(backupDir)..createSync(recursive: true);
-    src.copySync(p.join(dir.path, 'HomeFlow-πριν-την-επαναφορά-${todayStr()}.json'));
+    // και δεύτερη επαναφορά την ίδια μέρα: το προηγούμενο αντίγραφο δεν σβήνεται
+    src.copySync(_freeName(dir.path, 'HomeFlow-πριν-την-επαναφορά-${todayStr()}'));
+  }
+
+  static String _freeName(String dir, String base) {
+    var path = p.join(dir, '$base.json');
+    for (var i = 2; File(path).existsSync(); i++) { path = p.join(dir, '$base-$i.json'); }
+    return path;
+  }
+
+  /// Αρχείο που υπάρχει αλλά δεν διαβάζεται: κρατιέται στην άκρη πριν γραφτεί άλλο στη θέση του
+  void keepDamaged() {
+    final src = File(dataFile);
+    if (!src.existsSync()) return;
+    final dir = Directory(backupDir)..createSync(recursive: true);
+    src.copySync(_freeName(dir.path, 'HomeFlow-δεν-διαβαζόταν-${todayStr()}'));
   }
 
   /// Πριν δείξει η συσκευή τα οικονομικά της οικογένειας. Κάθε φορά άλλο όνομα, ώστε να μη χαθεί προηγούμενο αντίγραφο.

@@ -2,6 +2,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -54,10 +55,15 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     app.hooks ??= AppHooks(app);
+    HardwareKeyboard.instance.addHandler(_typed);
   }
+
+  /// Και το γράψιμο είναι χρήση: να μην κλειδώνει όσο πληκτρολογείτε
+  bool _typed(KeyEvent e) { app.activity(); return false; }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_typed);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -67,6 +73,8 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
     // πριν κλείσει ή πάει στο παρασκήνιο: να γραφτούν τα δεύτερα αντίγραφα που περιμένουν
     if (s == AppLifecycleState.detached || s == AppLifecycleState.paused) app.storage.flushExtra();
     if (s == AppLifecycleState.paused || s == AppLifecycleState.resumed) app.sync?.run();
+    // επιστροφή μετά από ώρα: κλειδώνει αμέσως, όχι στον επόμενο έλεγχο
+    if (s == AppLifecycleState.resumed) app.autoLockCheck();
   }
 
   @override
@@ -99,7 +107,7 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
               onPointerSignal: (_) => app.activity(),
               child: MediaQuery(
                 data: mq.copyWith(textScaler: TextScaler.linear(scale * mq.textScaler.scale(1)), disableAnimations: mq.disableAnimations || app.reduceMotion),
-                child: GlassBackground(child: widget.opening ? Opening(child: child!) : child!),
+                child: GlassBackground(child: widget.opening ? Opening(child: _Gate(app: app, child: child!)) : _Gate(app: app, child: child!)),
               ),
             );
           },
@@ -107,11 +115,28 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
               ? const Scaffold(body: Center(child: CircularProgressIndicator()))
               : app.db == null
                   ? WelcomeScreen(app: app)
-                  : app.locked
-                      ? LockScreen(app: app)
-                      : Shell(app: app),
+                  : Shell(app: app),
         );
       },
     );
+  }
+}
+
+/// Το PIN σκεπάζει ΟΛΗ την εφαρμογή, μαζί με όσα παράθυρα είναι ανοιχτά.
+/// Από κάτω όλα μένουν όπως ήταν, ώστε μια μισογραμμένη φόρμα να μη χαθεί.
+class _Gate extends StatelessWidget {
+  const _Gate({required this.app, required this.child});
+  final AppState app;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final shut = app.db != null && app.locked;
+    return Stack(fit: StackFit.expand, children: [
+      Offstage(offstage: shut, child: ExcludeFocus(excluding: shut, child: TickerMode(enabled: !shut, child: child))),
+      if (shut)
+        HeroControllerScope.none(
+          child: Navigator(onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => LockScreen(app: app))),
+        ),
+    ]);
   }
 }
