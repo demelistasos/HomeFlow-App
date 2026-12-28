@@ -8,6 +8,7 @@ import '../app/state.dart';
 import '../core/keys.dart';
 import '../data/help.dart';
 import '../data/tx.dart';
+import 'bank_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -62,6 +63,9 @@ void runSearchGo(AppState app, SearchGo go) {
       exportSummary(app);
     case 'pdf':
       exportMonthPdf(app);
+    case 'bank':
+      final c = app.navKey.currentContext;
+      if (c != null) importBankPdf(c, app);
     case 'help':
       final c = app.navKey.currentContext;
       if (c != null) openHelp(c, a['topic'] as int?, app.hiddenPages);
