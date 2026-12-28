@@ -73,7 +73,7 @@ class _BankImportViewState extends State<BankImportView> {
   void _do(VoidCallback fn) => setState(fn);
 
   String _day(String d) { final x = parseDay(d); return '${x.day} ${monthsShort[x.month - 1]}'; }
-  String _accName(String id) => id == newBankAcc ? 'νέος λογαριασμός' : db.accLabel(db.accById(id));
+  String _accName(String id) => id == newCashAcc ? 'Μετρητά (πορτοφόλι)' : db.accLabel(db.accById(id));
 
   // ======================= πέρασμα =======================
   Future<void> _apply() async {
@@ -179,6 +179,8 @@ class _BankImportViewState extends State<BankImportView> {
             if (ready.isNotEmpty) ...[
               _title(context, 'Έτοιμες να περάσουν (${ready.length})'),
               fHint(context, 'Πατήστε μια κίνηση για να αλλάξετε κατηγορία.'),
+              if (ready.any((i) => i.act == BankAct.transfer && i.row.kind == BankKind.atm && !i.row.income))
+                fHint(context, 'Οι αναλήψεις μπαίνουν στα μετρητά σας. Όταν τα ξοδεύετε, γράψτε «Νέο έξοδο» με πληρωμή από τα μετρητά.'),
               const SizedBox(height: 6),
               for (final i in ready) _row(context, i),
             ],
@@ -326,6 +328,7 @@ class _BankImportViewState extends State<BankImportView> {
     final (icon, what) = switch (i.act) {
       BankAct.add => (db.catIcon(i.cat), [db.catName(i.cat), if (i.tenantId.isNotEmpty) strOf(db.tenantById(i.tenantId)?['name'])].join(' · ')),
       BankAct.planned => (db.catIcon(i.cat), 'Πάγιο: σημειώνεται ως πληρωμένο${(db.paidOf(i.existing!) - r.amount).abs() < .005 ? '' : ' (από ${eur(db.paidOf(i.existing!))})'}'),
+      BankAct.transfer when r.kind == BankKind.atm && i.other.isNotEmpty => ('💵', '${r.income ? 'Από' : 'Στα'} «${_accName(i.other)}»${switch (imp.balanceSetAfter(i)) { null => '', final d => '. Το υπόλοιπό τους μένει όπως το γράψατε στις ${shortDate(d)}' }}'),
       BankAct.transfer => (r.kind == BankKind.atm ? '💵' : '🏦', imp.acc.isEmpty && i.other.isEmpty ? 'Μεταφορά: δεν γράφεται πουθενά χωρίς λογαριασμό' : 'Μεταφορά${i.other.isEmpty ? '' : ' ${r.income ? 'από' : 'σε'} ${_accName(i.other)}'}, δεν μετράει ως ${r.income ? 'έσοδο' : 'έξοδο'}'),
       BankAct.same => ('✓', i.known ? 'Έχει περάσει ήδη από PDF' : 'Υπάρχει ήδη στην εφαρμογή'),
       BankAct.skip => ('✕', 'Δεν τη θέλετε'),

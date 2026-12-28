@@ -123,6 +123,8 @@ bool _near(double a, double b, double pct) => (a - b).abs() <= pct * (a > b ? a 
 
 /// Επιλογή «νέος λογαριασμός» στην οθόνη
 const newBankAcc = '__new';
+/// Δεν υπάρχει ακόμα λογαριασμός μετρητών: φτιάχνεται στο πέρασμα, για να φαίνεται πού πήγαν οι αναλήψεις
+const newCashAcc = '__cash';
 
 class BankImport {
   BankImport(this.db, this.st, {String? account}) : items = [for (final r in st.rows) BankItem(r, st.ref(r))] {
@@ -212,7 +214,7 @@ class BankImport {
     if (!i.notPlanned && _findPlanned(i, cat, used ?? {for (final x in items) if (x != i && x.existing != null) strOf(x.existing!['id'])})) return;
     if (!i.notTransfer) {
       if (r.kind == BankKind.atm) {
-        i..act = BankAct.transfer..ask = BankAsk.none..note = r.income ? 'Κατάθεση μετρητών' : 'Ανάληψη από ATM'..other = strOf(db.cashAccounts().firstOrNull?['id']);
+        i..act = BankAct.transfer..ask = BankAsk.none..note = r.income ? 'Κατάθεση μετρητών' : 'Ανάληψη από ATM'..other = strOf(db.cashAccounts().firstOrNull?['id'] ?? newCashAcc);
         return;
       }
       if (_rule(i)?['act'] == 'transfer') { i..act = BankAct.transfer..ask = BankAsk.none..other = strOf(_rule(i)!['other']); return; }
@@ -355,6 +357,13 @@ class BankImport {
     final before = jsonEncode(db.data);
     var n = 0;
     if (acc == newBankAcc) acc = _createAcc();
+    final toCash = [for (final i in items) if (i.act == BankAct.transfer && i.ask == BankAsk.none && i.other == newCashAcc) i];
+    if (toCash.isNotEmpty) {
+      final cash = db.newCashAccount();
+      // ξεκινά από το 0 πριν από την πρώτη ανάληψη, αλλιώς οι αναλήψεις δεν θα μετρούσαν στο σημερινό υπόλοιπο
+      cash['history'] = [<String, dynamic>{'date': _dayBefore(), 'balance': 0}];
+      for (final i in toCash) { i.other = strOf(cash['id']); }
+    }
     for (final i in items) {
       if (i.ask != BankAsk.none || i.act == BankAct.skip) continue;
       final r = i.row;
@@ -408,13 +417,21 @@ class BankImport {
     return res.error == null;
   }
 
+  /// Η μέρα πριν από την πρώτη κίνηση του PDF
+  String _dayBefore() => shiftDay(st.rows.map((r) => r.day).fold(st.date, (a, b) => lt(b, a) ? b : a), -1);
+
+  /// Αν ο χρήστης έγραψε υπόλοιπο στον άλλο λογαριασμό μετά από τη μεταφορά, αυτή δεν αλλάζει το σημερινό υπόλοιπο. Επιστρέφει πότε το έγραψε.
+  String? balanceSetAfter(BankItem i) {
+    final days = [for (final h in listOf(db.accById(i.other)?['history'])) strOf(h['date'])]..sort();
+    return days.isNotEmpty && lt(i.row.day, days.last) ? days.last : null;
+  }
+
   /// Νέος λογαριασμός, με το υπόλοιπο που είχε πριν από την πρώτη κίνηση
   String _createAcc() {
     final id = 'a${uid()}';
-    final first = st.rows.map((r) => r.day).fold(st.date, (a, b) => lt(b, a) ? b : a);
     db.accounts.add({
       'id': id, 'bank': st.bank, 'name': 'Λογαριασμός …${st.last4}', 'owner': '', 'currency': 'EUR', 'kind': 'current', 'archived': false, 'maturity': '', 'order': db.accounts.length,
-      'history': [<String, dynamic>{'date': shiftDay(first, -1), 'balance': st.opening}], 'moves': <dynamic>[],
+      'history': [<String, dynamic>{'date': _dayBefore(), 'balance': st.opening}], 'moves': <dynamic>[],
     });
     return id;
   }

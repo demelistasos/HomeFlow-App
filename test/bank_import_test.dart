@@ -13,6 +13,7 @@ import 'package:homeflow/data/bank_import.dart';
 import 'package:homeflow/data/bank_statement.dart';
 import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/model.dart';
+import 'package:homeflow/data/phase4.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/data/tx.dart';
 import 'package:homeflow/main.dart';
@@ -249,6 +250,29 @@ void main() {
     expect(jsonEncode(db.data), before);
   });
 
+  test('ανάληψη χωρίς λογαριασμό μετρητών: φτιάχνεται, και το έξοδο με μετρητά τα μειώνει', () {
+    final db = _db()..accounts.removeWhere((a) => a['kind'] == 'cash');
+    final b = BankImport(db, parseStatement(_lines()));
+    _answerAll(b);
+    b.apply();
+    final cash = db.cashAccounts().single;
+    expect((db.accBalanceAt(cash)!.balance, db.accBalanceAt(db.accById('eth')!)!.balance), (80.0, 1524.41));
+    db.saveTx(TxDraft(type: 'expense')..amountStr = '30'..categoryId = _cat(db, 'Διάφορα')..date = '2026-12-01'..accountId = strOf(cash['id']));
+    expect(db.accBalanceAt(cash)!.balance, 50);
+    // την επόμενη φορά μπαίνουν στα ίδια μετρητά
+    BankImport(db, parseStatement(_lines([('05/12/2026', '05/12/2026', '020', 'ΑΤΜ XX000000', -20)]))).apply();
+    expect(db.accBalanceAt(db.cashAccounts().single)!.balance, 70);
+  });
+
+  test('μετρητά που μετρήθηκαν μετά την ανάληψη: το υπόλοιπό τους δεν αλλάζει, και το λέει', () {
+    final db = _db();
+    (db.accById('cash')!['history'] as List).add(<String, dynamic>{'date': '2026-12-01', 'balance': 35});
+    final b = BankImport(db, parseStatement(_lines()));
+    expect(b.balanceSetAfter(_item(b, 'ΑΝΑΛΗΨΗ')), '2026-12-01');
+    b.apply();
+    expect(db.accBalanceAt(db.accById('cash')!)!.balance, 35);
+  });
+
   test('η άλλη πλευρά της μεταφοράς αναγνωρίζεται στο PDF της άλλης τράπεζας', () {
     final db = _db(), b = BankImport(db, parseStatement(_lines()));
     b.setTransfer(_item(b, 'ΔΟΚΙΜΑΣΤΙΚΟΣ'), 'alt');
@@ -264,8 +288,9 @@ void main() {
     b.setAcc(newBankAcc);
     final open = b.open.length;
     expect(b.apply().count, _rows.length - open);
-    expect(db.accBalanceAt(db.accounts.single)!.balance, 1524.41);
-    expect(BankImport(db, parseStatement(_lines())).acc, db.accounts.single['id']);
+    final a = db.accounts.singleWhere((a) => a['bank'] == 'Εθνική');
+    expect(db.accBalanceAt(a)!.balance, 1524.41);
+    expect(BankImport(db, parseStatement(_lines())).acc, a['id']);
   });
 
   test('ενοίκιο: αναγνωρίζει τον ενοικιαστή και μετράει μόνο το μερίδιό μας', () {
