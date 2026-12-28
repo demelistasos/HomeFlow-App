@@ -18,9 +18,17 @@ const keepExtra = 30;
 const attDirName = 'Συνημμένα';
 const monthsDirName = 'Μηνιαίες συνόψεις';
 
-/// Μέχρι να τελειώσει η μεταφορά (Φάση 6), η νέα έκδοση δουλεύει σε ΔΙΚΟ της φάκελο,
-/// για να μην αγγίζει ποτέ το αρχείο του παλιού HomeFlow.
-const desktopDefaultFolder = 'HomeFlow Flutter (δοκιμή)';
+/// Ο φάκελος των δεδομένων στα Έγγραφα (υπολογιστής).
+const desktopDefaultFolder = 'NIKOnomy';
+
+/// Έτσι λεγόταν ως την 0.2.32. Όπου υπάρχει ήδη, μένει αυτός: εκεί είναι τα δεδομένα και τα αντίγραφα.
+const oldDesktopFolder = 'HomeFlow Flutter (δοκιμή)';
+
+/// Ο φάκελος δεδομένων του υπολογιστή, αν ο χρήστης δεν έχει διαλέξει άλλον
+String desktopDirIn(String documents) {
+  final old = p.join(documents, oldDesktopFolder);
+  return Directory(old).existsSync() ? old : p.join(documents, desktopDefaultFolder);
+}
 
 bool get isDesktop => Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
@@ -43,7 +51,7 @@ class Storage {
     try { if (f.existsSync()) cfg = (jsonDecode(f.readAsStringSync()) as Map).cast<String, dynamic>(); } catch (_) {}
     final s = Storage._(f, cfg);
     s._defaultDir = isDesktop
-        ? p.join((await getApplicationDocumentsDirectory()).path, desktopDefaultFolder)
+        ? desktopDirIn((await getApplicationDocumentsDirectory()).path)
         : p.join((await getApplicationDocumentsDirectory()).path, 'HomeFlow');
     return s;
   }

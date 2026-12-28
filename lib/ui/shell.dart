@@ -214,6 +214,7 @@ class _Sidebar extends StatelessWidget {
           Expanded(
             child: ListView(children: [
               for (final (i, p) in app.shownPages.indexed) _navItem(context, p, i),
+              _navRow(context, Icons.help_outline_rounded, 'Βοήθεια', keyText('F1'), () => openHelp(context, null, app.hiddenPages)),
             ]),
           ),
           FilledButton(style: FilledButton.styleFrom(backgroundColor: c.exp, padding: const EdgeInsets.all(15)), onPressed: () => onNew('expense'),
@@ -228,9 +229,15 @@ class _Sidebar extends StatelessWidget {
     );
   }
 
-  Widget _navItem(BuildContext context, PageInfo p, int i) {
+  Widget _navItem(BuildContext context, PageInfo p, int i) => _navRow(
+        context, p.icon, p.label, keyText(p.key == 'settings' ? 'Ctrl+0' : i < 9 ? 'Ctrl+${i + 1}' : ''), () => app.go(p.key),
+        sel: app.page == p.key,
+        badge: p == activityPage ? app.sync?.news.length ?? 0 : 0,
+        note: p.phase > 4 ? 'Φ${p.phase}' : '',
+      );
+
+  Widget _navRow(BuildContext context, IconData icon, String label, String tip, VoidCallback onTap, {bool sel = false, int badge = 0, String note = ''}) {
     final c = context.hf;
-    final sel = app.page == p.key;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
@@ -238,18 +245,18 @@ class _Sidebar extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => app.go(p.key),
+          onTap: onTap,
           child: Tooltip(
-            message: keyText(p.key == 'settings' ? 'Ctrl+0' : i < 9 ? 'Ctrl+${i + 1}' : ''),
+            message: tip,
             waitDuration: const Duration(milliseconds: 700),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(children: [
-                Icon(p.icon, size: 22, color: sel ? c.brand : c.ink2),
+                Icon(icon, size: 22, color: sel ? c.brand : c.ink2),
                 const SizedBox(width: 12),
-                Expanded(child: Text(p.label, style: TextStyle(fontSize: 16, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? c.ink : c.ink2))),
-                if (p == activityPage && (app.sync?.news.isNotEmpty ?? false)) Badge(label: Text('${app.sync!.news.length}'), backgroundColor: c.brand),
-                if (p.phase > 4) Text('Φ${p.phase}', style: TextStyle(fontSize: 11, color: c.ink3)),
+                Expanded(child: Text(label, style: TextStyle(fontSize: 16, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? c.ink : c.ink2))),
+                if (badge > 0) Badge(label: Text('$badge'), backgroundColor: c.brand),
+                if (note.isNotEmpty) Text(note, style: TextStyle(fontSize: 11, color: c.ink3)),
               ]),
             ),
           ),
@@ -301,6 +308,15 @@ class _BottomBar extends StatelessWidget {
 
   void _more(BuildContext context, List<PageInfo> main, Widget Function(PageInfo, double, [Color?]) icon) {
     final c = context.hf;
+    Widget tile(BuildContext ctx, Widget icon, String label, VoidCallback onTap) => InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () { Navigator.pop(ctx); onTap(); },
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            icon,
+            const SizedBox(height: 6),
+            Text(label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ]),
+        );
     showModalBottomSheet<void>(
       context: context, sheetAnimationStyle: motionStyle(context),
       showDragHandle: true,
@@ -312,15 +328,8 @@ class _BottomBar extends StatelessWidget {
           childAspectRatio: 1.3,
           children: [
             for (final p in app.shownPages.where((p) => !main.any((m) => m.key == p.key)))
-              InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () { Navigator.pop(ctx); app.go(p.key); },
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  icon(p, 28, app.page == p.key ? c.brand : c.ink2),
-                  const SizedBox(height: 6),
-                  Text(p.label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
-                ]),
-              ),
+              tile(ctx, icon(p, 28, app.page == p.key ? c.brand : c.ink2), p.label, () => app.go(p.key)),
+            tile(ctx, Icon(Icons.help_outline_rounded, size: 28, color: c.ink2), 'Βοήθεια', () => openHelp(context, null, app.hiddenPages)),
           ],
         ),
       ),

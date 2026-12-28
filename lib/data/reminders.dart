@@ -206,8 +206,11 @@ extension Reminders on Db {
     if (backup != null) {
       final u = backup.usb;
       if (u == null) {
-        out.add(Reminder(sort: 60, cls: 'wait', icon: '🔌', text: 'Αντίγραφο σε USB', sub: 'Δεν έχει οριστεί ακόμα USB για τα αντίγραφα',
-            acts: [const Act('Επιλογή USB', 'bk-choose', {'k': 'usb'}, true)]));
+        // όχι από την πρώτη μέρα, όταν δεν υπάρχει ακόμα τίποτα να χαθεί
+        if (transactions.length > 20) {
+          out.add(Reminder(sort: 60, cls: 'wait', icon: '🔌', text: 'Αντίγραφο σε USB', sub: 'Δεν έχει οριστεί ακόμα USB για τα αντίγραφα',
+              acts: [const Act('Επιλογή USB', 'bk-choose', {'k': 'usb'}, true)]));
+        }
       } else {
         final days = u.last != null ? _daysSince(u.last!) : 999;
         if (days >= 7) {
