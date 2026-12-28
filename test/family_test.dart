@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homeflow/app/cloud.dart';
 import 'package:homeflow/app/state.dart';
 import 'package:homeflow/app/sync.dart';
+import 'package:homeflow/data/activity.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/main.dart';
 
@@ -41,6 +42,12 @@ class FakeCloud extends Cloud {
   @override
   Future<String?> setSeesAll(Member m, bool all) => _ok('sees ${m.name} $all');
   final sent = <String>[];
+  List<Activity> acts = [];
+  @override
+  Future<List<Activity>> activity(String family, {int? after, int? before, String? user, int limit = 50}) async {
+    final l = [for (final a in acts) if (a.id > (after ?? 0) && a.id < (before ?? 1 << 40) && (user == null || a.userId == user)) a];
+    return (after != null ? l : l.reversed.toList()).take(limit).toList();
+  }
   List<CloudRecord> rows = [];
   @override
   Future<void> restore() async {}
@@ -170,6 +177,38 @@ void main() {
       await go();
       expect(has(), isTrue);
       await settle();
+
+      // νέα από άλλο μέλος: στην Αρχική, και στη λίστα με όνομα
+      const y = {'type': 'expense', 'amount': 45, 'categoryId': 'x_super', 'date': '2026-12-28', 'note': 'λαϊκή', 'planned': false};
+      final at = DateTime.now();
+      cloud.acts = [
+        Activity(id: 1, key: 'transactions/z0', kind: 'add', userId: 'u1', user: 'Μπαμπάς', at: at.subtract(const Duration(days: 1)), after: {...y, 'amount': 20}),
+        Activity(id: 2, key: 'transactions/g_r1_2027-01', kind: 'add', userId: 'u1', user: 'Μπαμπάς', at: at, after: {...y, 'planned': true}, auto: true),
+        Activity(id: 3, key: 'transactions/z1', kind: 'add', userId: 'u2', user: 'Μαρία', at: at, after: y),
+        Activity(id: 4, key: 'transactions/z1', kind: 'edit', userId: 'u2', user: 'Μαρία', at: at, before: y, after: {...y, 'amount': 54}),
+        Activity(id: 5, key: 'cars/c1/services/s9', kind: 'add', userId: 'u2', user: 'Μαρία', at: at, after: const {'work': 'Λάδια', 'cost': 80, 'date': '2026-12-28'}),
+      ];
+      await go();
+      expect(sync.news, hasLength(3));
+      app.go('home');
+      await settle();
+      expect(find.text('3 νέα από την οικογένεια'), findsOneWidget);
+      await t.pump(const Duration(seconds: 5)); // να φύγει το μήνυμα
+      await settle();
+      if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-6.png'));
+      await tap(find.text('Δείτε τα'));
+      expect(find.textContaining('από 45,00'), findsOneWidget);
+      expect(find.textContaining('  νέο'), findsNWidgets(3));
+      if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-7.png'));
+      await tap(find.widgetWithText(ChoiceChip, 'Μαρία'));
+      expect(find.textContaining('Εσείς:'), findsNothing);
+      await tap(find.byTooltip('Κλείσιμο'));
+      expect(find.textContaining('από την οικογένεια'), findsNothing);
+      app.go('settings', tab: 'family');
+      await settle();
+      if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-8.png'));
+      await tap(find.widgetWithText(FilterChip, 'Αυτοκίνητα'));
+      expect(sync.newsOn('cars'), isFalse);
 
       await tap(find.text('Διακοπή σε αυτή τη συσκευή'));
       await tap(find.widgetWithText(FilledButton, 'Διακοπή'));

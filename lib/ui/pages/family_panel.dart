@@ -6,6 +6,8 @@ import '../../app/cloud.dart';
 import '../../app/state.dart';
 import '../../app/sync.dart';
 import '../../core/format.dart';
+import '../../data/activity.dart';
+import '../activity_dialog.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -83,7 +85,10 @@ class _FamilyPanelState extends State<FamilyPanel> {
             if (!cloud.signedIn) cloud.hasSession ? _loading(c) : _account(c)
             else if (!cloud.loaded) _loading(c)
             else if (cloud.familyId == null) _start(c)
-            else ...[if (widget.app.sync case final sync?) _sync(c, sync), _members(c), if (cloud.me?.admin ?? false) _invites(c)],
+            else ...[
+              if (widget.app.sync case final sync?) ...[_sync(c, sync), if (sync.on) _activity(c, sync)],
+              _members(c), if (cloud.me?.admin ?? false) _invites(c),
+            ],
             if (cloud.hasSession) _signedIn(c),
           ]);
         },
@@ -208,6 +213,24 @@ class _FamilyPanelState extends State<FamilyPanel> {
       ]),
     );
   }
+
+  // ---------- ποιος έκανε τι ----------
+  Widget _activity(Hf c, Sync sync) => Panel(
+        title: 'Ποιος έκανε τι',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text((cloud.me?.admin ?? false) ? 'Κάθε προσθήκη, αλλαγή και διαγραφή, με όνομα και ώρα.' : 'Οι προσθήκες, οι αλλαγές και οι διαγραφές σε όσα βλέπετε.', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: () => openActivity(context, widget.app), child: Text(sync.news.isEmpty ? 'Άνοιγμα' : 'Άνοιγμα (${sync.news.length} νέα)')),
+          if (cloud.me?.admin ?? false) ...[
+            const SizedBox(height: 16),
+            const Text('Να ειδοποιούμαι όταν οι άλλοι περνούν κάτι σε:', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (k, _, label) in newsSections) FilterChip(label: Text(label), selected: sync.newsOn(k), onSelected: (v) => sync.setNewsOn(k, v)),
+            ]),
+          ],
+        ]),
+      );
 
   // ---------- μέλη ----------
   Widget _members(Hf c) {

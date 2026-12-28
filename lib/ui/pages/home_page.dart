@@ -9,6 +9,7 @@ import '../../data/model.dart';
 import '../../data/reminders.dart';
 import '../../data/tx.dart';
 import '../forms3.dart';
+import '../activity_dialog.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -156,6 +157,7 @@ class HomePage extends StatelessWidget {
         ]),
       ]),
       const SizedBox(height: 12),
+      if (app.sync case final sync? when sync.news.isNotEmpty) NewsStrip(app: app, sync: sync),
       LayoutBuilder(builder: (ctx, bc) => bc.maxWidth >= 820
           ? IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(flex: 3, child: balanceCard), const SizedBox(width: 14), Expanded(flex: 2, child: attnCard)]))
           : Column(children: [balanceCard, attnCard])),

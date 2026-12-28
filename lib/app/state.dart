@@ -349,10 +349,11 @@ class AppState extends ChangeNotifier {
   void monthToday() { year = now.year; month = now.month; notifyListeners(); }
 
   // ---------- μηνύματα ----------
-  void toast(String msg, {VoidCallback? undo}) {
+  /// [wait]: να μη διώξει μήνυμα που φαίνεται τώρα (π.χ. μια «Αναίρεση»)
+  void toast(String msg, {VoidCallback? undo, bool wait = false}) {
     final m = messenger.currentState;
     if (m == null) return;
-    m.hideCurrentSnackBar();
+    if (!wait) m.hideCurrentSnackBar();
     m.showSnackBar(SnackBar(
       content: Text(msg),
       behavior: SnackBarBehavior.floating,

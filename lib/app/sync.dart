@@ -13,6 +13,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../data/activity.dart';
 import '../data/changes.dart';
 import '../data/db.dart';
 import 'cloud.dart';
@@ -32,7 +33,7 @@ class _Saved {
   _Saved({required this.family, required this.user, this.full = true, this.importing = false, this.before});
   _Saved.of(Map<String, dynamic> j)
       : family = '${j['family']}', user = '${j['user']}', full = j['full'] == true, importing = j['importing'] == true,
-        before = j['before'] as String?, cursor = (j['cursor'] as num).toInt(),
+        before = j['before'] as String?, cursor = (j['cursor'] as num).toInt(), seen = (j['seen'] as num?)?.toInt(),
         mirror = (j['mirror'] as Map).cast<String, String>().map(MapEntry.new), dead = {for (final k in j['dead'] as List) '$k'};
   final String family, user;
   /// Έβλεπα όλα ή μόνο τα δικά μου
@@ -42,11 +43,13 @@ class _Saved {
   /// Αντίγραφο με όσα είχε η συσκευή πριν
   final String? before;
   int cursor = 0;
+  /// Ως πού έχει δει ο admin το «ποιος έκανε τι» (null: δεν έχει ξεκινήσει)
+  int? seen;
   /// Τι έχει η βάση
   Records mirror = {};
   /// Κινήσεις από πάγια που ξέρουμε ότι σβήστηκαν
   Set<String> dead = {};
-  Map<String, dynamic> toJson() => {'family': family, 'user': user, 'full': full, 'importing': importing, 'before': before, 'cursor': cursor, 'mirror': mirror, 'dead': dead.toList()};
+  Map<String, dynamic> toJson() => {'family': family, 'user': user, 'full': full, 'importing': importing, 'before': before, 'cursor': cursor, 'seen': seen, 'mirror': mirror, 'dead': dead.toList()};
 }
 
 class Sync extends ChangeNotifier {
@@ -125,13 +128,15 @@ class Sync extends ChangeNotifier {
     await run();
   }
 
-  void _use(_Saved st) { _st = st; _base = null; _allowDeletes = false; _set(SyncStatus.working); }
+  void _use(_Saved st) { _st = st; _news = []; _last = null; _base = null; _allowDeletes = false; _set(SyncStatus.working); }
 
   /// Σταματάει μόνο σε αυτή τη συσκευή. Όσα φαίνονται μένουν εδώ.
   void stop({bool note = false}) {
     if (!on) return;
     _st = null;
     _base = null;
+    _news = [];
+    _last = null;
     _soon?.cancel();
     try { if (_file.existsSync()) _file.deleteSync(); } catch (e) { debugPrint('sync: $e'); }
     _set(SyncStatus.off);
@@ -152,6 +157,56 @@ class Sync extends ChangeNotifier {
     if (!_absorb(const [], refused: {for (final c in _pending()) if (c.after == null) c.key: null})) return;
     await _saveAll();
     await run();
+  }
+
+  // ---------- τα νέα για τον admin ----------
+  static const _maxNews = 200, _offKey = 'newsOff';
+  List<Activity> _news = [];
+  int? _last;
+
+  /// Όσα έκαναν οι άλλοι και δεν τα έχει δει ο admin, από το πιο πρόσφατο
+  List<Activity> get news => app.db == null ? const [] : [for (final a in _news.reversed) if (newsOn(newsSection(a.section)) && describe(a, app.db!) != null) a];
+
+  List<String> get _off => [for (final x in (app.storage.cfg(_offKey) as List?) ?? const []) '$x'];
+  bool newsOn(String section) => !_off.contains(section);
+  void setNewsOn(String section, bool on) {
+    app.storage.setCfg(_offKey, [for (final x in _off) if (x != section) x, if (!on) section]);
+    notifyListeners();
+    app.refresh();
+  }
+
+  void newsSeen() {
+    if (_st == null || _news.isEmpty) return;
+    _st!.seen = _news.last.id;
+    _news = [];
+    _saveState();
+    notifyListeners();
+    app.refresh();
+  }
+
+  Future<void> _getNews(_Saved st) async {
+    if (!(cloud.me?.admin ?? false)) return;
+    if (st.seen == null) {
+      final last = await cloud.activity(st.family, limit: 1);
+      if (_st != st) return;
+      st.seen = _last = last.firstOrNull?.id ?? 0;
+      _saveState();
+      return;
+    }
+    if (_news.length >= _maxNews) return; // έχει ήδη πολλά αδιάβαστα
+    final first = _last == null, rows = await cloud.activity(st.family, after: _last ?? st.seen, limit: _maxNews);
+    if (_disposed || _st != st || rows.isEmpty) return;
+    _last = rows.last.id;
+    final fresh = [for (final a in rows) if (!a.auto && a.userId != cloud.userId) a];
+    if (fresh.isEmpty) { if (_news.isEmpty) st.seen = _last; return; } // μόνο δικά μου ή αυτόματα: δεν τα ξαναζητάει
+    _news = [..._news, ...fresh];
+    notifyListeners();
+    app.refresh();
+    if (first) return; // όσα έγιναν όσο ήταν κλειστή φαίνονται στην Αρχική
+    final ids = {for (final a in fresh) a.id}, shown = [for (final a in news) if (ids.contains(a.id)) a];
+    if (shown.isEmpty) return;
+    final t = describe(shown.first, app.db!)!, who = {for (final a in shown) a.user};
+    app.toast(shown.length == 1 ? '${who.first}: ${t.what}. ${t.detail}' : '${who.join(', ')}: ${shown.length} νέα στα οικονομικά της οικογένειας', wait: true);
   }
 
   // ---------- δεδομένα ↔ είδωλο ----------
@@ -251,6 +306,7 @@ class Sync extends ChangeNotifier {
       if (_st == st && r != null) {
         if (r == SyncStatus.ok) lastOk = DateTime.now();
         _set(r);
+        if (r == SyncStatus.ok) await _getNews(st);
       }
     } catch (e) {
       debugPrint('sync: $e');

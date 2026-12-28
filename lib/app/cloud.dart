@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase/supabase.dart';
 
+import '../data/activity.dart';
 import '../data/storage.dart';
 
 /// Μέχρι να είναι έτοιμος ο συγχρονισμός, οι λογαριασμοί φαίνονται μόνο με --dart-define=CLOUD=true
@@ -168,6 +169,16 @@ class Cloud extends ChangeNotifier {
       if (rows.length < _page) return out;
       after = out.last.rev;
     }
+  }
+
+  /// Ποιος έκανε τι. [after]: τα νεότερα, με τη σειρά που έγιναν. Αλλιώς τα τελευταία, από το πιο πρόσφατο ([before]: τα παλαιότερα από αυτό).
+  /// Όσα μπήκαν με το πρώτο ανέβασμα δεν είναι κινήσεις κανενός.
+  Future<List<Activity>> activity(String family, {int? after, int? before, String? user, int limit = 50}) async {
+    var q = _db.from('history').select('id, key, kind, before, after, user_id, user_name, origin, at').eq('household_id', family).neq('origin', 'import');
+    if (after != null) q = q.gt('id', after);
+    if (before != null) q = q.lt('id', before);
+    if (user != null) q = q.eq('user_id', user);
+    return [for (final r in await q.order('id', ascending: after != null).limit(limit)) Activity.of(r)];
   }
 
   /// Στέλνει αλλαγές: {key, data (null για διαγραφή), new}. Επιστρέφει όσες δεν πέρασαν.
