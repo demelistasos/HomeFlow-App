@@ -1,0 +1,50 @@
+name: Δοκιμή νέου χρήστη (προσωρινό)
+on:
+  push:
+    branches: [claude/project-thread-a2lf63]
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: 3.50.3
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          git clone -q --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter build windows --release --dart-define=HF_VERSION=0.2.999
+      - shell: pwsh
+        run: ./tool/dokimi/windows.ps1
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: windows-screens, path: out, retention-days: 3 }
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 17 }
+      - run: |
+          git clone -q --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter build apk --release --target-platform android-x64 --dart-define=HF_VERSION=0.2.999
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          S=$ANDROID_HOME/cmdline-tools/latest/bin
+          IMG="system-images;android-34;google_apis;x86_64"
+          yes | $S/sdkmanager --install "$IMG" emulator platform-tools > /dev/null
+          echo no | $S/avdmanager create avd -n t -k "$IMG" -d pixel_6
+          $ANDROID_HOME/emulator/emulator -avd t -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot > emu.log 2>&1 &
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          sleep 15
+          python3 tool/dokimi/android.py
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: android-screens, path: out, retention-days: 3 }
