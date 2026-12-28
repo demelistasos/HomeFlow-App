@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeflow/app/cloud.dart';
 import 'package:homeflow/app/state.dart';
+import 'package:homeflow/app/sync.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/main.dart';
 
@@ -39,6 +40,19 @@ class FakeCloud extends Cloud {
   }
   @override
   Future<String?> setSeesAll(Member m, bool all) => _ok('sees ${m.name} $all');
+  final sent = <String>[];
+  List<CloudRecord> rows = [];
+  @override
+  Future<void> restore() async {}
+  @override
+  Future<void> load() async {}
+  @override
+  Future<List<CloudRecord>> pull(String family, int after) async => [for (final r in rows) if (r.rev > after) r];
+  @override
+  Future<List<Refused>> push(String family, List<Map<String, dynamic>> changes, {bool import = false}) async {
+    for (final c in changes) { sent.add('${c['key']}'); rows.add((key: '${c['key']}', data: c['data'], deleted: c['data'] == null, rev: rows.length + 1)); }
+    return [];
+  }
   @override
   Future<String?> remove(Member m) => _ok('remove ${m.name}');
 }
@@ -114,6 +128,54 @@ void main() {
       expect(cloud.log, isNot(contains('remove Μαρία'))); // ρωτάει πρώτα
       await tap(find.text('Αφαίρεση'));
       expect(cloud.log.sublist(2), ['sees Μαρία true', 'remove Μαρία']);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final (n, size) in [('mobile', const Size(400, 1000)), ('desktop', const Size(1280, 860))]) {
+    testWidgets('$n: συγχρονισμός', (t) async {
+      final (app, cloud) = await open(t, size);
+      cloud.on = true;
+      cloud.loaded = true;
+      await cloud.createFamily('Η οικογένειά μας', 'Μπαμπάς');
+      final sync = app.sync = Sync(app, cloud);
+      addTearDown(sync.dispose);
+      app.refresh();
+      Future<void> settle() async { for (var i = 0; i < 4; i++) { await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 120))); await t.pump(const Duration(milliseconds: 400)); } }
+      Future<void> go() async { sync.run(); await settle(); }
+      Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pump(); await t.tap(f); await settle(); }
+      await t.pumpAndSettle();
+
+      // ρωτάει πριν φύγει οτιδήποτε
+      await tap(find.text('Έναρξη σε αυτή τη συσκευή'));
+      expect(find.text('Ανέβασμα στην οικογένεια'), findsOneWidget);
+      if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-4.png'));
+      await tap(find.text('Ακύρωση'));
+      expect(cloud.sent, isEmpty);
+      await tap(find.text('Έναρξη σε αυτή τη συσκευή'));
+      await tap(find.text('Ανέβασμα'));
+      await go();
+      expect(cloud.sent, isNotEmpty);
+      expect(find.textContaining('Όλα είναι ενημερωμένα'), findsOneWidget);
+      if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-5.png'));
+
+      // με ανοιχτό παράθυρο τα δεδομένα δεν αλλάζουν από κάτω
+      bool has() => app.db!.transactions.any((t) => t['id'] == 'new1');
+      await tap(find.text('Διακοπή σε αυτή τη συσκευή'));
+      final x = {...cloud.rows.firstWhere((r) => r.key.startsWith('transactions/')).data! as Map, 'id': 'new1'};
+      cloud.rows.add((key: 'transactions/new1', data: x, deleted: false, rev: cloud.rows.length + 1));
+      await go();
+      expect(has(), isFalse);
+      await tap(find.text('Ακύρωση'));
+      await go();
+      expect(has(), isTrue);
+      await settle();
+
+      await tap(find.text('Διακοπή σε αυτή τη συσκευή'));
+      await tap(find.widgetWithText(FilledButton, 'Διακοπή'));
+      expect(sync.on, isFalse);
+      expect(find.text('Έναρξη σε αυτή τη συσκευή'), findsOneWidget);
+      expect(has(), isTrue);
       expect(t.takeException(), isNull);
     });
   }

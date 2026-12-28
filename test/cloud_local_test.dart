@@ -1,13 +1,20 @@
 // Οι λογαριασμοί και η οικογένεια με αληθινή βάση στον υπολογιστή του προγραμματιστή (supabase start).
 //   CLOUD_LOCAL_KEY=<PUBLISHABLE_KEY> flutter test test/cloud_local_test.dart
 // Χωρίς το κλειδί δεν τρέχει. Δεν αγγίζει ποτέ το κανονικό project.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeflow/app/cloud.dart';
+import 'package:homeflow/app/state.dart';
+import 'package:homeflow/app/sync.dart';
+import 'package:homeflow/data/changes.dart';
+import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/storage.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = null; // το binding των δοκιμών κόβει το δίκτυο
   final key = Platform.environment['CLOUD_LOCAL_KEY'];
   final run = DateTime.now().microsecondsSinceEpoch;
   final dirs = <Directory>[];
@@ -58,6 +65,79 @@ void main() {
     expect(a.signedIn, isFalse);
     expect(sa.cfg('cloudSession'), isNull);
     for (final c in [a, a2, b]) { c.dispose(); }
+  });
+
+  test('συγχρονισμός: ανέβασμα, μέλος που βλέπει όλα, μέλος που βλέπει μόνο τα δικά του', skip: key == null ? 'χρειάζεται supabase start' : false, () async {
+    Future<(AppState, Cloud, Sync)> device({bool demo = false}) async {
+      final st = store(), app = AppState(st);
+      if (demo) { File(st.dataFile)..parent.createSync(recursive: true)..writeAsStringSync(File('test/parity/fixture.json').readAsStringSync()); }
+      await app.init(timers: false);
+      if (app.db == null) await app.startFresh();
+      final cloud = open(st), sync = app.sync = Sync(app, cloud);
+      await sync.start(timers: false);
+      return (app, cloud, sync);
+    }
+    Future<void> add(AppState app, String id, num amount) async {
+      app.db!.transactions.add({'id': id, 'type': 'expense', 'amount': amount, 'date': '2026-12-10', 'categoryId': app.db!.categories.first['id']});
+      await app.persist();
+    }
+    Records recs(AppState x) => recordsOf(normalize(jsonDecode(jsonEncode(x.db!.data)) as Map));
+    List<String> diff(AppState a, AppState b) => [for (final c in changesBetween(recs(a), recs(b))) '$c'];
+    J? tx(AppState a, String id) => a.db!.transactions.where((t) => t['id'] == id).firstOrNull;
+
+    final (a, ca, sa) = await device(demo: true);
+    final (b, cb, sb) = await device();
+    final (c, cc, sc) = await device();
+    expect(await ca.signUp('sync-a$run@example.com', 'dokimi-1234'), isNull);
+    expect(await ca.createFamily('Συγχρονισμός', 'Μπαμπάς'), isNull);
+    await sa.startUpload();
+    expect((sa.status, sa.waiting), (SyncStatus.ok, 0));
+    expect(await sa.look(), hasLength(recordsOf(a.db!.data).length));
+
+    for (final (cl, s, name, all) in [(cb, sb, 'Μαμά', true), (cc, sc, 'Παιδί', false)]) {
+      expect(await cl.signUp('sync-$name$run@example.com'.replaceAll('Μαμά', 'b').replaceAll('Παιδί', 'c'), 'dokimi-1234'), isNull);
+      expect(await cl.join((await ca.invite(seesAll: all)).code!, name), isNull);
+      await s.startFrom(await s.look());
+      expect((s.status, s.waiting), (SyncStatus.ok, 0));
+    }
+    expect(diff(a, b), isEmpty);
+    expect(c.db!.transactions, isEmpty);
+    expect(c.db!.categories, hasLength(a.db!.categories.length));
+
+    // ο καθένας προσθέτει
+    await add(b, 'mum1', 12.5);
+    await add(c, 'kid1', 3);
+    await sb.run();
+    await sc.run();
+    await sa.run();
+    expect((tx(a, 'mum1')!['amount'], tx(a, 'kid1')!['amount']), (12.5, 3));
+    expect(tx(c, 'mum1'), isNull);
+
+    // το μέλος δεν αλλάζει ξένη κίνηση, πατάει όμως «Έγινε» σε πάγιο. Ο admin αλλάζει τα πάντα.
+    final his = a.db!.transactions.firstWhere((t) => t['source'] != 'recurring' && t['id'] != 'mum1' && t['id'] != 'kid1');
+    final was = his['amount'];
+    final due = b.db!.transactions.firstWhere((t) => '${t['id']}'.startsWith('g_') && t['planned'] == true);
+    tx(b, '${his['id']}')!['amount'] = 9999;
+    due['planned'] = false;
+    tx(a, 'kid1')!['amount'] = 4;
+    await sb.run();
+    await sa.run();
+    await sc.run();
+    expect(tx(b, '${his['id']}')!['amount'], was);
+    expect(tx(a, '${due['id']}')!['planned'], false);
+    expect(tx(c, 'kid1')!['amount'], 4);
+    await sb.run();
+    expect(diff(a, b), isEmpty);
+
+    // λιγότερα δικαιώματα: φεύγουν από τη συσκευή, μένουν στη βάση
+    final n = (await sa.look()).length;
+    expect(await ca.setSeesAll(ca.members.firstWhere((m) => m.name == 'Μαμά'), false), isNull);
+    await sb.run();
+    expect(b.db!.transactions.map((t) => t['id']), containsAll(['mum1']));
+    expect(tx(b, '${his['id']}'), isNull);
+    expect((await sa.look()).length, n);
+    for (final x in [a, b, c]) { x.sync!.dispose(); x.cloud?.dispose(); x.dispose(); }
+    for (final x in [ca, cb, cc]) { x.dispose(); }
   });
 
   test('χωρίς ίντερνετ: απλό μήνυμα', () async {

@@ -12,6 +12,7 @@ import 'db.dart';
 const personalSettings = {
   'pin', 'theme', 'fontScale', 'hiddenPages', 'pageOrder', 'notify', 'notifyTimes', 'autoFit', 'callMe', 'monthClose', 'closedMonth',
   'accByCat', // «ποιος λογαριασμός ανά κατηγορία»: το θυμάται η εφαρμογή για τον καθένα
+  'basicCats', // αν το αρχείο ξεκίνησε μόνο με τις βασικές κατηγορίες
   'bankAccs', 'bankRules', // τι θυμάται από τα PDF της τράπεζας του καθενός
 };
 
@@ -58,7 +59,7 @@ class Change {
 }
 
 /// Ίδιο περιεχόμενο = ίδιο κείμενο, όποια σειρά κι αν έχουν τα πεδία (και 50 = 50.0)
-String _canon(dynamic v) => jsonEncode(_sorted(v));
+String canon(dynamic v) => jsonEncode(_sorted(v));
 dynamic _sorted(dynamic v) {
   if (v is Map) return {for (final k in v.keys.map((k) => '$k').toList()..sort()) k: _sorted(v[k])};
   if (v is List) return [for (final x in v) _sorted(x)];
@@ -80,9 +81,9 @@ Iterable<(String, J)> _keyed(dynamic list, String field) sync* {
 Records recordsOf(J data) {
   final out = <String, String>{};
   void put(String key, J x, Map<String, String> children) {
-    out[key] = _canon({for (final e in x.entries) if (!children.containsKey(e.key)) e.key: e.value});
+    out[key] = canon({for (final e in x.entries) if (!children.containsKey(e.key)) e.key: e.value});
     for (final c in children.entries) {
-      for (final (k, y) in _keyed(x[c.key], c.value)) { out['$key/${c.key}/$k'] = _canon(y); }
+      for (final (k, y) in _keyed(x[c.key], c.value)) { out['$key/${c.key}/$k'] = canon(y); }
     }
   }
 
@@ -90,9 +91,9 @@ Records recordsOf(J data) {
     for (final (k, x) in _keyed(data[l.key], 'id')) { put('${l.key}/$k', x, l.value); }
   }
   if (data['field'] is Map) put('field/-', (data['field'] as Map).cast<String, dynamic>(), _fieldLists);
-  for (final e in ((data['history'] as Map?) ?? const {}).entries) { out['history/${e.key}'] = _canon(e.value); }
+  for (final e in ((data['history'] as Map?) ?? const {}).entries) { out['history/${e.key}'] = canon(e.value); }
   for (final e in ((data['settings'] as Map?) ?? const {}).entries) {
-    if (sharedSettings.contains(e.key)) out['settings/${e.key}'] = _canon(e.value);
+    if (sharedSettings.contains(e.key) && e.value != null) out['settings/${e.key}'] = canon(e.value);
   }
   return out;
 }
@@ -104,6 +105,8 @@ List<Change> changesBetween(Records a, Records b) => [
     ];
 
 /// Περνάει αλλαγές στα δεδομένα. Οι προσωπικές ρυθμίσεις μένουν όπως είναι.
+/// Οι εγγραφές που υπάρχουν ήδη μένουν τα ίδια αντικείμενα: ό,τι κρατάει μια οθόνη ή μια «Αναίρεση» ισχύει ακόμα.
+/// Όσες ανήκουν μέσα σε εγγραφή που δεν υπάρχει (π.χ. κίνηση λογαριασμού που δεν βλέπω) δεν μπαίνουν.
 void applyChanges(J data, Iterable<Change> changes) {
   final recs = recordsOf(data);
   final added = <String>{};
@@ -120,7 +123,7 @@ void applyChanges(J data, Iterable<Change> changes) {
   for (final e in recs.entries) {
     groups.putIfAbsent(e.key.substring(0, e.key.lastIndexOf('/')), () => []).add((e.key, jsonDecode(e.value)));
   }
-  J build(String key, dynamic body, Map<String, String> children) {
+  J build(String key, dynamic body, Map<String, String> children, J? old) {
     final x = (body as Map).cast<String, dynamic>();
     for (final c in children.entries) {
       final g = groups['$key/${c.key}'] ?? [];
@@ -128,14 +131,18 @@ void applyChanges(J data, Iterable<Change> changes) {
       if (c.value != 'id' && added.contains('$key/${c.key}')) g.sort((a, b) => a.$1.compareTo(b.$1));
       x[c.key] = [for (final (_, v) in g) (v as Map).cast<String, dynamic>()];
     }
-    return x;
+    if (old == null) return x;
+    if (canon(old) == canon(x)) return old;
+    return old..clear()..addAll(x);
   }
 
   for (final l in _lists.entries) {
-    data[l.key] = [for (final (k, v) in groups[l.key] ?? const <(String, dynamic)>[]) build(k, v, l.value)];
+    final now = {for (final (k, x) in _keyed(data[l.key], 'id')) '${l.key}/$k': x};
+    data[l.key] = <J>[for (final (k, v) in groups[l.key] ?? const <(String, dynamic)>[]) build(k, v, l.value, now[k])];
   }
-  final f = groups['field'];
-  if (f != null) data['field'] = build(f.first.$1, f.first.$2, _fieldLists);
+  // το χωράφι είναι ένα για όλους: όσα πέρασα σε αυτό φαίνονται κι όταν δεν βλέπω τα υπόλοιπα στοιχεία του
+  final f = groups['field'] ?? [if (_fieldLists.keys.any((k) => groups.containsKey('field/-/$k'))) ('field/-', <String, dynamic>{})];
+  if (f.isNotEmpty) data['field'] = build('field/-', f.first.$2, _fieldLists, (data['field'] as Map?)?.cast<String, dynamic>());
   data['history'] = <String, dynamic>{for (final (k, v) in groups['history'] ?? const <(String, dynamic)>[]) k.split('/').last: v};
   final s = (data['settings'] ??= <String, dynamic>{}) as Map;
   s.removeWhere((k, _) => sharedSettings.contains(k));

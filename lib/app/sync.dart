@@ -1,0 +1,320 @@
+// NIKOnomy · Συγχρονισμός: τα ίδια οικονομικά σε όλες τις συσκευές της οικογένειας
+//
+// Η εφαρμογή γράφει πάντα πρώτα στο αρχείο της συσκευής. Εδώ κρατάμε χωριστά ένα «είδωλο»: τι είχε η βάση
+// την τελευταία φορά που μιλήσαμε. Ό,τι διαφέρει το αρχείο από το είδωλο είναι δικές μας αλλαγές που περιμένουν,
+// όσο καιρό κι αν ήμασταν χωρίς ίντερνετ. Αν άλλαξαν δύο την ίδια εγγραφή, μένει η τελευταία που έφτασε,
+// και η προηγούμενη υπάρχει στο ιστορικό της βάσης.
+//
+// Σειρά εγγραφής: πρώτα τα δεδομένα, μετά το είδωλο. Αν κλείσει η εφαρμογή ανάμεσα, το πολύ να ξαναστείλει
+// κάτι που υπάρχει ήδη. Ανάποδα θα φαινόταν σαν να σβήσαμε ό,τι μόλις ήρθε.
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import '../data/changes.dart';
+import '../data/db.dart';
+import 'cloud.dart';
+import 'state.dart';
+
+enum SyncStatus {
+  /// Δεν έχει ξεκινήσει σε αυτή τη συσκευή
+  off,
+  ok, working, offline, error,
+  /// Χρειάζεται ξανά σύνδεση με τον ίδιο λογαριασμό
+  signedOut,
+  /// Θα σβήνονταν πολλά μαζί: περιμένει απάντηση
+  manyDeletes,
+}
+
+class _Saved {
+  _Saved({required this.family, required this.user, this.full = true, this.importing = false, this.before});
+  _Saved.of(Map<String, dynamic> j)
+      : family = '${j['family']}', user = '${j['user']}', full = j['full'] == true, importing = j['importing'] == true,
+        before = j['before'] as String?, cursor = (j['cursor'] as num).toInt(),
+        mirror = (j['mirror'] as Map).cast<String, String>().map(MapEntry.new), dead = {for (final k in j['dead'] as List) '$k'};
+  final String family, user;
+  /// Έβλεπα όλα ή μόνο τα δικά μου
+  bool full;
+  /// Η πρώτη αποστολή δεν έχει τελειώσει
+  bool importing;
+  /// Αντίγραφο με όσα είχε η συσκευή πριν
+  final String? before;
+  int cursor = 0;
+  /// Τι έχει η βάση
+  Records mirror = {};
+  /// Κινήσεις από πάγια που ξέρουμε ότι σβήστηκαν
+  Set<String> dead = {};
+  Map<String, dynamic> toJson() => {'family': family, 'user': user, 'full': full, 'importing': importing, 'before': before, 'cursor': cursor, 'mirror': mirror, 'dead': dead.toList()};
+}
+
+class Sync extends ChangeNotifier {
+  Sync(this.app, this.cloud) { cloud.addListener(_cloudChanged); }
+  final AppState app;
+  final Cloud cloud;
+
+  static const every = Duration(seconds: 45), _afterSave = Duration(seconds: 2), _chunk = 200;
+
+  SyncStatus status = SyncStatus.off;
+  DateTime? lastOk;
+  /// Πόσες εγγραφές θα σβήνονταν (manyDeletes)
+  int deletes = 0;
+  bool get on => _st != null;
+  /// Υπάρχει αντίγραφο με όσα είχε η συσκευή πριν από τον συγχρονισμό
+  bool get hasBefore => _st?.before != null && File(_st!.before!).existsSync();
+  /// Αλλαγές που δεν έχουν φύγει ακόμα
+  int get waiting => _st == null || app.db == null ? 0 : _pending().length;
+
+  _Saved? _st;
+  Records? _base;
+  bool _busy = false, _again = false, _allowDeletes = false, _disposed = false;
+  Timer? _tick, _soon;
+  File get _file => File('${app.storage.configDir}${Platform.pathSeparator}sync.json');
+
+  @override
+  void dispose() { _disposed = true; _tick?.cancel(); _soon?.cancel(); cloud.removeListener(_cloudChanged); super.dispose(); }
+
+  // ---------- άνοιγμα ----------
+  Future<void> start({bool timers = true}) async {
+    try {
+      if (_file.existsSync()) _st = _Saved.of((jsonDecode(_file.readAsStringSync()) as Map).cast<String, dynamic>());
+    } catch (e) { debugPrint('sync: $e'); /* χαλασμένο είδωλο: ξεκινάει ξανά ο χρήστης, δεν μαντεύουμε */ }
+    if (on) status = SyncStatus.working;
+    if (timers) _tick = Timer.periodic(every, (_) => run());
+    await cloud.restore();
+    await run();
+  }
+
+  /// Μετά από κάθε αποθήκευση στη συσκευή
+  void poke([Duration wait = _afterSave]) {
+    if (!on || _disposed) return;
+    if (_busy) { _again = true; return; }
+    _soon?.cancel();
+    _soon = Timer(wait, run);
+  }
+
+  void _cloudChanged() { if (on && status == SyncStatus.signedOut && cloud.signedIn) poke(Duration.zero); }
+
+  void _set(SyncStatus s) { if (_disposed || status == s) return; status = s; notifyListeners(); }
+
+  // ---------- έναρξη σε αυτή τη συσκευή ----------
+  /// Τι έχει ήδη η οικογένεια στη βάση. Πετάει λάθος χωρίς ίντερνετ.
+  Future<List<CloudRecord>> look() => cloud.pull(cloud.familyId!, 0);
+
+  bool get _full { final m = cloud.me; return m != null && (m.admin || m.seesAll); }
+
+  /// Ο admin ανεβάζει για πρώτη φορά όσα έχει αυτή η συσκευή
+  Future<void> startUpload() async {
+    _use(_Saved(family: cloud.familyId!, user: cloud.userId!, importing: true));
+    _saveState();
+    await run();
+  }
+
+  /// Η συσκευή δείχνει πια τα οικονομικά της οικογένειας. Όσα είχε μένουν σε αντίγραφο.
+  Future<void> startFrom(List<CloudRecord> rows) async {
+    await app.persist();
+    final st = _Saved(family: cloud.familyId!, user: cloud.userId!, full: _full, before: app.storage.keepBeforeSync());
+    _take(rows, st.mirror, st.dead);
+    st.cursor = rows.last.rev;
+    // Οι κατηγορίες έρχονται από την οικογένεια: να μη φτιαχτεί εδώ δεύτερη για το χωράφι
+    final d = _build(st.mirror, {...app.db!.settings, 'basicCats': true});
+    app.db = Db({'app': 'HomeFlow', 'version': 1, ...d});
+    _use(st);
+    await _saveAll();
+    await run();
+  }
+
+  void _use(_Saved st) { _st = st; _base = null; _allowDeletes = false; _set(SyncStatus.working); }
+
+  /// Σταματάει μόνο σε αυτή τη συσκευή. Όσα φαίνονται μένουν εδώ.
+  void stop({bool note = false}) {
+    if (!on) return;
+    _st = null;
+    _base = null;
+    _soon?.cancel();
+    try { if (_file.existsSync()) _file.deleteSync(); } catch (e) { debugPrint('sync: $e'); }
+    _set(SyncStatus.off);
+    if (note) app.toast('Ο συγχρονισμός με την οικογένεια σταμάτησε σε αυτή τη συσκευή.');
+  }
+
+  /// Σταματάει και ξαναφέρνει όσα είχε η συσκευή πριν
+  Future<String?> stopAndRestore() async {
+    final f = File(_st!.before!);
+    stop();
+    return app.importBytes(await f.readAsBytes(), 'όσα είχε η συσκευή πριν');
+  }
+
+  // ---------- πολλές διαγραφές μαζί ----------
+  Future<void> confirmDeletes() { _allowDeletes = true; return run(); }
+  Future<void> undoDeletes() async {
+    if (_st == null || _busy) return;
+    if (!_absorb(const [], refused: {for (final c in _pending()) if (c.after == null) c.key: null})) return;
+    await _saveAll();
+    await run();
+  }
+
+  // ---------- δεδομένα ↔ είδωλο ----------
+  /// Τα δεδομένα όπως θα ήταν αν είχαμε μόνο όσα έχει η βάση
+  J _build(Records mirror, J settings) {
+    final d = <String, dynamic>{'settings': (jsonDecode(jsonEncode({for (final e in settings.entries) if (!sharedSettings.contains(e.key)) e.key: e.value})) as Map).cast<String, dynamic>()};
+    applyChanges(d, [for (final e in mirror.entries) Change(e.key, null, e.value)]);
+    return normalize(d); // όπως και στο άνοιγμα, αλλιώς τα πεδία που συμπληρώνει θα φαίνονταν σαν αλλαγές
+  }
+
+  Records get _baseNow => _base ??= recordsOf(_build(_st!.mirror, app.db!.settings));
+  /// Και τα δικά μας περνούν από το normalize: μια εγγραφή που μόλις γράφτηκε δεν έχει ακόμα όλα τα πεδία
+  Records get _local => recordsOf(normalize(jsonDecode(jsonEncode(app.db!.data)) as Map));
+  List<Change> _pending() => changesBetween(_st!.importing ? _st!.mirror : _baseNow, _local);
+
+  static bool _isAuto(Change c) {
+    if (!c.key.startsWith('transactions/g_') || c.after == null) return false;
+    final t = jsonDecode(c.after!) as Map;
+    return t['planned'] == true && t['source'] == 'recurring';
+  }
+
+  static bool _wanted(Change c, Records all) {
+    final r = all['recurring/${Uri.encodeComponent(strOf((jsonDecode(c.after!) as Map)['recurringId']))}'];
+    if (r == null) return false;
+    final rec = jsonDecode(r) as Map;
+    return truthy(rec['active']) && !((rec['skip'] as List?) ?? const []).contains(c.key.substring(c.key.length - 7));
+  }
+
+  static void _take(List<CloudRecord> rows, Records mirror, Set<String> dead) {
+    for (final r in rows) {
+      if (r.deleted) {
+        mirror.remove(r.key);
+        if (r.key.startsWith('transactions/g_')) dead.add(r.key);
+      } else {
+        mirror[r.key] = canon(r.data);
+        dead.remove(r.key);
+      }
+    }
+  }
+
+  /// Περνάει στα δεδομένα όσα ήρθαν, κρατώντας τις δικές μας αλλαγές που περιμένουν.
+  /// [refused]: όσα στείλαμε και δεν πέρασαν (με το περιεχόμενο που στείλαμε): ισχύει ό,τι έχει η βάση.
+  /// [fresh]: ήρθαν όλα από την αρχή, επειδή άλλαξε το τι επιτρέπεται να βλέπω.
+  /// Επιστρέφει false αν είναι ανοιχτό κάποιο παράθυρο: τα δεδομένα δεν αλλάζουν κάτω από μια φόρμα, ξαναδοκιμάζει σε λίγο.
+  bool _absorb(List<CloudRecord> rows, {bool fresh = false, Map<String, String?> refused = const {}}) {
+    final st = _st!, data = app.db!.data;
+    final pending = _pending();
+    final mirror = fresh ? <String, String>{} : Records.of(st.mirror), dead = fresh ? <String>{} : {...st.dead};
+    _take(rows, mirror, dead);
+    final base = recordsOf(_build(mirror, app.db!.settings)), target = Records.of(base);
+    for (final c in pending) {
+      if (refused.containsKey(c.key) && refused[c.key] == c.after) continue;
+      if (c.kind == ChangeKind.add && _isAuto(c) && base.containsKey(c.key)) continue; // το ίδιο πάγιο το έβγαλε άλλη συσκευή
+      if (fresh && c.before != null && !base.containsKey(c.key)) continue; // δεν το βλέπω πια
+      if (c.after == null) { target.remove(c.key); } else { target[c.key] = c.after!; }
+    }
+    // Κινήσεις που έβγαλε εδώ ένα πάγιο, ενώ αλλού το σταμάτησαν, το έσβησαν ή παρέλειψαν τον μήνα
+    for (final c in pending) {
+      if (c.kind == ChangeKind.add && _isAuto(c) && !_wanted(c, target)) target.remove(c.key);
+    }
+    final changes = changesBetween(_local, target);
+    if (changes.isNotEmpty) {
+      if (app.navKey.currentState?.canPop() ?? false) return false;
+      applyChanges(data, changes);
+      app.refresh();
+    }
+    st.mirror = mirror;
+    st.dead = dead;
+    if (rows.isNotEmpty) st.cursor = rows.last.rev;
+    _base = base;
+    return true;
+  }
+
+  void _saveState() {
+    if (_st == null) return;
+    final tmp = File('${_file.path}.tmp')..parent.createSync(recursive: true);
+    tmp.writeAsStringSync(jsonEncode(_st!.toJson()), flush: true);
+    tmp.renameSync(_file.path);
+  }
+
+  /// Πρώτα τα δεδομένα, μετά το είδωλο
+  Future<void> _saveAll() async {
+    await app.persist();
+    if (app.saveState == SaveState.ok) _saveState();
+  }
+
+  // ---------- ο κύκλος: παίρνω, στέλνω, ξαναπαίρνω ----------
+  Future<void> run() async {
+    if (_disposed || !on || app.db == null) return;
+    if (_busy) { _again = true; return; }
+    _busy = true;
+    _again = false;
+    _soon?.cancel();
+    final st = _st!;
+    try {
+      final r = await _cycle(st);
+      if (_st == st && r != null) {
+        if (r == SyncStatus.ok) lastOk = DateTime.now();
+        _set(r);
+      }
+    } catch (e) {
+      debugPrint('sync: $e');
+      if (_st == st) _set(isOffline(e) ? SyncStatus.offline : SyncStatus.error);
+    } finally {
+      _busy = false;
+      if (!_disposed && _again && status == SyncStatus.ok) poke();
+    }
+  }
+
+  /// null: περιμένει να κλείσει ένα παράθυρο, ή σταμάτησε στο μεταξύ
+  Future<SyncStatus?> _cycle(_Saved st) async {
+    bool gone() => _disposed || _st != st || app.db == null;
+    if (!cloud.signedIn && cloud.hasSession) await cloud.restore();
+    if (gone()) return null;
+    if (!cloud.signedIn) return cloud.hasSession ? SyncStatus.offline : SyncStatus.signedOut;
+    if (cloud.userId != st.user) return SyncStatus.signedOut;
+    await cloud.load();
+    if (gone()) return null;
+    if (cloud.familyId != st.family) { stop(note: true); return null; }
+
+    final full = _full, fresh = full != st.full;
+    var rows = await cloud.pull(st.family, fresh ? 0 : st.cursor);
+    if (gone()) return null;
+    if (rows.isNotEmpty || fresh) {
+      if (!_absorb(rows, fresh: fresh)) { _later(); return null; }
+      st.full = full;
+      await _saveAll();
+      if (gone()) return null;
+    }
+
+    for (var round = 0; round < 5; round++) {
+      final pending = _pending()..sort((a, b) => a.key.compareTo(b.key));
+      if (pending.isEmpty) {
+        if (st.importing) { st.importing = false; _saveState(); }
+        _allowDeletes = false;
+        return SyncStatus.ok;
+      }
+      final gonners = pending.where((c) => c.after == null).length;
+      if (!_allowDeletes && gonners > 20 && gonners > st.mirror.length * 0.3) { deletes = gonners; return SyncStatus.manyDeletes; }
+      final refused = <String, String?>{};
+      var forbidden = false, invalid = false;
+      for (var i = 0; i < pending.length; i += _chunk) {
+        final part = pending.skip(i).take(_chunk).toList(), sent = {for (final c in part) c.key: c.after};
+        final res = await cloud.push(st.family, [
+          for (final c in part) {'key': c.key, 'data': c.after == null ? null : jsonDecode(c.after!), 'new': !st.mirror.containsKey(c.key) && !st.dead.contains(c.key)},
+        ], import: st.importing);
+        if (gone()) return null;
+        for (final x in res) {
+          if (x.why == 'invalid') { invalid = true; continue; } // μένει στη συσκευή, δεν το χάνουμε
+          if (x.why == 'forbidden') forbidden = true;
+          refused[x.key] = sent[x.key];
+        }
+      }
+      rows = await cloud.pull(st.family, st.cursor);
+      if (gone()) return null;
+      if (!_absorb(rows, refused: refused)) { _later(); return null; }
+      await _saveAll();
+      if (gone()) return null;
+      if (forbidden) app.toast('Κάποια αλλαγή δεν πέρασε, γιατί αφορά κάτι που έχει περάσει άλλο μέλος. Μπορεί να την κάνει εκείνο ή ο διαχειριστής.');
+      if (invalid) return SyncStatus.error;
+    }
+    return SyncStatus.ok;
+  }
+
+  void _later() { _soon?.cancel(); if (!_disposed) _soon = Timer(const Duration(seconds: 5), run); }
+}

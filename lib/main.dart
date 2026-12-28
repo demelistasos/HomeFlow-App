@@ -8,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'app/cloud.dart';
 import 'app/errors.dart';
 import 'app/state.dart';
+import 'app/sync.dart';
 import 'app/updater.dart';
 import 'data/storage.dart';
 import 'ui/forms.dart';
@@ -29,8 +30,9 @@ Future<void> main(List<String> args) async {
   final storage = await Storage.open();
   installErrorLog(storage.configDir);
   final app = AppState(storage);
-  if (cloudEnabled) app.cloud = Cloud(storage)..restore();
+  if (cloudEnabled) app.cloud = Cloud(storage);
   await app.init();
+  if (app.cloud case final cloud?) (app.sync = Sync(app, cloud)).start();
   runApp(HomeFlowApp(app: app, opening: true));
 }
 
@@ -64,6 +66,7 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     // πριν κλείσει ή πάει στο παρασκήνιο: να γραφτούν τα δεύτερα αντίγραφα που περιμένουν
     if (s == AppLifecycleState.detached || s == AppLifecycleState.paused) app.storage.flushExtra();
+    if (s == AppLifecycleState.paused || s == AppLifecycleState.resumed) app.sync?.run();
   }
 
   @override

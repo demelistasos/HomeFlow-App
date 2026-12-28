@@ -15,6 +15,7 @@ import '../data/storage.dart';
 import '../data/tx.dart';
 import 'cloud.dart';
 import 'notify.dart';
+import 'sync.dart';
 import 'updater.dart';
 
 enum SaveState { ok, saving, error }
@@ -61,6 +62,7 @@ class AppState extends ChangeNotifier {
   UiHooks? hooks;
   /// Λογαριασμός και οικογένεια (null: δεν έχει ενεργοποιηθεί σε αυτή την έκδοση)
   Cloud? cloud;
+  Sync? sync;
   final listFilter = ListFilter();
 
   Db? db;
@@ -128,6 +130,7 @@ class AppState extends ChangeNotifier {
     backup = storage.backupStatus();
     notifyListeners();
     scheduleNotices();
+    sync?.poke();
   }
 
   /// Ειδοποιήσεις στο κινητό για τις επόμενες μέρες
@@ -233,6 +236,7 @@ class AppState extends ChangeNotifier {
   /// Και τα καινούργια δεδομένα περνούν από το normalize: αλλιώς λείπουν κομμάτια (π.χ. χωράφι) μέχρι την επόμενη εκκίνηση.
   /// [hidden]: οι ενότητες που ο χρήστης είπε ότι δεν χρειάζεται (SectionsScreen). Ξαναφαίνονται από τις Ρυθμίσεις.
   Future<void> startFresh({Iterable<String> hidden = const []}) async {
+    sync?.stop();
     final d = Db(normalize(defaultData()));
     if (hidden.isNotEmpty) d.settings['hiddenPages'] = [for (final k in optionalPages) if (hidden.contains(k)) k];
     db = d;
@@ -262,6 +266,7 @@ class AppState extends ChangeNotifier {
   Future<String?> restoreFrom(File f) async => importBytes(await f.readAsBytes(), f.uri.pathSegments.last);
 
   Future<void> replaceData(Map<String, dynamic> raw, String name) async {
+    sync?.stop(note: true); // αλλιώς θα άλλαζαν τα δεδομένα όλης της οικογένειας
     if (db != null) storage.keepBeforeReplace();
     final d = Db(normalize(raw));
     d.generateRecurring();
@@ -272,7 +277,9 @@ class AppState extends ChangeNotifier {
     toast('Φορτώθηκαν ${d.transactions.length} κινήσεις ($name).');
   }
 
-  void reloadFromDisk() {
+  /// [other]: ο νέος φάκελος έχει άλλα δεδομένα
+  void reloadFromDisk({bool other = false}) {
+    if (other) sync?.stop(note: true);
     final res = storage.load();
     db = res.data != null && validData(res.data) ? Db(normalize(res.data!)) : null;
     db?.generateRecurring();
