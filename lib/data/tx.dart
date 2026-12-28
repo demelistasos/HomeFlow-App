@@ -143,6 +143,7 @@ const searchCommands = <(String, String, String, SearchGo, String)>[
   ('🔒', 'PIN στο άνοιγμα', 'κωδικοσ κλειδωμα pin', SearchGo('page', {'page': 'settings', 'tab': 'general'}), ''),
   ('🔠', 'Μέγεθος γραμμάτων', 'γραμματα μεγαλα', SearchGo('page', {'page': 'settings', 'tab': 'general'}), ''),
   ('🛟', 'Αντίγραφα ασφαλείας (cloud, USB)', 'backup αντιγραφο onedrive usb', SearchGo('page', {'page': 'settings', 'tab': 'data'}), ''),
+  ('🧹', 'Εκκαθάριση δεδομένων, ξεκίνημα από την αρχή', 'reset σβησιμο διαγραφη ολα', SearchGo('page', {'page': 'settings', 'tab': 'data'}), ''),
   ('🔔', 'Νέα υπενθύμιση', 'υπενθυμιση σημειωση θυμηθω', SearchGo('note'), ''),
   ('📊', 'Συγκεντρωτικό Excel', 'εκτυπωση excel αρχειο', SearchGo('excel'), 'Ctrl+P'),
   ('📄', 'PDF μήνα (σύνοψη για αρχείο ή λογιστή)', 'εκτυπωση pdf συνοψη μηνα λογιστησ', SearchGo('pdf'), ''),
