@@ -1,9 +1,13 @@
 // HomeFlow · Καλωσόρισμα (πρώτο άνοιγμα) και οθόνη κλειδώματος (PIN)
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 
 import '../../app/state.dart';
+import '../../core/format.dart';
 import '../../data/storage.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -30,6 +34,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               ? FilledButton(onPressed: onTap, style: FilledButton.styleFrom(padding: const EdgeInsets.all(18)), child: GText(label, style: const TextStyle(fontSize: 17)))
               : OutlinedButton(onPressed: onTap, style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(18)), child: GText(label, style: const TextStyle(fontSize: 17))),
         );
+    // τα στοιχεία δεν διαβάζονται, αλλά υπάρχουν αντίγραφα: πρώτα προτείνουμε αυτά
+    final backups = app.loadError != null ? app.storage.listBackups().take(3).toList() : const <File>[];
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -49,7 +55,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     const Text('Για ένα άτομο ή για όλη την οικογένεια: έσοδα, έξοδα, σπίτι και όλα τα υπόλοιπα. Επιλέξτε πώς θα ξεκινήσετε.', style: TextStyle(fontSize: 17)),
                     if (app.loadError != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(app.loadError!, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700))),
                     const SizedBox(height: 16),
-                    big('📂 Άνοιγμα αρχείου NIKOnomy', () => _import(context), primary: true),
+                    for (final f in backups)
+                      big('🛟 Επαναφορά από το αντίγραφο της ${shortDate(p.basename(f.path).substring(9, 19))}', () async {
+                        final err = await app.restoreFrom(f);
+                        if (err != null) app.toast(err);
+                      }, primary: f == backups.first),
+                    big('📂 Άνοιγμα αρχείου NIKOnomy', () => _import(context), primary: backups.isEmpty),
                     big('🧪 Δοκιμή με ενδεικτικά δεδομένα', app.loadDemo),
                     big('✨ Νέο αρχείο', () => setState(() => picking = true)),
                     const SizedBox(height: 6),
@@ -164,6 +175,10 @@ class _LockScreenState extends State<LockScreen> {
   String digits = '', error = '';
   bool codeMode = false, busy = false;
   final codeCtl = TextEditingController();
+  final keys = FocusNode();
+
+  @override
+  void dispose() { codeCtl.dispose(); keys.dispose(); super.dispose(); }
 
   Future<void> _key(String k) async {
     if (busy) return;
@@ -174,7 +189,7 @@ class _LockScreenState extends State<LockScreen> {
       setState(() => busy = true);
       final ok = await widget.app.unlock(digits);
       if (!mounted) return;
-      setState(() { busy = false; if (!ok) { error = 'Λάθος PIN. Δοκιμάστε ξανά.'; digits = ''; } });
+      setState(() { busy = false; if (!ok) { error = widget.app.tooManyFails('pin') ? AppState.tooManyText : 'Λάθος PIN. Δοκιμάστε ξανά.'; digits = ''; } });
     }
   }
 
@@ -182,7 +197,7 @@ class _LockScreenState extends State<LockScreen> {
     setState(() => busy = true);
     final ok = await widget.app.recover(codeCtl.text);
     if (!mounted) return;
-    setState(() { busy = false; if (!ok) error = 'Ο κωδικός δεν είναι σωστός.'; });
+    setState(() { busy = false; if (!ok) error = widget.app.tooManyFails('code') ? AppState.tooManyText : 'Ο κωδικός δεν είναι σωστός.'; });
   }
 
   @override
@@ -190,7 +205,7 @@ class _LockScreenState extends State<LockScreen> {
     final c = context.hf;
     return Scaffold(
       body: KeyboardListener(
-        focusNode: FocusNode()..requestFocus(),
+        focusNode: keys,
         autofocus: true,
         onKeyEvent: (e) {
           if (codeMode || e is! KeyDownEvent) return;
@@ -218,7 +233,7 @@ class _LockScreenState extends State<LockScreen> {
                         decoration: BoxDecoration(shape: BoxShape.circle, color: i < digits.length ? (error.isNotEmpty ? c.exp : c.brand) : Colors.transparent, border: Border.all(color: error.isNotEmpty ? c.exp : c.ink3, width: 2)),
                       ),
                   ]),
-                  SizedBox(height: 30, child: Center(child: Text(error, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700)))),
+                  ConstrainedBox(constraints: const BoxConstraints(minHeight: 30), child: Center(heightFactor: 1.3, child: Text(error, textAlign: TextAlign.center, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700)))),
                   SizedBox(
                     width: 280,
                     child: GridView.count(
@@ -245,9 +260,9 @@ class _LockScreenState extends State<LockScreen> {
                     child: TextField(controller: codeCtl, autofocus: true, maxLength: 9, keyboardType: TextInputType.number, textAlign: TextAlign.center,
                         style: const TextStyle(fontSize: 26, letterSpacing: 4), decoration: const InputDecoration(counterText: ''), onSubmitted: (_) => _recover()),
                   ),
-                  SizedBox(height: 30, child: Center(child: Text(error, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700)))),
+                  ConstrainedBox(constraints: const BoxConstraints(minHeight: 30), child: Center(heightFactor: 1.3, child: Text(error, textAlign: TextAlign.center, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700)))),
                   Row(mainAxisSize: MainAxisSize.min, children: [
-                    OutlinedButton(onPressed: () => setState(() { codeMode = false; error = ''; }), child: const GText('◀ Πίσω')),
+                    OutlinedButton(onPressed: () => setState(() { codeMode = false; error = ''; keys.requestFocus(); }), child: const GText('◀ Πίσω')),
                     const SizedBox(width: 10),
                     FilledButton(onPressed: busy ? null : _recover, child: Text(busy ? 'Έλεγχος…' : 'Ξεκλείδωμα')),
                   ]),
