@@ -1,4 +1,4 @@
-// NIKOnomy · «Ποιος έκανε τι»: η σελίδα, και η γραμμή με τα νέα στην Αρχική
+// NIKOnomy · «Δραστηριότητα»: η σελίδα, και η γραμμή με τα νέα στην Αρχική
 import 'package:flutter/material.dart';
 
 import '../../app/cloud.dart';
@@ -107,7 +107,7 @@ class _ActivityPageState extends State<ActivityPage> {
     final admin = cloud.me?.admin ?? false;
     return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
       Row(children: [
-        const Expanded(child: Text('Ποιος έκανε τι', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800))),
+        const Expanded(child: Text('Δραστηριότητα', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800))),
         IconButton(tooltip: 'Ανανέωση', onPressed: busy ? null : () => _load(reset: true), icon: const Icon(Icons.refresh_rounded)),
       ]),
       Text(admin ? 'Κάθε προσθήκη, αλλαγή και διαγραφή, με όνομα και ώρα.' : 'Οι προσθήκες, οι αλλαγές και οι διαγραφές σε όσα βλέπετε.', style: TextStyle(color: c.ink3)),

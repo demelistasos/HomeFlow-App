@@ -129,7 +129,7 @@ void main() {
     await sb.run();
     expect(diff(a, b), isEmpty);
 
-    // ποιος έκανε τι
+    // δραστηριότητα
     final all = await ca.activity(ca.familyId!, limit: 100);
     expect(all.map((x) => (x.kind, x.user, x.key)), containsAll([('add', 'Μαμά', 'transactions/mum1'), ('add', 'Παιδί', 'transactions/kid1'), ('edit', 'Μπαμπάς', 'transactions/kid1')]));
     expect(all.length, lessThan(10)); // χωρίς το πρώτο ανέβασμα

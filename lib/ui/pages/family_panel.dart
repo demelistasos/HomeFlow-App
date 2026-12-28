@@ -213,11 +213,11 @@ class _FamilyPanelState extends State<FamilyPanel> {
     );
   }
 
-  // ---------- ποιος έκανε τι ----------
+  // ---------- δραστηριότητα ----------
   Widget _activity(Hf c, Sync sync) => Panel(
-        title: 'Ποιος έκανε τι',
+        title: 'Δραστηριότητα',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Το βρίσκετε και στο μενού, όποτε θέλετε.', style: TextStyle(color: c.ink3)),
+          Text('Τι πρόσθεσε, άλλαξε ή διέγραψε το κάθε μέλος. Είναι και στο μενού.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 12),
           OutlinedButton(onPressed: () => widget.app.go(activityPage.key), child: Text(sync.news.isEmpty ? 'Άνοιγμα' : 'Άνοιγμα (${sync.news.length} νέα)')),
         ]),
