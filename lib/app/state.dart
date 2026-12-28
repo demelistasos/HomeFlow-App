@@ -88,9 +88,7 @@ class AppState extends ChangeNotifier {
 
   // ---------- εκκίνηση ----------
   Future<void> init({bool timers = true}) async {
-    final res = storage.load();
-    loadError = res.error;
-    db = res.data != null && validData(res.data) ? Db(normalize(res.data!)) : null;
+    _load();
     if (db != null && db!.generateRecurring() > 0) await persist();
     backup = storage.backupStatus();
     if (db?.settings['pin'] != null) locked = true;
@@ -100,7 +98,7 @@ class AppState extends ChangeNotifier {
     scheduleNotices();
     // Κάθε ώρα: αν άλλαξε ο μήνας, να εμφανιστούν τα νέα πάγια
     _timers.add(Timer.periodic(const Duration(hours: 1), (_) { if (db != null && db!.generateRecurring() > 0) { persist(); notifyListeners(); } }));
-    _timers.add(Timer.periodic(const Duration(seconds: 30), (_) => _autoLockCheck()));
+    _timers.add(Timer.periodic(const Duration(seconds: 30), (_) => autoLockCheck()));
     // Νέα έκδοση: λίγο μετά το άνοιγμα και κάθε 4 ώρες (μόνο στην κανονική εφαρμογή, όχι στις δοκιμές)
     if (updatesEnabled) {
       _afterUpdate();
@@ -110,6 +108,12 @@ class AppState extends ChangeNotifier {
     // Κλείσιμο μήνα: λίγο μετά το άνοιγμα, και κάθε ώρα (αν άλλαξε ο μήνας)
     _timers.add(Timer(const Duration(seconds: 2), () => hooks?.checkMonthClose()));
     _timers.add(Timer.periodic(const Duration(hours: 1), (_) => hooks?.checkMonthClose()));
+  }
+
+  void _load() {
+    final res = storage.load();
+    db = res.data != null && validData(res.data) ? Db(normalize(res.data!)) : null;
+    loadError = db == null && res.data != null ? 'Το αρχείο δεδομένων δεν είναι σωστό αρχείο NIKOnomy.' : res.error;
   }
 
   // ---------- αποθήκευση ----------
@@ -126,6 +130,8 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       saveState = SaveState.error;
       debugPrint('save: $e');
+      // στο κινητό δεν υπάρχει πλαϊνή μπάρα: το πρόβλημα πρέπει να φανεί εδώ
+      toast('⚠ Η αλλαγή ΔΕΝ αποθηκεύτηκε. Ελέγξτε αν υπάρχει ελεύθερος χώρος και ξαναδοκιμάστε.');
     }
     backup = storage.backupStatus();
     notifyListeners();
@@ -237,6 +243,7 @@ class AppState extends ChangeNotifier {
   /// [hidden]: οι ενότητες που ο χρήστης είπε ότι δεν χρειάζεται (SectionsScreen). Ξαναφαίνονται από τις Ρυθμίσεις.
   Future<void> startFresh({Iterable<String> hidden = const []}) async {
     sync?.stop();
+    if (db == null) storage.keepDamaged();
     final d = Db(normalize(defaultData()));
     if (hidden.isNotEmpty) d.settings['hiddenPages'] = [for (final k in optionalPages) if (hidden.contains(k)) k];
     db = d;
@@ -267,10 +274,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> replaceData(Map<String, dynamic> raw, String name) async {
     sync?.stop(note: true); // αλλιώς θα άλλαζαν τα δεδομένα όλης της οικογένειας
-    if (db != null) storage.keepBeforeReplace();
+    if (db != null) { storage.keepBeforeReplace(); } else { storage.keepDamaged(); }
     final d = Db(normalize(raw));
     d.generateRecurring();
     db = d;
+    loadError = null;
     await persist();
     page = 'home';
     notifyListeners();
@@ -280,8 +288,7 @@ class AppState extends ChangeNotifier {
   /// [other]: ο νέος φάκελος έχει άλλα δεδομένα
   void reloadFromDisk({bool other = false}) {
     if (other) sync?.stop(note: true);
-    final res = storage.load();
-    db = res.data != null && validData(res.data) ? Db(normalize(res.data!)) : null;
+    _load();
     db?.generateRecurring();
     backup = storage.backupStatus();
     notifyListeners();
@@ -400,27 +407,43 @@ class AppState extends ChangeNotifier {
 
   void activity() => lastActivity = DateTime.now();
   void lockNow() { if (pinCfg != null) { locked = true; notifyListeners(); } }
-  void _autoLockCheck() {
+  void autoLockCheck() {
     final p = pinCfg;
     if (locked || p == null || p['autoLock'] != true) return;
     final mins = truthy(p['lockMin']) ? numOf(p['lockMin']) : 15;
     if (DateTime.now().difference(lastActivity).inSeconds > mins * 60) lockNow();
   }
 
+  // Μετά από 8 λάθη, αναμονή 10 λεπτών. Μετράει ανά συσκευή και θυμάται και μετά το κλείσιμο της εφαρμογής.
+  static const maxFails = 8;
+  static const _failWait = Duration(minutes: 10);
+  static const tooManyText = 'Πολλές λάθος προσπάθειες. Δοκιμάστε ξανά σε 10 λεπτά.';
+  Map<String, dynamic>? _failOf(String kind) {
+    final f = (storage.cfg('fails-$kind') as Map?)?.cast<String, dynamic>();
+    final at = f == null ? null : DateTime.tryParse(strOf(f['t']));
+    return at == null || now.difference(at).abs() >= _failWait ? null : f;
+  }
+  bool tooManyFails(String kind) => numOf(_failOf(kind)?['n']) >= maxFails;
+  void _failed(String kind) => storage.setCfg('fails-$kind', {'n': numOf(_failOf(kind)?['n']).toInt() + 1, 't': now.toIso8601String()});
+  void _passed(String kind) { if (storage.cfg('fails-$kind') != null) storage.setCfg('fails-$kind', null); }
+
   Future<bool> unlock(String code) async {
-    if (await pin.checkPin(pinCfg, code)) { locked = false; activity(); notifyListeners(); hooks?.checkMonthClose(); return true; }
+    if (tooManyFails('pin')) return false;
+    if (await pin.checkPin(pinCfg, code)) { _passed('pin'); locked = false; activity(); notifyListeners(); hooks?.checkMonthClose(); return true; }
+    _failed('pin');
     return false;
   }
 
   Future<bool> recover(String code) async {
-    if (await pin.checkRecovery(pinCfg, code)) {
-      db!.settings.remove('pin');
-      locked = false;
-      changed();
-      toast('Ξεκλειδώθηκε. Το PIN αφαιρέθηκε. Ορίστε νέο από τις Ρυθμίσεις.');
-      return true;
-    }
-    return false;
+    if (tooManyFails('code')) return false;
+    if (!await pin.checkRecovery(pinCfg, code)) { _failed('code'); return false; }
+    _passed('code');
+    _passed('pin');
+    db!.settings.remove('pin');
+    locked = false;
+    changed();
+    toast('Ξεκλειδώθηκε. Το PIN αφαιρέθηκε. Ορίστε νέο από τις Ρυθμίσεις.');
+    return true;
   }
 
   /// Νέο PIN. Επιστρέφει τον 8ψήφιο κωδικό επαναφοράς.
