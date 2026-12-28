@@ -184,7 +184,7 @@ class Cloud extends ChangeNotifier {
     }
   }
 
-  /// Ποιος έκανε τι. [after]: τα νεότερα, με τη σειρά που έγιναν. Αλλιώς τα τελευταία, από το πιο πρόσφατο ([before]: τα παλαιότερα από αυτό).
+  /// Δραστηριότητα. [after]: τα νεότερα, με τη σειρά που έγιναν. Αλλιώς τα τελευταία, από το πιο πρόσφατο ([before]: τα παλαιότερα από αυτό).
   /// Όσα μπήκαν με το πρώτο ανέβασμα δεν είναι κινήσεις κανενός.
   Future<List<Activity>> activity(String family, {int? after, int? before, String? user, int limit = 50}) async {
     var q = _db.from('history').select('id, key, kind, before, after, user_id, user_name, origin, at').eq('household_id', family).neq('origin', 'import');

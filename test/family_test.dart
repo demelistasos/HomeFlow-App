@@ -244,7 +244,7 @@ void main() {
       if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-8.png'));
       // και από το μενού, όποτε θέλει
       if (size.width < 900) await tap(find.text('Περισσότερα'));
-      await tap(size.width < 900 ? find.text('Ποιος έκανε τι').last : find.text('Ποιος έκανε τι').first);
+      await tap(size.width < 900 ? find.text('Δραστηριότητα').last : find.text('Δραστηριότητα').first);
       expect(app.page, 'activity');
       expect(find.textContaining('από 45,00'), findsOneWidget);
       await tap(find.widgetWithText(FilterChip, 'Αυτοκίνητα'));

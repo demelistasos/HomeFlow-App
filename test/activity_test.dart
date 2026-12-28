@@ -1,4 +1,4 @@
-// «Ποιος έκανε τι» σε απλά λόγια (lib/data/activity.dart)
+// «Δραστηριότητα» σε απλά λόγια (lib/data/activity.dart)
 import 'dart:convert';
 import 'dart:io';
 

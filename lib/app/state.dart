@@ -44,7 +44,7 @@ const pages = [
   PageInfo('settings', 'Ρυθμίσεις', Icons.tune_rounded, 1),
 ];
 /// Μπαίνει στο μενού μόνο όσο η συσκευή συγχρονίζεται με την οικογένεια
-const activityPage = PageInfo('activity', 'Ποιος έκανε τι', Icons.manage_history_rounded, 1);
+const activityPage = PageInfo('activity', 'Δραστηριότητα', Icons.manage_history_rounded, 1);
 
 /// Παράθυρα που ανοίγει η οθόνη (φόρμα κίνησης, υπενθύμιση, αναζήτηση)
 abstract class UiHooks {
