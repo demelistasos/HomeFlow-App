@@ -1,0 +1,30 @@
+name: Προσωρινός έλεγχος
+on:
+  push:
+    branches: [claude/project-thread-cryc8a]
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: 3.50.3
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-latest, cmd: 'flutter test test/bank_import_test.dart && flutter build windows --release && ls build/windows/x64/runner/Release'}
+          - {os: ubuntu-latest, cmd: 'flutter build apk --debug && unzip -l build/app/outputs/flutter-apk/app-debug.apk | grep -i pdf'}
+          - {os: macos-latest, cmd: 'flutter test test/bank_import_test.dart && flutter build macos --release && find build/macos/Build/Products/Release/NIKOnomy.app -iname "*pdf*"'}
+          - {os: macos-latest, cmd: 'flutter build ios --release --no-codesign && find build/ios/iphoneos -iname "*pdf*"'}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version && flutter pub get
+      - run: ${{ matrix.cmd }}
