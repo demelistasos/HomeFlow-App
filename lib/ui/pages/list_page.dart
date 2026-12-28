@@ -177,6 +177,7 @@ class _ListPageState extends State<ListPage> {
         td(Text('${db.catIcon(t['categoryId'])} ${db.catName(t['categoryId'])}', maxLines: 1, overflow: TextOverflow.ellipsis)),
         td(Text.rich(TextSpan(children: [
           TextSpan(text: strOf(t['note'])),
+          if (db.refundText(t).isNotEmpty) TextSpan(text: '${truthy(t['note']) ? ' · ' : ''}${db.refundText(t)}', style: TextStyle(color: c.ink3)),
           if (t['planned'] == true) TextSpan(text: '  προγραμματισμένο', style: TextStyle(fontSize: 12, color: c.brand, fontWeight: FontWeight.w700)),
         ]), maxLines: 2, overflow: TextOverflow.ellipsis)),
         td(GText(tn != null ? '🔑 ${tn['name']}' : strOf(t['person']), maxLines: 1, overflow: TextOverflow.ellipsis)),

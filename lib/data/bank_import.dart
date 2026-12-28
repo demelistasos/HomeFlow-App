@@ -10,7 +10,8 @@ import 'phase4.dart';
 import 'tx.dart';
 
 /// Τι θα γίνει με την κίνηση
-enum BankAct { add, same, planned, transfer, skip }
+/// [refund]: φίλος επέστρεψε χρήματα για κάτι που πληρώσαμε εμείς· δεν είναι έσοδο
+enum BankAct { add, same, planned, transfer, refund, skip }
 
 /// Τι πρέπει να απαντήσει ο χρήστης
 enum BankAsk { none, category, duplicate, planned, transfer }
@@ -26,6 +27,8 @@ class BankItem {
   J? existing;
   /// Ο άλλος λογαριασμός μιας μεταφοράς ('' = δεν είναι στην εφαρμογή)
   String other = '';
+  /// Το έξοδο που αφορά μια επιστροφή: [BankItem] από το ίδιο PDF, κίνηση της εφαρμογής, ή null
+  Object? target;
   /// Κατηγορία που ταιριάζει αλλά δεν υπάρχει ακόμα (όνομα, εικονίδιο)
   (String, String)? idea;
   bool recHint = false, makeRec = false, variable = false;
@@ -63,6 +66,9 @@ const _salary = _Concept('μισθ', 'Μισθός', 'income');
 const _pension = _Concept('συνταξ', 'Σύνταξη', 'income');
 const _interest = _Concept('τοκο', 'Τόκοι', 'income');
 
+/// Άκρη λέξης. Το \b της Dart δεν ξέρει ελληνικά γράμματα.
+const _edge = '(?:(?<![a-zα-ω0-9])(?=[a-zα-ω0-9])|(?<=[a-zα-ω0-9])(?![a-zα-ω0-9]))';
+
 /// (μοτίβο στο κείμενο της τράπεζας, όνομα για τη σημείωση, κατηγορία, έρχεται κάθε μήνα).
 /// Κενό όνομα = γενική λέξη (π.χ. «cafe»), άρα η σημείωση μένει όπως τη γράφει η τράπεζα.
 final _shops = <(RegExp, String, _Concept, bool)>[
@@ -70,8 +76,9 @@ final _shops = <(RegExp, String, _Concept, bool)>[
     (r'spotify', 'Spotify', _subs, true), (r'netflix', 'Netflix', _subs, true), (r'disney ?(plus|\+)', 'Disney+', _subs, true), (r'youtube', 'YouTube', _subs, true),
     (r'apple ?\.?com', 'Apple', _subs, false), (r'google', 'Google', _subs, false), (r'openai|chatgpt', 'ChatGPT', _subs, true), (r'claude|anthropic', 'Claude', _subs, true),
     (r'\bnova\b', 'Nova', _telecom, true), (r'cosmote|\bote\b|οτε\b', 'Cosmote', _telecom, true), (r'vodafone', 'Vodafone', _telecom, true),
-    (r'galaxias', 'Γαλαξίας', _market, false), (r'sklavenit|σκλαβενιτ', 'Σκλαβενίτης', _market, false), (r'\blidl\b', 'Lidl', _market, false), (r'masouti|μασουτ', 'Μασούτης', _market, false),
-    (r'^ab ?(shop|vas|city|food|sup)', 'ΑΒ Βασιλόπουλος', _market, false), (r'my ?market', 'My market', _market, false), (r'market ?in\b', 'Market In', _market, false), (r'kritikos', 'Κρητικός', _market, false),
+    (r'galaxias|γαλαξιασ', 'Γαλαξίας', _market, false), (r'sklavenit|σκλαβενιτ', 'Σκλαβενίτης', _market, false), (r'\blidl\b', 'Lidl', _market, false), (r'masouti|μασουτ', 'Μασούτης', _market, false),
+    (r'^(ab|αβ)\b|^ab ?(shop|vas|city|food|sup)|alfa ?beta|αλφα ?βητα', 'ΑΒ Βασιλόπουλος', _market, false), (r'my ?market', 'My market', _market, false), (r'market ?in\b', 'Market In', _market, false), (r'kritikos|κρητικοσ', 'Κρητικός', _market, false),
+    (r'\bbazaar\b', 'Bazaar', _market, false), (r'thanopoul|θανοπουλ', 'Θανόπουλος', _market, false), (r'chalkiadak|χαλκιαδακ', 'Χαλκιαδάκης', _market, false), (r'super ?market|σουπερ ?μαρκετ|mini ?market', '', _market, false),
     (r'\bbeat\b', 'Beat', _transport, false), (r'free ?now', 'FreeNow', _transport, false), (r'\buber\b(?! ?eats)', 'Uber', _transport, false), (r'\boasa\b|\bοασα\b', 'ΟΑΣΑ', _transport, false),
     (r'\bktel\b|\btaxi\b|attiko ?metro', '', _transport, false),
     (r'\bwolt\b', 'Wolt', _food, false), (r'e-?food\b', 'efood', _food, false), (r'coffee|\bcafe\b|\bkafe\b|καφε|\bbar\b|tavern|ταβερν|restaurant|εστιατορ|\bgrill\b|\bpizza', '', _food, false),
@@ -85,15 +92,21 @@ final _shops = <(RegExp, String, _Concept, bool)>[
     (r'\baade\b|\bααδε\b|ενφια|\benfia\b', 'ΑΑΔΕ', _tax, false),
     (r'δοση δανει|δανειου', '', _loan, true), (r'ασφαλιστ|interamerican', '', _insurance, false),
     (r'μισθοδ|payroll', '', _salary, true), (r'συνταξ|εφκα', '', _pension, true), (r'πιστωτικοι τοκοι', '', _interest, false),
-  ]) (RegExp(p), n, c, m),
+  ]) (RegExp(p.replaceAll(r'\b', _edge)), n, c, m),
 ];
+
+/// Το γνωστό κατάστημα της κίνησης. Σε μεταφορά προς άτομο δεν ψάχνουμε σούπερ μάρκετ: «Κρητικός» και «Σκλαβενίτης» είναι και επώνυμα.
+Iterable<(RegExp, String, _Concept, bool)> _shopsOf(BankRow r) {
+  final s = normS(r.text);
+  return _shops.where((x) => x.$3.type == r.type && !(r.kind == BankKind.person && x.$3 == _market) && x.$1.hasMatch(s));
+}
 
 /// Το κατάστημα ή το πρόσωπο, χωρίς κωδικούς συναλλαγής («Spotify P00AA11» → «spotify»). Κενό αν δεν μένει κάτι σταθερό.
 String bankKey(BankRow r) => _keys[r] ??= _bankKey(r);
 final _keys = Expando<String>();
 String _bankKey(BankRow r) {
   final s = normS(r.text);
-  for (final (p, name, c, _) in _shops) { if (name.isNotEmpty && c.type == r.type && p.hasMatch(s)) return normS(name); }
+  for (final (_, name, _, _) in _shopsOf(r)) { if (name.isNotEmpty) return normS(name); }
   if (r.kind == BankKind.order || r.kind == BankKind.atm) return ''; // μόνο αριθμός εντολής: δεν λέει ποιος
   final words = [for (final w in s.split(RegExp(r'[^a-zα-ω0-9]+'))) if (!RegExp(r'\d.*\d').hasMatch(w)) w.replaceAll(RegExp(r'\d'), '')]..removeWhere((w) => w.isEmpty);
   final k = words.join(' ');
@@ -102,8 +115,7 @@ String _bankKey(BankRow r) {
 
 /// Τι γράφεται στη σημείωση
 String bankNote(BankRow r) {
-  final s = normS(r.text);
-  for (final (p, name, c, _) in _shops) { if (name.isNotEmpty && c.type == r.type && p.hasMatch(s)) return name; }
+  for (final (_, name, _, _) in _shopsOf(r)) { if (name.isNotEmpty) return name; }
   return r.text;
 }
 
@@ -173,6 +185,7 @@ class BankImport {
     final byRef = {
       for (final t in db.transactions) if (truthy(t['bankRef'])) strOf(t['bankRef']): t,
       for (final (_, m) in moves) if (truthy(m['bankRef'])) strOf(m['bankRef']): m,
+      for (final t in db.transactions) for (final x in listOf(t['refunds'])) if (truthy(x['bankRef'])) strOf(x['bankRef']): t,
     };
     final pairs = <(int, BankItem, J)>[];
     for (final i in todo) {
@@ -209,7 +222,7 @@ class BankImport {
 
   void _classify(BankItem i, [Set<String>? used]) {
     final r = i.row;
-    i..existing = null..act = BankAct.add..cat = ''..idea = null..tenantId = ''..other = ''..note = bankNote(r)..recHint = false..makeRec = false..variable = false..ask = BankAsk.category;
+    i..existing = null..target = null..act = BankAct.add..cat = ''..idea = null..tenantId = ''..other = ''..note = bankNote(r)..recHint = false..makeRec = false..variable = false..ask = BankAsk.category;
     final (cat, sure) = _guessCat(i);
     if (!i.notPlanned && _findPlanned(i, cat, used ?? {for (final x in items) if (x != i && x.existing != null) strOf(x.existing!['id'])})) return;
     if (!i.notTransfer) {
@@ -218,6 +231,7 @@ class BankImport {
         return;
       }
       if (_rule(i)?['act'] == 'transfer') { i..act = BankAct.transfer..ask = BankAsk.none..other = strOf(_rule(i)!['other']); return; }
+      if (_rule(i)?['act'] == 'refund') { i..act = BankAct.refund..ask = BankAsk.none; return; }
       if (r.kind == BankKind.person && _isHolder(r.text)) { i..act = BankAct.transfer..ask = BankAsk.transfer; return; }
     }
     i.cat = cat;
@@ -256,9 +270,7 @@ class BankImport {
       final best = n.entries.reduce((a, b) => b.value > a.value ? b : a);
       return (best.key, best.value >= .7 * n.values.reduce((a, b) => a + b));
     }
-    final s = normS(r.text);
-    for (final (p, _, c, _) in _shops) {
-      if (c.type != r.type || !p.hasMatch(s)) continue;
+    for (final (_, _, c, _) in _shopsOf(r)) {
       final re = RegExp(c.cat);
       final hit = db.formCats(r.type, '').where((x) => re.hasMatch(normS(x['name']))).firstOrNull;
       if (hit != null) return (strOf(hit['id']), true);
@@ -337,6 +349,33 @@ class BankImport {
       : [for (final x in items) if (x != i && x.ask == BankAsk.category && x.row.kind == i.row.kind && x.row.income == i.row.income) x];
 
   void setTransfer(BankItem i, String other) => i..act = BankAct.transfer..existing = null..other = other..ask = BankAsk.none..touched = true..learn = i.row.kind != BankKind.atm;
+  /// Χρήματα από άτομο: συνήθως επιστροφή για κάτι που πληρώσαμε εμείς
+  bool canRefund(BankItem i) => i.row.income && i.row.kind == BankKind.person;
+  void setRefund(BankItem i) => i..act = BankAct.refund..existing = null..cat = ''..target = null..ask = BankAsk.none..touched = true..learn = true;
+
+  /// Έξοδα που μπορεί να αφορά η επιστροφή, το πιο πρόσφατο πρώτο: έγιναν έως 60 μέρες πριν και μένει τουλάχιστον τόσο ποσό
+  List<({Object target, String day, String text, double left})> refundTargets(BankItem i) {
+    final out = <({Object target, String day, String text, double left})>[];
+    bool fits(String day, double left) => le(day, i.row.booked) && _days(day, i.row.day) <= 60 && left >= i.row.amount - .005;
+    double pending(Object t) => items.where((x) => x != i && x.act == BankAct.refund && identical(x.target, t)).fold<double>(0, (a, x) => a + x.row.amount);
+    final linked = <String>{};
+    for (final x in items) {
+      if (x.row.income || (x.act != BankAct.add && x.act != BankAct.same && x.act != BankAct.planned)) continue;
+      final t = x.existing;
+      if (t != null && t['categoryId'] == null) continue; // μεταφορά, όχι έξοδο
+      if (t != null) linked.add(strOf(t['id']));
+      final left = round2(x.row.amount - (t == null ? 0 : db.refunded(t)) - pending(x));
+      final cat = strOf(t?['categoryId']).isNotEmpty ? strOf(t!['categoryId']) : x.cat;
+      if (fits(x.row.day, left)) out.add((target: x, day: x.row.day, text: [bankNote(x.row), if (cat.isNotEmpty) db.catName(cat)].join(' · '), left: left));
+    }
+    for (final t in db.transactions) {
+      if (t['type'] != 'expense' || t['planned'] == true || linked.contains(strOf(t['id']))) continue;
+      final left = round2(numOf(t['amount']) - pending(t)), day = strOf(t['date']);
+      if (fits(day, left)) out.add((target: t, day: day, text: [if (truthy(t['note'])) strOf(t['note']), db.catName(strOf(t['categoryId']))].join(' · '), left: left));
+    }
+    return out..sort((a, b) => b.day.compareTo(a.day));
+  }
+
   void setSkip(BankItem i) => i..act = BankAct.skip..existing = null..ask = BankAsk.none..touched = true..learn = false;
 
   void yes(BankItem i) => i..ask = BankAsk.none..touched = true;
@@ -356,6 +395,7 @@ class BankImport {
   ({int count, void Function() undo}) apply() {
     final before = jsonEncode(db.data);
     var n = 0;
+    final saved = <BankItem, J>{}; // σε ποια κίνηση της εφαρμογής κατέληξε κάθε έξοδο του PDF
     if (acc == newBankAcc) acc = _createAcc();
     final toCash = [for (final i in items) if (i.act == BankAct.transfer && i.ask == BankAsk.none && i.other == newCashAcc) i];
     if (toCash.isNotEmpty) {
@@ -367,6 +407,10 @@ class BankImport {
     for (final i in items) {
       if (i.ask != BankAsk.none || i.act == BankAct.skip) continue;
       final r = i.row;
+      if (i.existing != null) saved[i] = i.existing!;
+      // η σημείωση λέει πάντα πού έγινε· ό,τι έχει γράψει ο χρήστης μένει όπως είναι
+      final noNote = i.existing?['categoryId'] != null && !truthy(i.existing!['note']) && !truthy(i.existing!['bankRef']);
+      if (noNote) i.existing!['note'] = bankNote(r);
       if (i.act == BankAct.same) { if (!truthy(i.existing!['bankRef'])) i.existing!['bankRef'] = i.ref; continue; }
       final mark = {'bankRef': i.ref, 'bankText': r.text, 'bankKey': bankKey(r)};
       switch (i.act) {
@@ -375,14 +419,21 @@ class BankImport {
             ..amountStr = _str(r.amount)..categoryId = i.cat..note = i.note..date = r.day..accountId = acc..tenantId = i.tenantId
             ..method = _method(r)..makeRecurring = i.makeRec..source = 'bank');
           s.rec.addAll(mark);
+          saved[i] = s.rec;
           if (s.newRec != null && i.variable) s.newRec!['variable'] = true;
         case BankAct.planned:
           i.existing!.addAll({'planned': false, 'amount': r.amount, 'date': r.day, 'dayKnown': true, if (acc.isNotEmpty) 'accountId': acc, ...mark});
         case BankAct.transfer:
           if (!_transfer(i, mark)) continue;
+        case BankAct.refund: continue; // μετά, όταν θα υπάρχουν όλα τα έξοδα
         default:
       }
       n++;
+    }
+    for (final i in items) {
+      if (i.act != BankAct.refund || i.ask != BankAsk.none) continue;
+      final t = i.target is BankItem ? saved[i.target] : i.target as J?;
+      if (_refund(i, t)) n++;
     }
     _learn();
     if (acc.isNotEmpty) {
@@ -417,6 +468,20 @@ class BankImport {
     return res.error == null;
   }
 
+  /// Επιστροφή: τα χρήματα μπαίνουν στον λογαριασμό χωρίς να γίνουν έσοδο, και το έξοδο που αφορούν μικραίνει
+  bool _refund(BankItem i, J? t) {
+    final r = i.row;
+    if (t != null) {
+      final paid = db.paidOf(t);
+      t['refunds'] = [...listOf(t['refunds']), <String, dynamic>{'from': r.text, 'amount': r.amount, 'date': r.day, 'bankRef': i.ref}];
+      db.applyRefunds(t, paid);
+    }
+    if (acc.isEmpty) return t != null;
+    final res = db.saveAccMove(AccMoveDraft(acc, 'in')..amountStr = _str(r.amount)..date = r.day..text = 'Επιστροφή από ${r.text}');
+    for (final (_, m) in res.added) { m.addAll({'bankRef': i.ref, 'bankText': r.text, 'bankKey': bankKey(r)}); }
+    return res.error == null;
+  }
+
   /// Η μέρα πριν από την πρώτη κίνηση του PDF
   String _dayBefore() => shiftDay(st.rows.map((r) => r.day).fold(st.date, (a, b) => lt(b, a) ? b : a), -1);
 
@@ -445,7 +510,7 @@ class BankImport {
       final same = i.act == BankAct.same && !i.known ? strOf(i.existing!['categoryId']) : '';
       if (same.isNotEmpty) rules.putIfAbsent('${i.row.type}|$k', () => {'cat': same});
       if (!i.learn || i.act == BankAct.same) continue;
-      rules['${i.row.type}|$k'] = i.act == BankAct.transfer ? {'act': 'transfer', 'other': i.other} : {'cat': i.cat};
+      rules['${i.row.type}|$k'] = i.act == BankAct.transfer ? {'act': 'transfer', 'other': i.other} : i.act == BankAct.refund ? {'act': 'refund'} : {'cat': i.cat};
     }
     db.settings['bankRules'] = rules;
   }

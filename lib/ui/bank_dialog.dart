@@ -100,6 +100,7 @@ class _BankImportViewState extends State<BankImportView> {
         fHint(ctx, 'Δεν είναι ${i.row.income ? 'έσοδο' : 'έξοδο'};'),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
+          if (imp.canRefund(i)) smallBtn(ctx, '↩ Μου τα επέστρεψαν', () => Navigator.pop(ctx, '#refund')),
           smallBtn(ctx, '⇄ Μεταφορά σε δικό μου λογαριασμό', () => Navigator.pop(ctx, '#transfer')),
           smallBtn(ctx, 'Να μην περάσει', () => Navigator.pop(ctx, '#skip')),
         ]),
@@ -108,6 +109,7 @@ class _BankImportViewState extends State<BankImportView> {
     if (id == null || !mounted) return;
     if (id == '#transfer') return _pickTransfer(i);
     if (id == '#skip') return _do(() => imp.setSkip(i));
+    if (id == '#refund') return _answer(i, '');
     _answer(i, id);
   }
 
@@ -134,13 +136,34 @@ class _BankImportViewState extends State<BankImportView> {
         imp.useIdea(i, id);
       });
 
+  /// Για ποιο έξοδο ήταν η επιστροφή
+  Future<void> _pickExpense(BankItem i) async {
+    final all = imp.refundTargets(i);
+    final r = await showHfDialog<int>(context, (ctx) => _Picker(
+      title: 'Για ποιο έξοδο ήταν τα ${eur(i.row.amount)};',
+      children: [
+        if (all.isEmpty) const EmptyNote('Δεν βρέθηκε έξοδο των τελευταίων 60 ημερών με τόσο ποσό.'),
+        for (final (k, x) in all.indexed)
+          RowItem(icon: '🧾', title: Text(x.text), sub: _day(x.day), amount: eur(x.left), onTap: () => Navigator.pop(ctx, k)),
+        const SizedBox(height: 8),
+        smallBtn(ctx, 'Χωρίς συγκεκριμένο έξοδο', () => Navigator.pop(ctx, -1)),
+      ],
+    ), maxWidth: 560);
+    if (r != null) _do(() => i..target = r < 0 ? null : all[r].target..touched = true);
+  }
+
+  String _targetName(Object t) => t is BankItem ? '${bankNote(t.row)}, ${_day(t.row.day)}' : '${truthy((t as J)['note']) ? t['note'] : db.catName(strOf(t['categoryId']))}, ${_day(strOf(t['date']))}';
+
+  /// [cat] κενό = «μου τα επέστρεψαν»
+  void _set(BankItem i, String cat) => cat.isEmpty ? imp.setRefund(i) : imp.setCategory(i, cat);
+
   void _answer(BankItem i, String cat) {
     final at = imp.open.toList().indexOf(i), asked = i.ask == BankAsk.category, more = asked ? imp.similar(i) : const <BankItem>[];
-    _do(() => imp.setCategory(i, cat));
+    _do(() => _set(i, cat));
     if (more.isEmpty) return;
     final what = i.row.kind == BankKind.person ? (i.row.income ? 'εισπράξεις από άτομα' : 'πληρωμές σε άτομα') : 'παρόμοιες κινήσεις';
     // η ίδια απάντηση για όλες, με ένα πάτημα· εμφανίζεται εκεί που ήταν η κίνηση
-    _sameFor = (at: at, cat: cat, items: more, text: 'Και οι άλλες ${more.length} $what στην κατηγορία «${db.catName(cat)}»;');
+    _sameFor = (at: at, cat: cat, items: more, text: 'Και οι άλλες ${more.length} $what ${cat.isEmpty ? 'είναι επιστροφές' : 'στην κατηγορία «${db.catName(cat)}»'};');
   }
 
   ({int at, String cat, List<BankItem> items, String text})? _sameFor;
@@ -251,9 +274,10 @@ class _BankImportViewState extends State<BankImportView> {
         context,
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(s.text, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          fHint(context, [for (final i in s.items) '${i.row.text} ${eur(i.row.amount)}'].join(' · ')),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            smallBtn(context, 'Ναι, όλες', () => _do(() { for (final i in s.items) { imp.setCategory(i, s.cat); } _sameFor = null; }), primary: true),
+            smallBtn(context, 'Ναι, όλες', () => _do(() { for (final i in s.items) { _set(i, s.cat); } _sameFor = null; }), primary: true),
             smallBtn(context, 'Όχι, μία μία', () => _do(() => _sameFor = null)),
           ]),
         ]),
@@ -278,7 +302,8 @@ class _BankImportViewState extends State<BankImportView> {
           smallBtn(context, 'Ναι, μεταφορά', () => _pickTransfer(i), primary: true),
           smallBtn(context, 'Όχι', () => _do(() => imp.no(i))),
         ]),
-      _ => ('Σε ποια κατηγορία;', <Widget>[
+      _ => (imp.canRefund(i) ? 'Σας επέστρεψαν χρήματα ή είναι έσοδο;' : 'Σε ποια κατηγορία;', <Widget>[
+          if (imp.canRefund(i)) HfChip('↩ Μου τα επέστρεψαν', sel: true, color: c.brand, onTap: () => _answer(i, '')),
           if (i.idea case (final name, final icon)) HfChip('+ $icon $name', sel: true, color: c.brand, onTap: () => _newCategory(i)),
           for (final x in db.formCats(r.type, '').take(5)) HfChip('${x['icon']} ${x['name']}', sel: x['id'] == i.cat, color: c.brand, onTap: () => _answer(i, strOf(x['id']))),
           HfChip('Άλλο…', sel: false, onTap: () => _pickCategory(i)),
@@ -330,6 +355,7 @@ class _BankImportViewState extends State<BankImportView> {
       BankAct.planned => (db.catIcon(i.cat), 'Πάγιο: σημειώνεται ως πληρωμένο${(db.paidOf(i.existing!) - r.amount).abs() < .005 ? '' : ' (από ${eur(db.paidOf(i.existing!))})'}'),
       BankAct.transfer when r.kind == BankKind.atm && i.other.isNotEmpty => ('💵', '${r.income ? 'Από' : 'Στα'} «${_accName(i.other)}»${switch (imp.balanceSetAfter(i)) { null => '', final d => '. Το υπόλοιπό τους μένει όπως το γράψατε στις ${shortDate(d)}' }}'),
       BankAct.transfer => (r.kind == BankKind.atm ? '💵' : '🏦', imp.acc.isEmpty && i.other.isEmpty ? 'Μεταφορά: δεν γράφεται πουθενά χωρίς λογαριασμό' : 'Μεταφορά${i.other.isEmpty ? '' : ' ${r.income ? 'από' : 'σε'} ${_accName(i.other)}'}, δεν μετράει ως ${r.income ? 'έσοδο' : 'έξοδο'}'),
+      BankAct.refund => ('🤝', i.target == null ? 'Επιστροφή, δεν μετράει ως έσοδο' : 'Επιστροφή, αφαιρείται από: ${_targetName(i.target!)}'),
       BankAct.same => ('✓', i.known ? 'Έχει περάσει ήδη από PDF' : 'Υπάρχει ήδη στην εφαρμογή'),
       BankAct.skip => ('✕', 'Δεν τη θέλετε'),
     };
@@ -350,6 +376,11 @@ class _BankImportViewState extends State<BankImportView> {
           ]),
         ),
       ),
+      if (i.act == BankAct.refund)
+        Padding(
+          padding: const EdgeInsets.only(left: 38, bottom: 8),
+          child: Align(alignment: Alignment.centerLeft, child: HfChip(i.target == null ? 'Για ποιο έξοδο ήταν;' : 'Αλλαγή εξόδου', sel: false, small: true, onTap: () => _pickExpense(i))),
+        ),
       if (i.act == BankAct.add && i.recHint)
         Padding(
           padding: const EdgeInsets.only(left: 38, bottom: 8),

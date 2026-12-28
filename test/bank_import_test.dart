@@ -250,6 +250,78 @@ void main() {
     expect(jsonEncode(db.data), before);
   });
 
+  test('σούπερ μάρκετ: η κατηγορία μία, το κατάστημα στη σημείωση', () {
+    final db = _db();
+    const shops = {'GALAXIAS 12': 'Γαλαξίας', 'AB VASILOPOULOS': 'ΑΒ Βασιλόπουλος', 'ΑΒ ΒΑΣΙΛΟΠΟΥΛΟΣ': 'ΑΒ Βασιλόπουλος', 'AB 0123 ATHINA': 'ΑΒ Βασιλόπουλος', 'SKLAVENITIS': 'Σκλαβενίτης', 'ΣΚΛΑΒΕΝΙΤΗΣ': 'Σκλαβενίτης'};
+    final b = BankImport(db, parseStatement(_lines([
+      for (final s in shops.keys) ('04/12/2026', '04/12/2026', '040', s, -5),
+      ('04/12/2026', '04/12/2026', '013', 'KRITIKOS NIKOLAOS', -7),
+    ])));
+    for (final MapEntry(:key, :value) in shops.entries) {
+      final i = _item(b, key);
+      expect((i.cat, i.ask, i.note), (_cat(db, 'Σούπερ μάρκετ'), BankAsk.none, value));
+    }
+    expect((_item(b, 'KRITIKOS').ask, _item(b, 'KRITIKOS').note), (BankAsk.category, 'KRITIKOS NIKOLAOS')); // άτομο, όχι κατάστημα
+    b.apply();
+    expect({for (final t in db.transactions) if (t['categoryId'] == _cat(db, 'Σούπερ μάρκετ')) t['note']}, {'Γαλαξίας', 'ΑΒ Βασιλόπουλος', 'Σκλαβενίτης'});
+  });
+
+  test('κάθε κατηγορία κρατά στη σημείωση το πού, χωρίς να πειράζει όσα έγραψε ο χρήστης', () {
+    final db = _db();
+    final empty = _tx(db, 'e', 'Έξοδοι', 20, '2026-12-04'), mine = _tx(db, 'm', 'Έξοδοι', 33, '2026-12-04', note: 'με τα παιδιά');
+    final b = BankImport(db, parseStatement(_lines([
+      ('04/12/2026', '04/12/2026', '040', 'TAVERNA DOKIMI', -20),
+      ('04/12/2026', '04/12/2026', '040', 'KAFE DOKIMI', -33),
+      ('05/12/2026', '05/12/2026', '040', 'SHELL 123', -45),
+      ('05/12/2026', '05/12/2026', '040', 'AGNOSTO MAGAZI', -6),
+    ])));
+    for (final i in b.items) {
+      if (i.ask == BankAsk.duplicate) { b.yes(i); } else if (i.ask == BankAsk.category) { b.setCategory(i, _cat(db, 'Έξοδοι')); }
+    }
+    b.apply();
+    expect((empty['note'], mine['note']), ('TAVERNA DOKIMI', 'με τα παιδιά'));
+    expect({for (final t in db.transactions) t['note']}, containsAll(['Shell', 'AGNOSTO MAGAZI']));
+  });
+
+  test('επιστροφή από φίλο: όχι έσοδο, το έξοδο μικραίνει, το υπόλοιπο μένει σωστό', () {
+    final db = _db();
+    final old = _tx(db, 'old', 'Έξοδοι', 50, '2026-10-25', note: 'ταβέρνα');
+    var b = BankImport(db, parseStatement(_lines()));
+    final p = _item(b, 'DOKIMIS'), a = _item(b, 'PARADEIGMA'), shop = _item(b, 'GALAXIAS');
+    expect((b.canRefund(p), b.canRefund(shop)), (true, false));
+    b..setRefund(p)..setRefund(a);
+    p.target = b.refundTargets(p).firstWhere((x) => x.target == shop).target;
+    a.target = b.refundTargets(a).firstWhere((x) => x.target == old).target;
+    // δεν χωράει επιστροφή μεγαλύτερη από όσα μένουν
+    expect(b.refundTargets(a).firstWhere((x) => x.target == shop).left, 21.10);
+    _answerAll(b);
+    b.setBalance = false;
+    b.apply();
+    final t = db.transactions.singleWhere((t) => t['bankKey'] == 'γαλαξιασ');
+    expect((t['amount'], db.paidOf(t), old['amount'], db.paidOf(old)), (21.10, 30.10, 42.5, 50.0));
+    expect(db.transactions.where((t) => t['type'] == 'income' && numOf(t['amount']) < 100), isEmpty);
+    expect(db.accBalanceAt(db.accById('eth')!)!.balance, 1524.41);
+    // αλλαγή του εξόδου από τη φόρμα: η επιστροφή δεν χάνεται
+    db.saveTx(TxDraft.of(t, db.paidOf(t))..amountStr = '40');
+    final edited = db.transactions.singleWhere((x) => x['id'] == t['id']);
+    expect((edited['amount'], db.paidOf(edited)), (31.0, 40.0));
+    // ίδιο PDF ξανά, και ο ίδιος φίλος τον επόμενο μήνα
+    b = BankImport(db, parseStatement(_lines()));
+    expect((_item(b, 'DOKIMIS').known, _item(b, 'PARADEIGMA').known), (true, true));
+    b = BankImport(db, parseStatement(_lines([('04/12/2026', '04/12/2026', '013', 'DOKIMIS PETROS', 6)])));
+    expect((b.items.single.act, b.items.single.ask), (BankAct.refund, BankAsk.none));
+  });
+
+  test('επιστροφή χωρίς λογαριασμό στην εφαρμογή: δεν αφαιρείται δεύτερη φορά', () {
+    final db = _db(), st = parseStatement(_lines());
+    for (var k = 0; k < 2; k++) {
+      final b = BankImport(db, st, account: ''), p = _item(b, 'DOKIMIS');
+      if (!p.known) { b.setRefund(p); p.target = _item(b, 'GALAXIAS'); }
+      b.apply();
+    }
+    expect(db.transactions.singleWhere((t) => t['bankKey'] == 'γαλαξιασ')['amount'], 21.10);
+  });
+
   test('ανάληψη χωρίς λογαριασμό μετρητών: φτιάχνεται, και το έξοδο με μετρητά τα μειώνει', () {
     final db = _db()..accounts.removeWhere((a) => a['kind'] == 'cash');
     final b = BankImport(db, parseStatement(_lines()));
@@ -331,9 +403,15 @@ void main() {
       }
       await tap(find.text('Ναι, είναι η ίδια'));
       expect(_item(b, 'GALAXIAS').act, BankAct.same);
-      await tap(find.descendant(of: find.byKey(ValueKey(_item(b, 'DOKIMIS').ref)), matching: find.textContaining('Άλλα έσοδα')));
+      await tap(find.descendant(of: find.byKey(ValueKey(_item(b, 'DOKIMIS').ref)), matching: find.textContaining('Μου τα επέστρεψαν')));
       await tap(find.text('Ναι, όλες'));
-      expect(_item(b, 'PARADEIGMA').ask, BankAsk.none);
+      expect((_item(b, 'PARADEIGMA').ask, _item(b, 'PARADEIGMA').act), (BankAsk.none, BankAct.refund));
+      await tap(find.text('Για ποιο έξοδο ήταν;'));
+      await t.pump(const Duration(seconds: 1));
+      await t.tap(find.textContaining('Γαλαξίας').last);
+      await t.pump(const Duration(seconds: 1));
+      expect(_item(b, 'DOKIMIS').target, _item(b, 'GALAXIAS'));
+      expect(find.textContaining('αφαιρείται από: Γαλαξίας'), findsOneWidget);
       final left = b.open.length;
       expect(find.text('Μένουν $left ερωτήσεις'), findsOneWidget);
       await t.tap(find.textContaining('Πέρασμα'));
@@ -342,7 +420,7 @@ void main() {
       await t.pump(const Duration(seconds: 1));
       await t.pump(const Duration(seconds: 1)); // να κλείσουν και τα δύο παράθυρα
       expect(find.byType(BankImportView), findsNothing);
-      expect(app.db!.transactions.length, greaterThan(3));
+      expect(app.db!.transactions.length, greaterThan(1));
       await t.tap(find.text('Αναίρεση'));
       await t.pump(const Duration(seconds: 1));
       expect(app.db!.transactions.map((x) => x['id']), ['t1']);
