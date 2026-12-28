@@ -8,8 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homeflow/app/cloud.dart';
 import 'package:homeflow/app/state.dart';
 import 'package:homeflow/app/sync.dart';
+import 'package:homeflow/data/activity.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/main.dart';
+import 'package:homeflow/ui/forms.dart';
 
 class FakeCloud extends Cloud {
   FakeCloud(super.storage) : super(url: 'http://127.0.0.1:9', key: 'x');
@@ -41,6 +43,12 @@ class FakeCloud extends Cloud {
   @override
   Future<String?> setSeesAll(Member m, bool all) => _ok('sees ${m.name} $all');
   final sent = <String>[];
+  List<Activity> acts = [];
+  @override
+  Future<List<Activity>> activity(String family, {int? after, int? before, String? user, int limit = 50}) async {
+    final l = [for (final a in acts) if (a.id > (after ?? 0) && a.id < (before ?? 1 << 40) && (user == null || a.userId == user)) a];
+    return (after != null ? l : l.reversed.toList()).take(limit).toList();
+  }
   List<CloudRecord> rows = [];
   @override
   Future<void> restore() async {}
@@ -94,7 +102,7 @@ void main() {
 
   for (final (n, size) in [('mobile', const Size(400, 1000)), ('desktop', const Size(1280, 860))]) {
     testWidgets('$n: λογαριασμός, οικογένεια, μέλη, πρόσκληση', (t) async {
-      final (_, cloud) = await open(t, size);
+      final (app, cloud) = await open(t, size);
       Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
 
       await tap(find.text('Δημιουργία λογαριασμού'));
@@ -121,12 +129,40 @@ void main() {
       await t.pumpAndSettle();
       await shot(t, '$n-3');
 
+      // μία λίστα: και όσοι δεν έχουν λογαριασμό
+      expect(app.persons, ['Μπαμπάς', 'Μαρία', ...app.savedPersons]);
+      await t.enterText(find.widgetWithText(TextField, 'Νέο όνομα'), 'Γιαγιά');
+      await tap(find.text('Προσθήκη'));
+      expect(app.savedPersons.last, 'Γιαγιά');
+      await t.enterText(find.widgetWithText(TextField, 'Νέο όνομα'), 'μαρια');
+      await tap(find.text('Προσθήκη'));
+      expect(find.textContaining('υπάρχει ήδη'), findsOneWidget);
+      await tap(find.byTooltip('Επιλογές για Μπαμπάς'));
+      await tap(find.text('Όνομα στις κινήσεις…'));
+      final first = app.savedPersons.first;
+      await tap(find.widgetWithText(SimpleDialogOption, first));
+      expect(app.persons.first, first);
+      expect(app.persons, isNot(contains('Μπαμπάς')));
+      expect(app.myPerson, first);
+      await shot(t, '$n-3b');
+      app.hooks!.openTx('expense');
+      await t.pumpAndSettle();
+      expect(t.widget<HfChip>(find.widgetWithText(HfChip, first).last).sel, isTrue);
+      await shot(t, '$n-3c');
+      app.navKey.currentState!.pop();
+      await t.pumpAndSettle();
+      app.db!.settings.remove('memberPersons');
+      app.changed();
+      await t.pumpAndSettle();
+
       await tap(find.byTooltip('Επιλογές για Μαρία'));
       await tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'Βλέπει όλα'));
       await tap(find.byTooltip('Επιλογές για Μαρία'));
       await tap(find.text('Αφαίρεση από την οικογένεια'));
       expect(cloud.log, isNot(contains('remove Μαρία'))); // ρωτάει πρώτα
+      expect(find.textContaining('στις κινήσεις'), findsNothing);
       await tap(find.text('Αφαίρεση'));
+      expect(app.savedPersons, contains('Μαρία')); // μένει στα πρόσωπα χωρίς λογαριασμό
       expect(cloud.log.sublist(2), ['sees Μαρία true', 'remove Μαρία']);
       expect(t.takeException(), isNull);
     });
@@ -171,9 +207,55 @@ void main() {
       expect(has(), isTrue);
       await settle();
 
+      // νέα από άλλο μέλος: στην Αρχική, και στη λίστα με όνομα
+      const y = {'type': 'expense', 'amount': 45, 'categoryId': 'x_super', 'date': '2026-12-28', 'note': 'λαϊκή', 'planned': false};
+      final at = DateTime.now();
+      cloud.acts = [
+        Activity(id: 1, key: 'transactions/z0', kind: 'add', userId: 'u1', user: 'Μπαμπάς', at: at.subtract(const Duration(days: 1)), after: {...y, 'amount': 20}),
+        Activity(id: 2, key: 'transactions/g_r1_2027-01', kind: 'add', userId: 'u1', user: 'Μπαμπάς', at: at, after: {...y, 'planned': true}, auto: true),
+        Activity(id: 3, key: 'transactions/z1', kind: 'add', userId: 'u2', user: 'Μαρία', at: at, after: y),
+        Activity(id: 4, key: 'transactions/z1', kind: 'edit', userId: 'u2', user: 'Μαρία', at: at, before: y, after: {...y, 'amount': 54}),
+        Activity(id: 5, key: 'cars/c1/services/s9', kind: 'add', userId: 'u2', user: 'Μαρία', at: at, after: const {'work': 'Λάδια', 'cost': 80, 'date': '2026-12-28'}),
+      ];
+      await go();
+      expect(sync.news, hasLength(3));
+      app.go('home');
+      await settle();
+      expect(find.text('3 νέα από την οικογένεια'), findsOneWidget);
+      expect(find.widgetWithText(SnackBar, 'Δείτε το'), findsOneWidget);
+      if (size.width > 900) expect(t.getTopLeft(find.textContaining('νέα στα οικονομικά')).dx, greaterThan(size.width / 2));
+      if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-6b.png'));
+      await t.pump(const Duration(seconds: 9)); // το μήνυμα φεύγει μόνο του
+      await settle();
+      expect(find.byType(SnackBar), findsNothing);
+      await settle();
+      if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-6.png'));
+      await tap(find.text('Δείτε τα'));
+      expect(find.textContaining('από 45,00'), findsOneWidget);
+      expect(find.textContaining('  νέο'), findsNWidgets(3));
+      if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-7.png'));
+      await tap(find.widgetWithText(ChoiceChip, 'Μαρία'));
+      expect(find.textContaining('Εσείς:'), findsNothing);
+      app.go('home');
+      await settle();
+      expect(find.textContaining('από την οικογένεια'), findsNothing);
+      app.go('settings', tab: 'family');
+      await settle();
+      if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-8.png'));
+      // και από το μενού, όποτε θέλει
+      if (size.width < 900) await tap(find.text('Περισσότερα'));
+      await tap(size.width < 900 ? find.text('Ποιος έκανε τι').last : find.text('Ποιος έκανε τι').first);
+      expect(app.page, 'activity');
+      expect(find.textContaining('από 45,00'), findsOneWidget);
+      await tap(find.widgetWithText(FilterChip, 'Αυτοκίνητα'));
+      expect(sync.newsOn('cars'), isFalse);
+      app.go('settings', tab: 'family');
+      await settle();
+
       await tap(find.text('Διακοπή σε αυτή τη συσκευή'));
       await tap(find.widgetWithText(FilledButton, 'Διακοπή'));
       expect(sync.on, isFalse);
+      expect(app.shownPages, isNot(contains(activityPage)));
       expect(find.text('Έναρξη σε αυτή τη συσκευή'), findsOneWidget);
       expect(has(), isTrue);
       expect(t.takeException(), isNull);

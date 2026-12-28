@@ -153,7 +153,6 @@ Widget _notice(BuildContext context, Widget child, {bool info = false}) {
   );
 }
 
-List<String> _persons(Db db) => [for (final p in (db.settings['persons'] as List?) ?? const []) strOf(p)];
 
 Future<void> _show(BuildContext context, Widget w, {double maxWidth = 680}) => showHfDialog<void>(context, (_) => w, maxWidth: maxWidth);
 
@@ -485,7 +484,7 @@ Future<void> openTaxForm(BuildContext context, AppState app, [J? t]) {
       ..year = numOf(t['year']).toInt();
   }
   final name = TextEditingController(text: d.name), count = TextEditingController(text: d.count), amount = TextEditingController();
-  final persons = _persons(db);
+  final persons = app.persons;
   return _show(
     context,
     FormShell(

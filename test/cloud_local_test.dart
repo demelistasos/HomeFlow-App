@@ -129,6 +129,14 @@ void main() {
     await sb.run();
     expect(diff(a, b), isEmpty);
 
+    // ποιος έκανε τι
+    final all = await ca.activity(ca.familyId!, limit: 100);
+    expect(all.map((x) => (x.kind, x.user, x.key)), containsAll([('add', 'Μαμά', 'transactions/mum1'), ('add', 'Παιδί', 'transactions/kid1'), ('edit', 'Μπαμπάς', 'transactions/kid1')]));
+    expect(all.length, lessThan(10)); // χωρίς το πρώτο ανέβασμα
+    expect((await ca.activity(ca.familyId!, after: all.last.id, user: cb.userId)).every((x) => x.user == 'Μαμά' && x.id > all.last.id), isTrue);
+    expect((await cc.activity(cc.familyId!)).map((x) => x.key).toSet(), {'transactions/kid1'});
+    expect(sa.news.map((x) => x.key), containsAll(['transactions/mum1', 'transactions/kid1', 'transactions/${due['id']}']));
+
     // λιγότερα δικαιώματα: φεύγουν από τη συσκευή, μένουν στη βάση
     final n = (await sa.look()).length;
     expect(await ca.setSeesAll(ca.members.firstWhere((m) => m.name == 'Μαμά'), false), isNull);

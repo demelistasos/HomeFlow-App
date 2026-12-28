@@ -9,6 +9,7 @@ import '../../data/model.dart';
 import '../../data/reminders.dart';
 import '../../data/tx.dart';
 import '../forms3.dart';
+import 'activity_page.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -33,11 +34,7 @@ class HomePage extends StatelessWidget {
     final isCurrent = year == now.year && month == now.month;
     final hr = now.hour;
     final hello = hr < 12 ? 'Καλημέρα' : hr < 18 ? 'Καλό απόγευμα' : 'Καλησπέρα';
-    final persons = (db.settings['persons'] as List?) ?? const [];
-    final who = persons.isNotEmpty ? strOf(persons.first) : '';
-    final voc = db.settings['callMe'] != null
-        ? strOf(db.settings['callMe'])
-        : who.replaceFirst(RegExp(r'ος$'), 'ο').replaceFirst(RegExp(r'ης$'), 'η').replaceFirst(RegExp(r'ας$'), 'α');
+    final voc = app.callMe;
     final msg = tI == 0 && tE == 0
         ? (isCurrent ? 'Δεν υπάρχουν ακόμα κινήσεις αυτόν τον μήνα.' : 'Δεν υπάρχουν κινήσεις αυτόν τον μήνα.')
         : bal < 0
@@ -156,6 +153,7 @@ class HomePage extends StatelessWidget {
         ]),
       ]),
       const SizedBox(height: 12),
+      if (app.sync case final sync? when sync.news.isNotEmpty) NewsStrip(app: app, sync: sync),
       LayoutBuilder(builder: (ctx, bc) => bc.maxWidth >= 820
           ? IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(flex: 3, child: balanceCard), const SizedBox(width: 14), Expanded(flex: 2, child: attnCard)]))
           : Column(children: [balanceCard, attnCard])),

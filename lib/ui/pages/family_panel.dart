@@ -6,6 +6,7 @@ import '../../app/cloud.dart';
 import '../../app/state.dart';
 import '../../app/sync.dart';
 import '../../core/format.dart';
+import '../../data/tx.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -21,7 +22,7 @@ class FamilyPanel extends StatefulWidget {
 
 class _FamilyPanelState extends State<FamilyPanel> {
   Cloud get cloud => widget.cloud;
-  final email = TextEditingController(), pass = TextEditingController(), myName = TextEditingController(), family = TextEditingController(), code = TextEditingController();
+  final email = TextEditingController(), pass = TextEditingController(), myName = TextEditingController(), family = TextEditingController(), person = TextEditingController(), code = TextEditingController();
   bool newAccount = true, joining = false, inviteAll = false, busy = false;
   String? msg, lastCode;
 
@@ -33,7 +34,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
 
   @override
   void dispose() {
-    for (final c in [email, pass, myName, family, code]) { c.dispose(); }
+    for (final c in [email, pass, myName, family, person, code]) { c.dispose(); }
     super.dispose();
   }
 
@@ -83,7 +84,10 @@ class _FamilyPanelState extends State<FamilyPanel> {
             if (!cloud.signedIn) cloud.hasSession ? _loading(c) : _account(c)
             else if (!cloud.loaded) _loading(c)
             else if (cloud.familyId == null) _start(c)
-            else ...[if (widget.app.sync case final sync?) _sync(c, sync), _members(c), if (cloud.me?.admin ?? false) _invites(c)],
+            else ...[
+              if (widget.app.sync case final sync?) ...[_sync(c, sync), if (sync.on) _activity(c, sync)],
+              _members(c), if (cloud.me?.admin ?? false) _invites(c),
+            ],
             if (cloud.hasSession) _signedIn(c),
           ]);
         },
@@ -209,12 +213,59 @@ class _FamilyPanelState extends State<FamilyPanel> {
     );
   }
 
-  // ---------- μέλη ----------
+  // ---------- ποιος έκανε τι ----------
+  Widget _activity(Hf c, Sync sync) => Panel(
+        title: 'Ποιος έκανε τι',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Το βρίσκετε και στο μενού, όποτε θέλετε.', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: () => widget.app.go(activityPage.key), child: Text(sync.news.isEmpty ? 'Άνοιγμα' : 'Άνοιγμα (${sync.news.length} νέα)')),
+        ]),
+      );
+
+  // ---------- πρόσωπα: με λογαριασμό και χωρίς ----------
+  AppState get app => widget.app;
+  void _savePersons(List<String> l) { app.db!.settings['persons'] = l; app.changed(); setState(() {}); }
+
+  void _addPerson() {
+    final n = person.text.trim().replaceAll(',', ' ');
+    if (n.isEmpty) return;
+    if (app.persons.any((p) => normS(p) == normS(n))) { app.toast('Το όνομα «$n» υπάρχει ήδη.'); return; }
+    person.clear();
+    _savePersons([...app.savedPersons, n]);
+  }
+
+  /// Με ποιο όνομα φαίνεται το μέλος στις κινήσεις
+  Future<void> _pickName(Member m) async {
+    final now = app.memberPersons[m.userId];
+    final v = await showDialog<String>(
+      context: context, animationStyle: motionStyle(context),
+      builder: (ctx) => SimpleDialog(title: Text('Ποιος είναι στις κινήσεις ο λογαριασμός «${m.name}»;'), children: [
+        for (final p in {m.name, ...app.savedPersons})
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, p), child: Text(p, style: TextStyle(fontSize: 17, fontWeight: p == now ? FontWeight.w800 : FontWeight.w500))),
+      ]),
+    );
+    if (v == null) return;
+    app.db!.settings['memberPersons'] = {...(app.db!.settings['memberPersons'] as Map?) ?? const {}, m.userId: v};
+    app.changed();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _removeMember(Member m) async {
+    if (!await _ask('Αφαίρεση μέλους', 'Ο λογαριασμός «${m.name}» δεν θα βλέπει πια την οικογένεια. Όσα έχει περάσει μένουν, και το όνομα μένει στα πρόσωπα χωρίς λογαριασμό.', 'Αφαίρεση')) return;
+    final name = app.memberPersons[m.userId] ?? m.name;
+    if (!await _do(() => cloud.remove(m)) || app.savedPersons.contains(name)) return;
+    _savePersons([...app.savedPersons, name]);
+  }
+
   Widget _members(Hf c) {
-    final iAmAdmin = cloud.me?.admin ?? false;
+    final iAmAdmin = cloud.me?.admin ?? false, names = app.memberPersons;
+    final others = [for (final p in app.savedPersons) if (!names.containsValue(p)) p];
     return Panel(
       title: '👪 ${cloud.familyName}',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('Αυτά τα ονόματα διαλέγετε στο «Για ποιον» κάθε κίνησης. Σε νέο έσοδο ή έξοδο μπαίνει μόνο του το δικό σας.', style: TextStyle(color: c.ink3)),
+        const SizedBox(height: 8),
         _message(c),
         for (final m in cloud.members)
           Padding(
@@ -222,24 +273,51 @@ class _FamilyPanelState extends State<FamilyPanel> {
             child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(m.userId == cloud.userId ? '${m.name} (εσείς)' : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text(m.admin ? 'Διαχειριστής' : _sees(m.seesAll), style: TextStyle(color: c.ink3)),
+                Text('${m.admin ? 'Διαχειριστής' : _sees(m.seesAll)}${names[m.userId] == m.name ? '' : ' · στις κινήσεις: ${names[m.userId]}'}', style: TextStyle(color: c.ink3)),
               ])),
-              if (iAmAdmin && !m.admin)
+              if (iAmAdmin && (!m.admin || app.savedPersons.isNotEmpty))
                 PopupMenuButton<String>(
                   tooltip: 'Επιλογές για ${m.name}',
                   enabled: !busy,
-                  onSelected: (v) async {
-                    if (v != 'remove') { await _do(() => cloud.setSeesAll(m, v == 'all')); return; }
-                    if (await _ask('Αφαίρεση μέλους', 'Ο λογαριασμός «${m.name}» δεν θα βλέπει πια την οικογένεια. Όσα έχει περάσει μένουν.', 'Αφαίρεση')) await _do(() => cloud.remove(m));
+                  onSelected: (v) => switch (v) {
+                    'name' => _pickName(m),
+                    'remove' => _removeMember(m),
+                    _ => _do(() => cloud.setSeesAll(m, v == 'all')),
                   },
                   itemBuilder: (_) => [
-                    for (final all in [true, false]) CheckedPopupMenuItem(value: all ? 'all' : 'own', checked: m.seesAll == all, child: Text(_sees(all))),
-                    const PopupMenuDivider(),
-                    const PopupMenuItem(value: 'remove', child: Text('Αφαίρεση από την οικογένεια')),
+                    if (!m.admin) ...[
+                      for (final all in [true, false]) CheckedPopupMenuItem(value: all ? 'all' : 'own', checked: m.seesAll == all, child: Text(_sees(all))),
+                      const PopupMenuDivider(),
+                    ],
+                    if (app.savedPersons.isNotEmpty) const PopupMenuItem(value: 'name', child: Text('Όνομα στις κινήσεις…')),
+                    if (!m.admin) const PopupMenuItem(value: 'remove', child: Text('Αφαίρεση από την οικογένεια')),
                   ],
                 ),
             ]),
           ),
+        if (iAmAdmin || others.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          const Text('Χωρίς λογαριασμό', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          Text('Π.χ. παιδιά ή παππούδες, για έσοδα και έξοδα που τους αφορούν.', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final p in others)
+              Chip(label: Text(p), deleteButtonTooltipMessage: 'Αφαίρεση: $p', onDeleted: !iAmAdmin ? null : () {
+                final was = app.savedPersons;
+                _savePersons([for (final x in was) if (x != p) x]);
+                app.toast('Το όνομα «$p» βγήκε από τις επιλογές. Όσες κινήσεις το έχουν μένουν όπως είναι.', undo: () => _savePersons(was));
+              }),
+          ]),
+        ],
+        if (iAmAdmin) ...[
+          const SizedBox(height: 10),
+          _box(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: _field(person, 'Νέο όνομα', max: 40, onDone: _addPerson)),
+            const SizedBox(width: 8),
+            Padding(padding: const EdgeInsets.only(top: 6), child: OutlinedButton(onPressed: _addPerson, child: const Text('Προσθήκη'))),
+          ])),
+        ],
       ]),
     );
   }

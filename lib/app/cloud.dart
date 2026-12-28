@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase/supabase.dart';
 
+import '../data/activity.dart';
 import '../data/storage.dart';
 
 /// Μέχρι να είναι έτοιμος ο συγχρονισμός, οι λογαριασμοί φαίνονται μόνο με --dart-define=CLOUD=true
@@ -66,7 +67,19 @@ class Cloud extends ChangeNotifier {
   bool get hasSession => signedIn || storage.cfg(_cfgKey) is String;
   Member? get me => members.where((m) => m.userId == userId).firstOrNull;
 
-  void _clear() { familyId = null; familyName = null; members = []; invites = []; loaded = false; }
+  static const _namesKey = 'familyNames';
+  /// Ποιος είμαι και τα ονόματα των μελών. Χωρίς ίντερνετ, όπως ήταν την τελευταία φορά.
+  ({String? me, Map<String, String> names}) get people {
+    if (members.isNotEmpty) return (me: userId, names: {for (final m in members) m.userId: m.name});
+    final c = storage.cfg(_namesKey);
+    return c is! Map || !hasSession ? (me: null, names: const {}) : (me: c['me'] as String?, names: (c['names'] as Map).cast<String, String>());
+  }
+  void _keepNames() {
+    final p = people, now = members.isEmpty ? null : {'me': p.me, 'names': p.names};
+    if (jsonEncode(storage.cfg(_namesKey)) != jsonEncode(now)) storage.setCfg(_namesKey, now);
+  }
+
+  void _clear() { familyId = null; familyName = null; members = []; invites = []; loaded = false; _keepNames(); }
 
   @override
   void dispose() { _sub.cancel(); _db.dispose(); super.dispose(); }
@@ -117,6 +130,7 @@ class Cloud extends ChangeNotifier {
     members = [for (final r in m) Member.of(r)]..sort((a, b) => (b.admin ? 1 : 0) - (a.admin ? 1 : 0));
     invites = [for (final r in i) Invite(id: '${r['id']}', seesAll: r['access'] == 'all', expires: DateTime.parse('${r['expires_at']}').toLocal())];
     loaded = true;
+    _keepNames();
   }
 
   Future<String?> refresh() => _try(() async { await load(); return null; });
@@ -168,6 +182,16 @@ class Cloud extends ChangeNotifier {
       if (rows.length < _page) return out;
       after = out.last.rev;
     }
+  }
+
+  /// Ποιος έκανε τι. [after]: τα νεότερα, με τη σειρά που έγιναν. Αλλιώς τα τελευταία, από το πιο πρόσφατο ([before]: τα παλαιότερα από αυτό).
+  /// Όσα μπήκαν με το πρώτο ανέβασμα δεν είναι κινήσεις κανενός.
+  Future<List<Activity>> activity(String family, {int? after, int? before, String? user, int limit = 50}) async {
+    var q = _db.from('history').select('id, key, kind, before, after, user_id, user_name, origin, at').eq('household_id', family).neq('origin', 'import');
+    if (after != null) q = q.gt('id', after);
+    if (before != null) q = q.lt('id', before);
+    if (user != null) q = q.eq('user_id', user);
+    return [for (final r in await q.order('id', ascending: after != null).limit(limit)) Activity.of(r)];
   }
 
   /// Στέλνει αλλαγές: {key, data (null για διαγραφή), new}. Επιστρέφει όσες δεν πέρασαν.

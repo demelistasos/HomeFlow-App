@@ -7,6 +7,7 @@ import 'package:homeflow/app/cloud.dart';
 import 'package:homeflow/app/state.dart';
 import 'package:homeflow/app/sync.dart';
 import 'package:homeflow/core/format.dart';
+import 'package:homeflow/data/activity.dart';
 import 'package:homeflow/data/changes.dart';
 import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/model.dart';
@@ -18,7 +19,15 @@ class Server {
   final rows = <String, CloudRecord>{};
   int rev = 0;
   final forbidden = <String>{};
-  void put(String key, Object? data) => rows[key] = (key: key, data: data ?? rows[key]?.data, deleted: data == null, rev: ++rev);
+  final history = <Activity>[];
+  void put(String key, Object? data, [String user = '', bool import = false]) {
+    final r = rows[key], was = r == null || r.deleted ? null : r.data;
+    if (!import) {
+      history.add(Activity(id: history.length + 1, key: key, kind: was == null ? 'add' : data == null ? 'remove' : 'edit', userId: user, user: user, at: DateTime(2026, 12, 15),
+          before: was is Map ? was.cast() : null, after: data is Map ? data.cast() : null));
+    }
+    rows[key] = (key: key, data: data ?? r?.data, deleted: data == null, rev: ++rev);
+  }
   int get alive => rows.values.where((r) => !r.deleted).length;
 }
 
@@ -51,6 +60,12 @@ class FakeCloud extends Cloud {
     return [for (final r in server.rows.values) if (r.rev > after && _sees(r.key)) r]..sort((a, b) => a.rev - b.rev);
   }
   @override
+  Future<List<Activity>> activity(String family, {int? after, int? before, String? user, int limit = 50}) async {
+    _net();
+    final l = [for (final a in server.history) if (a.id > (after ?? 0) && a.id < (before ?? 1 << 40) && (user == null || a.userId == user)) a];
+    return (after != null ? l : l.reversed.toList()).take(limit).toList();
+  }
+  @override
   Future<List<Refused>> push(String family, List<Map<String, dynamic>> changes, {bool import = false}) async {
     _net();
     pushes++;
@@ -59,7 +74,7 @@ class FakeCloud extends Cloud {
       final k = '${c['key']}', d = c['data'], r = server.rows[k];
       if (r != null && c['new'] == true && k.startsWith('transactions/g_') && (d as Map)['planned'] == true) { bad.add((key: k, why: 'kept')); continue; }
       if (server.forbidden.contains(k) && !admin) { bad.add((key: k, why: 'forbidden')); continue; }
-      server.put(k, jsonDecode(jsonEncode(d)));
+      server.put(k, jsonDecode(jsonEncode(d)), user, import);
     }
     final f = afterPush;
     afterPush = null;
@@ -269,6 +284,30 @@ void main() {
     await b.sync.run();
     await a.sync.run();
     expect(a.db.recurring.firstWhere((r) => r['id'] == 'r9')['amount'], 6);
+  });
+
+  test('νέα για τον admin: μόνο των άλλων, μένουν μέχρι να τα δει, και κλειστή ενότητα δεν ειδοποιεί', () async {
+    final (a, b) = await family();
+    expect(a.sync.news, isEmpty); // το πρώτο ανέβασμα δεν είναι νέο
+    await a.add(1);
+    await a.sync.run();
+    await b.add(12.5);
+    b.db.saveNote(null, 'Ραντεβού', '2026-12-20', '');
+    await b.sync.run();
+    await a.sync.run();
+    await a.sync.run();
+    expect(a.sync.news.map((x) => x.section), unorderedEquals(['notes', 'transactions']));
+    expect(b.sync.news, isEmpty);
+    a.sync.setNewsOn('transactions', false);
+    expect(a.sync.news.map((x) => x.section), ['notes']);
+    a.sync.setNewsOn('transactions', true);
+    final a2 = await device('dad', root: dirs.first.path); // ξανανοίγει: τα αδιάβαστα είναι ακόμα εκεί
+    expect(a2.sync.news, hasLength(2));
+    a2.sync.newsSeen();
+    await a2.sync.run();
+    expect(a2.sync.news, isEmpty);
+    final a3 = await device('dad', root: dirs.first.path);
+    expect(a3.sync.news, isEmpty);
   });
 
   test('αλλαγή την ώρα που στέλνεται δεν χάνεται', () async {

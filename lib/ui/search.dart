@@ -39,7 +39,7 @@ List<SearchHit> searchHits(AppState app, String q) {
     final command = r.group == 'Σελίδες και ενέργειες' || r.group == 'Γρήγορα';
     if (!command || r.go.kind != 'page') { out.add(r); continue; }
     final page = a['page'] as String;
-    if (hidden.contains(page)) continue;
+    if (hidden.contains(page) || page == activityPage.key && !menu.contains(page)) continue;
     if (a['tab'] != null || page == 'settings') { out.add(r); continue; }
     final i = menu.indexOf(page);
     out.add(SearchHit(r.group, r.icon, r.title, sub: r.sub, kbd: i < 9 ? 'Ctrl+${i + 1}' : '', go: r.go));
