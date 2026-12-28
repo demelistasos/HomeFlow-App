@@ -44,6 +44,13 @@ class Notifier {
     _debounce = Timer(const Duration(seconds: 3), () => _schedule(db, enabled));
   }
 
+  /// Άδειασαν τα δεδομένα: να μην έρθουν ειδοποιήσεις για όσα δεν υπάρχουν πια
+  Future<void> clear() async {
+    if (!supported) return;
+    _debounce?.cancel();
+    try { await _init(); await _plugin.cancelAll(); } catch (_) {/* θα ξαναπρογραμματιστούν με το νέο αρχείο */}
+  }
+
   Future<void> _schedule(Db db, bool enabled) async {
     try {
       await _init();

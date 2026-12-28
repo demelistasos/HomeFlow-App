@@ -349,4 +349,24 @@ void main() {
     expect(a2.sync.status, SyncStatus.ok);
     expect(server.alive, recordsOf(a2.db.data).length);
   });
+
+  test('ξεκίνημα από την αρχή: αδειάζει μόνο αυτή η συσκευή, η οικογένεια δεν χάνει τίποτα', () async {
+    final a = await device('admin', demo: true);
+    await a.sync.startUpload();
+    final alive = server.alive, rev = server.rev;
+    expect(alive, greaterThan(0));
+    a.cloud.online = false;
+    final id = await a.add(7); // δεν πρόλαβε να σταλεί
+    a.cloud.online = true;
+    expect(await a.app.resetAll(), isNull);
+    expect(a.sync.on, isFalse);
+    await a.sync.run();
+    await a.app.startFresh();
+    await a.sync.run();
+    expect((server.alive, server.rev), (alive, rev));
+    expect(a.app.storage.listResets().single.file.readAsStringSync(), contains(id));
+    await a.sync.startFrom(await a.sync.look());
+    expect(a.db.transactions, isNotEmpty);
+    expect(server.alive, alive);
+  });
 }

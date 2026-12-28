@@ -261,6 +261,56 @@ class Storage {
     return src.copySync(p.join(dir.path, 'NIKOnomy-πριν-τον-συγχρονισμό-$t.json')).path;
   }
 
+  // ---------- ξεκίνημα από την αρχή ----------
+  static final _resetFile = RegExp(r'^NIKOnomy-πριν-το-reset-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(-\d+)?\.json$');
+
+  /// Αντίγραφο με όσα είχε η συσκευή πριν αδειάσει. Δεν σβήνεται ποτέ μόνο του. Πετάει λάθος αν δεν γράφτηκε ολόκληρο.
+  void keepBeforeReset() {
+    final src = File(dataFile), t = now;
+    final dir = Directory(backupDir)..createSync(recursive: true);
+    final copy = src.copySync(_freeName(dir.path, 'NIKOnomy-πριν-το-reset-${todayStr()}-${pad(t.hour)}${pad(t.minute)}'));
+    if (copy.readAsStringSync() != src.readAsStringSync()) throw FileSystemException('Το αντίγραφο δεν είναι ίδιο', copy.path);
+    if (!isDesktop || !extraEnabled) return;
+    // και στο cloud / USB: εκεί το αντίγραφο της ημέρας θα γραφτεί πάνω με τα νέα δεδομένα
+    flushExtra();
+    for (final k in ['cloud', 'usb']) {
+      final to = backupDirOf(k);
+      if (to == null || !Directory(to).existsSync()) continue;
+      try { copy.copySync(p.join((Directory(p.join(to, extraDirName))..createSync(recursive: true)).path, p.basename(copy.path))); } catch (_) {/* υπάρχει ήδη στη συσκευή */}
+    }
+  }
+
+  /// Τα αντίγραφα πριν από κάθε ξεκίνημα από την αρχή, το νεότερο πρώτο
+  List<({File file, String label})> listResets() {
+    final dir = Directory(backupDir);
+    if (!dir.existsSync()) return [];
+    final files = dir.listSync().whereType<File>().where((f) => _resetFile.hasMatch(p.basename(f.path))).toList()
+      ..sort((a, b) => p.basenameWithoutExtension(b.path).compareTo(p.basenameWithoutExtension(a.path)));
+    return [
+      for (final f in files)
+        if (_resetFile.firstMatch(p.basename(f.path)) case final m?) (file: f, label: '${shortDate(m[1]!)}, ${m[2]}:${m[3]}'),
+    ];
+  }
+
+  /// Αφαιρεί το αρχείο δεδομένων, αφού τελειώσουν όσες αποθηκεύσεις περιμένουν. Αντίγραφα και συνημμένα μένουν.
+  Future<void> removeData() {
+    final job = (_queue ?? Future<void>.value()).then((_) async {
+      _extraTimer?.cancel();
+      _extraTimer = null;
+      final f = File(dataFile);
+      for (var i = 1; f.existsSync(); i++) {
+        try {
+          await f.delete();
+        } on FileSystemException {
+          if (i >= 20) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 150));
+        }
+      }
+    });
+    _queue = job.catchError((_) {});
+    return job;
+  }
+
   Future<void> openFolder(String dir) async {
     if (Platform.isWindows) await Process.run('explorer', [dir]);
     if (Platform.isMacOS) await Process.run('open', [dir]);

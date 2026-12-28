@@ -36,6 +36,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
         );
     // τα στοιχεία δεν διαβάζονται, αλλά υπάρχουν αντίγραφα: πρώτα προτείνουμε αυτά
     final backups = app.loadError != null ? app.storage.listBackups().take(3).toList() : const <File>[];
+    // μόλις άδειασε με το «Ξεκίνημα από την αρχή»: επιστροφή σε όσα είχε
+    final reset = app.loadError == null ? app.storage.listResets().firstOrNull : null;
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -60,9 +62,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         final err = await app.restoreFrom(f);
                         if (err != null) app.toast(err);
                       }, primary: f == backups.first),
-                    big('📂 Άνοιγμα αρχείου NIKOnomy', () => _import(context), primary: backups.isEmpty),
+                    if (reset != null) big('✨ Νέο αρχείο', () => setState(() => picking = true), primary: true),
+                    big('📂 Άνοιγμα αρχείου NIKOnomy', () => _import(context), primary: backups.isEmpty && reset == null),
                     big('🧪 Δοκιμή με ενδεικτικά δεδομένα', app.loadDemo),
-                    big('✨ Νέο αρχείο', () => setState(() => picking = true)),
+                    if (reset == null)
+                      big('✨ Νέο αρχείο', () => setState(() => picking = true))
+                    else
+                      big('🛟 Επιστροφή σε όσα είχατε (${reset.label})', () async {
+                        final err = await app.restoreFrom(reset.file);
+                        if (err != null) app.toast(err);
+                      }),
                     const SizedBox(height: 6),
                     Text(
                       isDesktop
