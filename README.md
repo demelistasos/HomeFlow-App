@@ -18,4 +18,5 @@
 ## Για τον προγραμματιστή
 - `flutter test`: έλεγχοι, μαζί με σύγκριση αριθμών με την παλιά έκδοση σε ψεύτικα δεδομένα (`test/parity/fixture.json`)
 - Κάθε αλλαγή στο `main` περνάει από ελέγχους. Νέα έκδοση 0.2.N βγαίνει μόνο όταν ζητηθεί: Actions → «Έκδοση» → Run workflow, ή ετικέτα `release-*` (`.github/workflows/release.yml`)
+- Έκδοση για το Google Play: `flutter build appbundle --release --dart-define=PLAY=true`. Δεν κοιτάει το GitHub για νέα έκδοση, γιατί ενημερώνεται από το Play
 - Mac, iPhone και iPad: κάθε αλλαγή στο `main` χτίζεται και ανοίγει σε Mac του GitHub. Η εφαρμογή του Mac και οι εικόνες από τους προσομοιωτές μένουν 7 μέρες στο Actions → «Apple» → Artifacts (`.github/workflows/apple.yml`)
