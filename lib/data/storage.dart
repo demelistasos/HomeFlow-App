@@ -24,6 +24,18 @@ const desktopDefaultFolder = 'HomeFlow Flutter (δοκιμή)';
 
 bool get isDesktop => Platform.isWindows || Platform.isMacOS || Platform.isLinux;
 
+/// Η υπηρεσία που ανεβάζει τον φάκελο [dir] στο διαδίκτυο, από το όνομα των φακέλων («OneDrive», «OneDrive - Εταιρεία»), ή null
+String? cloudFolderOf(String dir) {
+  for (final x in dir.split(RegExp(r'[\\/]'))) {
+    final n = x.toLowerCase();
+    if (n == 'onedrive' || n.startsWith('onedrive ') || n.startsWith('onedrive-')) return 'OneDrive';
+    if (n == 'dropbox' || n.startsWith('dropbox ')) return 'Dropbox';
+    if (n == 'google drive' || n.startsWith('googledrive-')) return 'Google Drive';
+    if (n == 'icloud drive' || n == 'iclouddrive' || n == 'com~apple~clouddocs') return 'iCloud';
+  }
+  return null;
+}
+
 class LoadResult {
   LoadResult(this.data, this.path, [this.error]);
   final Map<String, dynamic>? data;
@@ -61,7 +73,14 @@ class Storage {
 
   void _writeConfig() {
     _configFile.parent.createSync(recursive: true);
-    _configFile.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(_cfg));
+    // Πρώτα σε προσωρινό αρχείο: αν κοπεί το ρεύμα στη μέση, δεν χάνεται η θέση των δεδομένων
+    final text = const JsonEncoder.withIndent('  ').convert(_cfg), tmp = File('${_configFile.path}.tmp');
+    try {
+      tmp.writeAsStringSync(text, flush: true);
+      tmp.renameSync(_configFile.path);
+    } on FileSystemException {
+      _configFile.writeAsStringSync(text, flush: true); // το αρχείο είναι «πιασμένο» (π.χ. από antivirus)
+    }
   }
 
   /// Ρυθμίσεις της ίδιας της εφαρμογής (όχι των δεδομένων): π.χ. από ποια έκδοση έγινε ενημέρωση
@@ -77,6 +96,9 @@ class Storage {
   String get dataDir => (_cfg['dataDir'] as String?) ?? _defaultDir;
   String get dataFile => p.join(dataDir, dataFileName);
   String get backupDir => p.join(dataDir, backupDirName);
+
+  /// Αν ο φάκελος των δεδομένων ανεβαίνει και στο διαδίκτυο (στα Windows 11 τα «Έγγραφα» είναι συχνά μέσα στο OneDrive), σε ποια υπηρεσία
+  String? get syncedBy => isDesktop ? cloudFolderOf(dataDir) : null;
 
   // ---------- φόρτωμα ----------
   LoadResult load() {

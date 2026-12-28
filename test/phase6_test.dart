@@ -120,6 +120,28 @@ void main() {
       expect(File(p.join(tmp.path, 'log.txt')).readAsStringSync(), contains('η νέα έκδοση μπήκε'));
     });
 
+    for (final broken in [false, true]) {
+      test('δικά του αρχεία δίπλα στο πρόγραμμα μένουν${broken ? ', και όταν η ενημέρωση αποτύχει' : ''}', () async {
+        final app = Directory(p.join(tmp.path, 'Λήψεις'))..createSync();
+        final neu = Directory(p.join(tmp.path, 'x'))..createSync();
+        for (final d in [app, neu]) {
+          Directory(p.join(d.path, 'data', 'flutter_assets')).createSync(recursive: true);
+          File(p.join(d.path, 'data', 'app.so')).writeAsStringSync(d == app ? 'old' : 'new');
+          if (d == app || !broken) File(p.join(d.path, 'HomeFlow.exe')).writeAsStringSync(d == app ? 'old' : 'new');
+        }
+        File(p.join(app.path, 'data', 'flutter_assets', 'παλιό.png')).writeAsStringSync('old');
+        final mine = ['φορολογική.pdf', p.join('Φωτογραφίες', 'α.jpg'), p.join('data', 'δικό μου.xlsx')];
+        for (final f in mine) { File(p.join(app.path, f))..createSync(recursive: true)..writeAsStringSync('δικό μου'); }
+        final ok = await finishUpdate(arg(app.path, neu.path), isAlive: (_) => false, launch: (e) async {}, wait: Duration.zero);
+        expect(ok, !broken);
+        for (final f in mine) { expect(File(p.join(app.path, f)).readAsStringSync(), 'δικό μου'); }
+        expect(File(p.join(app.path, 'HomeFlow.exe')).readAsStringSync(), broken ? 'old' : 'new');
+        expect(File(p.join(app.path, 'data', 'app.so')).readAsStringSync(), broken ? 'old' : 'new');
+        expect(File(p.join(app.path, 'data', 'flutter_assets', 'παλιό.png')).existsSync(), broken);
+        expect(Directory('${app.path}.παλιό').existsSync(), isFalse);
+      });
+    }
+
     test('αν η νέα έκδοση είναι χαλασμένη, επανέρχεται η παλιά', () async {
       final app = Directory(p.join(tmp.path, 'HomeFlow'))..createSync();
       File(p.join(app.path, 'HomeFlow.exe')).writeAsStringSync('old');
