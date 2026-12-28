@@ -471,7 +471,7 @@ class SettingsPage extends StatelessWidget {
       useExisting = r == 0;
     }
     app.storage.changeFolder(dir, useExisting: useExisting);
-    app.reloadFromDisk();
+    app.reloadFromDisk(other: useExisting);
     app.toast('Τα δεδομένα είναι τώρα στο $dir');
   }
 

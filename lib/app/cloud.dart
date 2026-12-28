@@ -30,6 +30,12 @@ class Invite {
   final DateTime expires;
 }
 
+/// Μια εγγραφή όπως την έχει η βάση. [rev]: μεγαλώνει σε κάθε αλλαγή.
+typedef CloudRecord = ({String key, Object? data, bool deleted, int rev});
+
+/// Μια αλλαγή που δεν πέρασε. [why]: kept, forbidden, invalid (δες push_records στη βάση).
+typedef Refused = ({String key, String why});
+
 class Cloud extends ChangeNotifier {
   Cloud(this.storage, {String url = cloudUrl, String key = cloudKey})
       : _db = SupabaseClient(url, key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit)) {
@@ -56,6 +62,8 @@ class Cloud extends ChangeNotifier {
   String? get userId => _db.auth.currentUser?.id;
   String? get email => _db.auth.currentUser?.email;
   bool get signedIn => _db.auth.currentSession != null;
+  /// Έχει γίνει σύνδεση, αλλά χωρίς ίντερνετ μπορεί να μην έχει ανανεωθεί ακόμα
+  bool get hasSession => signedIn || storage.cfg(_cfgKey) is String;
   Member? get me => members.where((m) => m.userId == userId).firstOrNull;
 
   void _clear() { familyId = null; familyName = null; members = []; invites = []; loaded = false; }
@@ -147,11 +155,33 @@ class Cloud extends ChangeNotifier {
 
   /// Ο admin αφαιρεί μέλος, ή ένα μέλος αποχωρεί
   Future<String?> remove(Member m) => _try(() async { await _db.from('members').delete().eq('user_id', m.userId); await load(); return null; });
+
+  // ---------- εγγραφές (για τον συγχρονισμό, sync.dart) ----------
+  static const _page = 500;
+
+  /// Ό,τι άλλαξε μετά το [after], με τη σειρά που άλλαξε
+  Future<List<CloudRecord>> pull(String family, int after) async {
+    final out = <CloudRecord>[];
+    while (true) {
+      final rows = await _db.from('records').select('key, data, deleted, rev').eq('household_id', family).gt('rev', after).order('rev', ascending: true).limit(_page);
+      for (final r in rows) { out.add((key: '${r['key']}', data: r['data'], deleted: r['deleted'] == true, rev: (r['rev'] as num).toInt())); }
+      if (rows.length < _page) return out;
+      after = out.last.rev;
+    }
+  }
+
+  /// Στέλνει αλλαγές: {key, data (null για διαγραφή), new}. Επιστρέφει όσες δεν πέρασαν.
+  Future<List<Refused>> push(String family, List<Map<String, dynamic>> changes, {bool import = false}) async {
+    final r = await _db.rpc<dynamic>('push_records', params: {'p_household': family, 'p_changes': changes, 'p_import': import});
+    return [for (final x in r as List) (key: '${(x as Map)['key']}', why: '${x['why']}')];
+  }
 }
+
+bool isOffline(Object e) => e is SocketException || e is HandshakeException || e is TimeoutException || e is AuthRetryableFetchException || '$e'.contains('ClientException');
 
 /// Τα λάθη σε απλά ελληνικά
 String cloudError(Object e) {
-  if (e is SocketException || e is HandshakeException || e is TimeoutException || e is AuthRetryableFetchException || '$e'.contains('ClientException')) {
+  if (isOffline(e)) {
     return 'Δεν υπάρχει σύνδεση στο ίντερνετ. Ξαναδοκιμάστε σε λίγο.';
   }
   final code = e is AuthException ? e.code : e is PostgrestException ? e.message : null;

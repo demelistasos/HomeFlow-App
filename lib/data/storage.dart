@@ -237,6 +237,15 @@ class Storage {
     src.copySync(p.join(dir.path, 'HomeFlow-πριν-την-επαναφορά-${todayStr()}.json'));
   }
 
+  /// Πριν δείξει η συσκευή τα οικονομικά της οικογένειας. Κάθε φορά άλλο όνομα, ώστε να μη χαθεί προηγούμενο αντίγραφο.
+  String? keepBeforeSync() {
+    final src = File(dataFile);
+    if (!src.existsSync()) return null;
+    final dir = Directory(backupDir)..createSync(recursive: true);
+    final t = DateTime.now().toIso8601String().replaceAll(RegExp('[:.]'), '-');
+    return src.copySync(p.join(dir.path, 'NIKOnomy-πριν-τον-συγχρονισμό-$t.json')).path;
+  }
+
   Future<void> openFolder(String dir) async {
     if (Platform.isWindows) await Process.run('explorer', [dir]);
     if (Platform.isMacOS) await Process.run('open', [dir]);

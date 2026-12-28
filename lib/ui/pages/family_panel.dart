@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 
 import '../../app/cloud.dart';
 import '../../app/state.dart';
+import '../../app/sync.dart';
+import '../../core/format.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -74,15 +76,15 @@ class _FamilyPanelState extends State<FamilyPanel> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: cloud,
+        listenable: Listenable.merge([cloud, widget.app.sync]),
         builder: (context, _) {
           final c = context.hf;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (!cloud.signedIn) _account(c)
+            if (!cloud.signedIn) cloud.hasSession ? _loading(c) : _account(c)
             else if (!cloud.loaded) _loading(c)
             else if (cloud.familyId == null) _start(c)
-            else ...[_members(c), if (cloud.me?.admin ?? false) _invites(c)],
-            if (cloud.signedIn) _signedIn(c),
+            else ...[if (widget.app.sync case final sync?) _sync(c, sync), _members(c), if (cloud.me?.admin ?? false) _invites(c)],
+            if (cloud.hasSession) _signedIn(c),
           ]);
         },
       );
@@ -138,6 +140,72 @@ class _FamilyPanelState extends State<FamilyPanel> {
         _message(c),
         FilledButton(onPressed: busy ? null : go, child: Text(busy ? 'Λίγο ακόμα…' : joining ? 'Είσοδος στην οικογένεια' : 'Δημιουργία οικογένειας')),
       ])),
+    );
+  }
+
+  // ---------- συγχρονισμός ----------
+  String _count(int n) => n == 1 ? '1 κίνηση' : '$n κινήσεις';
+
+  Future<void> _startSync(Sync sync) => _do(() async {
+        final List<CloudRecord> rows;
+        try { rows = await sync.look(); } catch (e) { return cloudError(e); }
+        if (!mounted) return null;
+        final mine = _count(widget.app.db!.transactions.length);
+        if (rows.any((r) => !r.deleted)) {
+          if (await _ask('Τα οικονομικά της οικογένειας', 'Σε αυτή τη συσκευή θα φαίνονται πια τα οικονομικά της οικογένειας.\n\nΌσα έχει τώρα η συσκευή ($mine) δεν ανεβαίνουν. Μένουν σε αντίγραφο και μπορείτε να τα ξαναφέρετε.', 'Συνέχεια')) await sync.startFrom(rows);
+        } else if (!(cloud.me?.admin ?? false)) {
+          return 'Ο διαχειριστής δεν έχει ξεκινήσει ακόμα τον συγχρονισμό. Ξαναδοκιμάστε μόλις τον ξεκινήσει.';
+        } else if (await _ask('Ανέβασμα στην οικογένεια', 'Τα οικονομικά αυτής της συσκευής ($mine) θα γίνουν τα κοινά της οικογένειας. Θα αποθηκευτούν και στον διακομιστή, και κάθε μέλος θα βλέπει όσα ορίζετε.\n\nΤα συνημμένα αρχεία μένουν μόνο σε αυτή τη συσκευή.', 'Ανέβασμα')) {
+          await sync.startUpload();
+        }
+        return null;
+      });
+
+  Future<void> _stopSync(Sync sync) async {
+    final r = await showDialog<int>(
+      context: context, animationStyle: motionStyle(context),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Διακοπή σε αυτή τη συσκευή'),
+        content: Text('Οι άλλες συσκευές συνεχίζουν κανονικά.${sync.waiting > 0 ? ' Όσες αλλαγές δεν έχουν σταλεί ακόμα θα μείνουν μόνο εδώ.' : ''}'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Ακύρωση')),
+          if (sync.hasBefore) OutlinedButton(onPressed: () => Navigator.pop(ctx, 1), child: const Text('Διακοπή και επαναφορά όσων είχε πριν')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 0), child: const Text('Διακοπή')),
+        ],
+      ),
+    );
+    if (r == 0) sync.stop();
+    if (r == 1) await _do(sync.stopAndRestore);
+  }
+
+  Widget _sync(Hf c, Sync sync) {
+    final n = sync.status == SyncStatus.ok ? 0 : sync.waiting, t = sync.lastOk;
+    final waits = n == 0 ? '' : n == 1 ? ' Μία αλλαγή περιμένει να σταλεί.' : ' $n αλλαγές περιμένουν να σταλούν.';
+    final text = switch (sync.status) {
+      SyncStatus.off => 'Ξεκινήστε τον για να φαίνονται τα ίδια οικονομικά σε όλες τις συσκευές της οικογένειας.',
+      SyncStatus.ok => 'Όλα είναι ενημερωμένα${t == null ? '' : ' (${pad(t.hour)}:${pad(t.minute)})'}.',
+      SyncStatus.working => 'Γίνεται συγχρονισμός…',
+      SyncStatus.offline => 'Δεν υπάρχει ίντερνετ. Συνεχίστε κανονικά, θα συγχρονιστεί μόνο του.$waits',
+      SyncStatus.error => 'Δεν ολοκληρώθηκε. Θα ξαναδοκιμάσει μόνο του.$waits',
+      SyncStatus.signedOut => 'Η συσκευή συγχρονιζόταν με άλλον λογαριασμό. Διακόψτε τον συγχρονισμό για να ξεκινήσετε με αυτόν.',
+      SyncStatus.manyDeletes => 'Από αυτή τη συσκευή λείπουν ${sync.deletes} εγγραφές. Να σβηστούν για όλη την οικογένεια;',
+    };
+    return Panel(
+      title: 'Συγχρονισμός',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(text, style: TextStyle(color: sync.status == SyncStatus.manyDeletes ? c.exp : c.ink3)),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (!sync.on) FilledButton(onPressed: busy ? null : () => _startSync(sync), child: Text(busy ? 'Λίγο ακόμα…' : 'Έναρξη σε αυτή τη συσκευή'))
+          else if (sync.status == SyncStatus.manyDeletes) ...[
+            FilledButton(onPressed: busy ? null : () => _do(() async { await sync.undoDeletes(); return null; }), child: const Text('Όχι, να ξανάρθουν')),
+            OutlinedButton(onPressed: busy ? null : () => _do(() async { await sync.confirmDeletes(); return null; }), child: const Text('Ναι, να σβηστούν')),
+          ] else ...[
+            if (sync.status != SyncStatus.signedOut) OutlinedButton(onPressed: busy ? null : () => _do(() async { await sync.run(); return null; }), child: const Text('Συγχρονισμός τώρα')),
+            TextButton(onPressed: busy ? null : () => _stopSync(sync), child: const Text('Διακοπή σε αυτή τη συσκευή')),
+          ],
+        ]),
+      ]),
     );
   }
 
