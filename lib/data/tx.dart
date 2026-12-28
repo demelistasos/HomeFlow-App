@@ -359,7 +359,7 @@ extension TxLogic on Db {
     if (t == null) return null;
     transactions.removeWhere((x) => x['id'] == id);
     final r = truthy(t['recurringId']) ? recurring.where((x) => x['id'] == t['recurringId']).firstOrNull : null;
-    final ym = strOf(t['date']).substring(0, 7);
+    final ym = r != null ? recMonth(t) : strOf(t['date']).substring(0, 7);
     if (r != null) {
       final skip = [...((r['skip'] as List?) ?? const [])];
       if (!skip.contains(ym)) r['skip'] = [...skip, ym];

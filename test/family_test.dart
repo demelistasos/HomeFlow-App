@@ -1,0 +1,126 @@
+// Ρυθμίσεις → Οικογένεια, με ψεύτικη σύνδεση (χωρίς ίντερνετ)
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:homeflow/app/cloud.dart';
+import 'package:homeflow/app/state.dart';
+import 'package:homeflow/data/storage.dart';
+import 'package:homeflow/main.dart';
+
+class FakeCloud extends Cloud {
+  FakeCloud(super.storage) : super(url: 'http://127.0.0.1:9', key: 'x');
+  bool on = false;
+  final log = <String>[];
+  @override
+  bool get signedIn => on;
+  @override
+  String? get userId => on ? 'u1' : null;
+  @override
+  String? get email => on ? 'admin@example.com' : null;
+  Future<String?> _ok(String s, [void Function()? f]) async { log.add(s); f?.call(); notifyListeners(); return null; }
+  @override
+  Future<String?> refresh() async => null;
+  @override
+  Future<String?> signUp(String email, String password) => _ok('signUp $email', () { on = true; loaded = true; });
+  @override
+  Future<String?> createFamily(String name, String myName) => _ok('create $name/$myName', () {
+        familyId = 'h';
+        familyName = name;
+        members = [Member(userId: 'u1', name: myName, admin: true, seesAll: true), const Member(userId: 'u2', name: 'Μαρία', admin: false, seesAll: false)];
+      });
+  @override
+  Future<({String? code, String? error})> invite({required bool seesAll}) async {
+    invites = [Invite(id: 'i', seesAll: seesAll, expires: DateTime(2027, 1, 3))];
+    notifyListeners();
+    return (code: 'ABCDE-FGH23', error: null);
+  }
+  @override
+  Future<String?> setSeesAll(Member m, bool all) => _ok('sees ${m.name} $all');
+  @override
+  Future<String?> remove(Member m) => _ok('remove ${m.name}');
+}
+
+void main() {
+  setUpAll(() async {
+    await (FontLoader('Commissioner')..addFont(rootBundle.load('assets/fonts/Commissioner.ttf'))).load();
+    await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
+  });
+
+  Future<(AppState, FakeCloud)> open(WidgetTester t, Size size, {bool cloud = true}) async {
+    t.view.physicalSize = size * 2;
+    t.view.devicePixelRatio = 2;
+    addTearDown(t.view.reset);
+    final dir = Directory.systemTemp.createTempSync('hf-family-');
+    addTearDown(() { try { dir.deleteSync(recursive: true); } catch (_) {} });
+    final st = Storage.at(dir.path);
+    final app = AppState(st);
+    late FakeCloud fake;
+    await t.runAsync(() async {
+      fake = FakeCloud(st);
+      await app.init(timers: false);
+      await app.replaceData(jsonDecode(File('test/parity/fixture.json').readAsStringSync()) as Map<String, dynamic>, 'δοκιμή');
+    });
+    addTearDown(fake.dispose);
+    if (cloud) app.cloud = fake;
+    app.go('settings', tab: 'family');
+    await t.pumpWidget(HomeFlowApp(app: app));
+    await t.pump(const Duration(seconds: 4));
+    return (app, fake);
+  }
+
+  // εικόνες για έλεγχο με το μάτι: FAMILY_SHOTS=<φάκελος> flutter test test/family_test.dart
+  final shots = Platform.environment['FAMILY_SHOTS'];
+  Future<void> shot(WidgetTester t, String name) async {
+    await t.pumpAndSettle();
+    if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$name.png'));
+  }
+
+  for (final (n, size) in [('mobile', const Size(400, 1000)), ('desktop', const Size(1280, 860))]) {
+    testWidgets('$n: λογαριασμός, οικογένεια, μέλη, πρόσκληση', (t) async {
+      final (_, cloud) = await open(t, size);
+      Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
+
+      await tap(find.text('Δημιουργία λογαριασμού'));
+      expect(find.text('Γράψτε το email σας.'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Email'), 'admin@example.com');
+      await t.enterText(find.widgetWithText(TextField, 'Κωδικός (τουλάχιστον 8 χαρακτήρες)'), '123');
+      await tap(find.text('Δημιουργία λογαριασμού'));
+      expect(find.text('Ο κωδικός θέλει τουλάχιστον 8 χαρακτήρες.'), findsOneWidget);
+      expect(cloud.log, isEmpty);
+      await shot(t, '$n-1');
+      await t.enterText(find.widgetWithText(TextField, 'Κωδικός (τουλάχιστον 8 χαρακτήρες)'), 'dokimi-1234');
+      await tap(find.text('Δημιουργία λογαριασμού'));
+
+      await t.enterText(find.widgetWithText(TextField, 'Το όνομά σας'), 'Μπαμπάς');
+      await t.enterText(find.widgetWithText(TextField, 'Όνομα οικογένειας'), 'Η οικογένειά μας');
+      await shot(t, '$n-2');
+      await tap(find.text('Δημιουργία οικογένειας'));
+      expect(find.text('Μπαμπάς (εσείς)'), findsOneWidget);
+      expect(find.text('Μαρία'), findsOneWidget);
+
+      await tap(find.text('Νέος κωδικός'));
+      expect(find.text('ABCDE-FGH23'), findsOneWidget);
+      await t.drag(find.byType(ListView).first, const Offset(0, 600));
+      await t.pumpAndSettle();
+      await shot(t, '$n-3');
+
+      await tap(find.byTooltip('Επιλογές για Μαρία'));
+      await tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'Βλέπει όλα'));
+      await tap(find.byTooltip('Επιλογές για Μαρία'));
+      await tap(find.text('Αφαίρεση από την οικογένεια'));
+      expect(cloud.log, isNot(contains('remove Μαρία'))); // ρωτάει πρώτα
+      await tap(find.text('Αφαίρεση'));
+      expect(cloud.log.sublist(2), ['sees Μαρία true', 'remove Μαρία']);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('χωρίς ενεργοποίηση δεν φαίνεται πουθενά', (t) async {
+    await open(t, const Size(400, 1000), cloud: false);
+    expect(find.text('Οικογένεια'), findsNothing);
+    expect(find.text('Μέγεθος γραμμάτων'), findsOneWidget);
+  });
+}

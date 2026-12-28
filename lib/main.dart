@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
+import 'app/cloud.dart';
 import 'app/errors.dart';
 import 'app/state.dart';
 import 'app/updater.dart';
@@ -28,6 +29,7 @@ Future<void> main(List<String> args) async {
   final storage = await Storage.open();
   installErrorLog(storage.configDir);
   final app = AppState(storage);
+  if (cloudEnabled) app.cloud = Cloud(storage)..restore();
   await app.init();
   runApp(HomeFlowApp(app: app, opening: true));
 }
