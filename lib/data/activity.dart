@@ -41,7 +41,7 @@ const _nouns = {
   'field': ('🌱', 'στοιχεία χωραφιού'), 'field/waterings': ('🌱', 'πότισμα'), 'field/payments': ('🌱', 'πληρωμή για το χωράφι'),
   'history': ('📈', 'στοιχεία παλιάς χρονιάς'), 'settings': ('⚙️', 'κοινή ρύθμιση'),
 };
-const _settings = {'persons': 'Πρόσωπα', 'methods': 'Τρόποι πληρωμής', 'usdPerEur': 'Ισοτιμία δολαρίου', 'rentCategoryId': 'Κατηγορία ενοικίων', 'taxCategoryId': 'Κατηγορία εφορίας'};
+const _settings = {'persons': 'Πρόσωπα', 'memberPersons': 'Ονόματα μελών στις κινήσεις', 'methods': 'Τρόποι πληρωμής', 'usdPerEur': 'Ισοτιμία δολαρίου', 'rentCategoryId': 'Κατηγορία ενοικίων', 'taxCategoryId': 'Κατηγορία εφορίας'};
 
 /// Πεδία που αξίζει να πούμε ότι άλλαξαν. Όσα δεν είναι εδώ (σειρά, εσωτερικά) δεν φαίνονται.
 const _fields = {

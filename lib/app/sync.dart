@@ -128,7 +128,7 @@ class Sync extends ChangeNotifier {
     await run();
   }
 
-  void _use(_Saved st) { _st = st; _news = []; _last = null; _base = null; _allowDeletes = false; _set(SyncStatus.working); }
+  void _use(_Saved st) { _st = st; _news = []; _last = null; _base = null; _allowDeletes = false; _set(SyncStatus.working); app.refresh(); }
 
   /// Σταματάει μόνο σε αυτή τη συσκευή. Όσα φαίνονται μένουν εδώ.
   void stop({bool note = false}) {
@@ -140,6 +140,7 @@ class Sync extends ChangeNotifier {
     _soon?.cancel();
     try { if (_file.existsSync()) _file.deleteSync(); } catch (e) { debugPrint('sync: $e'); }
     _set(SyncStatus.off);
+    app.refresh();
     if (note) app.toast('Ο συγχρονισμός με την οικογένεια σταμάτησε σε αυτή τη συσκευή.');
   }
 
@@ -202,11 +203,11 @@ class Sync extends ChangeNotifier {
     _news = [..._news, ...fresh];
     notifyListeners();
     app.refresh();
-    if (first) return; // όσα έγιναν όσο ήταν κλειστή φαίνονται στην Αρχική
+    if (first || app.locked || app.page == activityPage.key) return; // όσα έγιναν όσο ήταν κλειστή φαίνονται στην Αρχική
     final ids = {for (final a in fresh) a.id}, shown = [for (final a in news) if (ids.contains(a.id)) a];
     if (shown.isEmpty) return;
     final t = describe(shown.first, app.db!)!, who = {for (final a in shown) a.user};
-    app.toast(shown.length == 1 ? '${who.first}: ${t.what}. ${t.detail}' : '${who.join(', ')}: ${shown.length} νέα στα οικονομικά της οικογένειας', wait: true);
+    app.toast(shown.length == 1 ? '${who.first}: ${t.what}. ${t.detail}' : '${who.join(', ')}: ${shown.length} νέα στα οικονομικά της οικογένειας', wait: true, open: () => app.go(activityPage.key));
   }
 
   // ---------- δεδομένα ↔ είδωλο ----------

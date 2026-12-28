@@ -9,7 +9,7 @@ import '../../data/model.dart';
 import '../../data/reminders.dart';
 import '../../data/tx.dart';
 import '../forms3.dart';
-import '../activity_dialog.dart';
+import 'activity_page.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -34,11 +34,7 @@ class HomePage extends StatelessWidget {
     final isCurrent = year == now.year && month == now.month;
     final hr = now.hour;
     final hello = hr < 12 ? 'Καλημέρα' : hr < 18 ? 'Καλό απόγευμα' : 'Καλησπέρα';
-    final persons = (db.settings['persons'] as List?) ?? const [];
-    final who = persons.isNotEmpty ? strOf(persons.first) : '';
-    final voc = db.settings['callMe'] != null
-        ? strOf(db.settings['callMe'])
-        : who.replaceFirst(RegExp(r'ος$'), 'ο').replaceFirst(RegExp(r'ης$'), 'η').replaceFirst(RegExp(r'ας$'), 'α');
+    final voc = app.callMe;
     final msg = tI == 0 && tE == 0
         ? (isCurrent ? 'Δεν υπάρχουν ακόμα κινήσεις αυτόν τον μήνα.' : 'Δεν υπάρχουν κινήσεις αυτόν τον μήνα.')
         : bal < 0

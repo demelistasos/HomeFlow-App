@@ -313,6 +313,7 @@ Future<void> openTxForm(BuildContext context, AppState app, String type, {String
   } else {
     f = preset ?? TxDraft(type: type);
     f.type = type.isEmpty ? f.type : type;
+    if (preset == null) f.person = app.myPerson;
     // Αν βλέπουμε άλλον μήνα στην αρχική, προτείνουμε μέρα εκείνου του μήνα
     if (preset == null && app.page == 'home' && !(app.year == now.year && app.month == now.month)) f.date = '${app.year}-${pad(app.month)}-01';
   }
@@ -401,7 +402,7 @@ class _TxFormState extends State<TxForm> {
     final col = isExp ? c.exp : c.inc;
     final amt = parseAmount(f.amountStr);
     final today = todayStr(), yest = shiftDay(today, -1);
-    final persons = [for (final p in (db.settings['persons'] as List?) ?? const []) strOf(p)];
+    final persons = widget.app.persons;
     final methods = [for (final m in (db.settings['methods'] as List?) ?? const []) strOf(m)];
     final tenantsHere = db.formTenants(f);
     final isRentCat = tenantsHere.isNotEmpty || (f.type == 'income' && db.tenants.isNotEmpty && f.categoryId.isNotEmpty && f.categoryId == db.rentCatId());
@@ -491,7 +492,7 @@ class _TxFormState extends State<TxForm> {
         if (!f.dayKnown) _hint(context, 'Από το Excel: ξέρουμε μόνο τον μήνα (${months[int.parse(f.date.substring(5, 7)) - 1]}).'),
         AccPicker(db: db, type: f.type, sel: f.accountId, onSelect: (v) => setState(() { _setAcc(v); f.accTouched = true; })),
         if (persons.isNotEmpty) ...[
-          _label(context, '👤 Πρόσωπο'),
+          _label(context, '👤 Για ποιον'),
           Wrap(spacing: 8, runSpacing: 8, children: [for (final p in ['', ...persons]) HfChip(p.isEmpty ? 'Κοινό' : p, sel: f.person == p, onTap: () => setState(() => f.person = p))]),
         ],
         if (methods.isNotEmpty) ...[
@@ -615,7 +616,7 @@ class _RecFormState extends State<RecForm> {
     final c = context.hf;
     final isExp = d.type == 'expense';
     final col = isExp ? c.exp : c.inc;
-    final persons = [for (final p in (db.settings['persons'] as List?) ?? const []) strOf(p)];
+    final persons = widget.app.persons;
     final methods = [for (final m in (db.settings['methods'] as List?) ?? const []) strOf(m)];
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       _head(context, '${d.id != null ? 'Αλλαγή πάγιου ' : 'Νέο πάγιο '}${isExp ? 'εξόδου' : 'εσόδου'}', col,
@@ -667,7 +668,7 @@ class _RecFormState extends State<RecForm> {
             SizedBox(width: 200, child: TextField(controller: totalCtl, keyboardType: TextInputType.number, inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)], decoration: const InputDecoration(hintText: '—'))),
             _hint(context, 'Θα εμφανίζεται π.χ. «δόση 80 από 100».'),
             if (persons.isNotEmpty) ...[
-              _label(context, 'Πρόσωπο'),
+              _label(context, 'Για ποιον'),
               Wrap(spacing: 8, runSpacing: 8, children: [for (final p in ['', ...persons]) HfChip(p.isEmpty ? 'Κοινό' : p, sel: d.person == p, onTap: () => setState(() => d.person = p))]),
             ],
             _label(context, 'Τρόπος πληρωμής'),

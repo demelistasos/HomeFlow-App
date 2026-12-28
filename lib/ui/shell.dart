@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 
 import '../app/state.dart';
 import '../core/keys.dart';
+import 'pages/activity_page.dart';
 import 'pages/cars_page.dart';
 import 'pages/field_page.dart';
 import 'pages/history_page.dart';
@@ -63,9 +64,10 @@ class Shell extends StatelessWidget {
   }
 
   Widget _page(BuildContext context) {
-    final p = pages.firstWhere((x) => x.key == app.page, orElse: () => pages.first);
+    final p = app.orderedPages.firstWhere((x) => x.key == app.page, orElse: () => pages.first);
     return switch (p.key) {
       'home' => HomePage(app: app),
+      'activity' => ActivityPage(app: app),
       'settings' => SettingsPage(app: app),
       'list' => ListPage(app: app),
       'recurring' => RecurringPage(app: app),
@@ -246,6 +248,7 @@ class _Sidebar extends StatelessWidget {
                 Icon(p.icon, size: 22, color: sel ? c.brand : c.ink2),
                 const SizedBox(width: 12),
                 Expanded(child: Text(p.label, style: TextStyle(fontSize: 16, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? c.ink : c.ink2))),
+                if (p == activityPage && (app.sync?.news.isNotEmpty ?? false)) Badge(label: Text('${app.sync!.news.length}'), backgroundColor: c.brand),
                 if (p.phase > 4) Text('Φ${p.phase}', style: TextStyle(fontSize: 11, color: c.ink3)),
               ]),
             ),
@@ -281,20 +284,22 @@ class _BottomBar extends StatelessWidget {
     // οι 4 κύριες σελίδες· αν κάποια είναι κρυμμένη, μπαίνει η επόμενη που χρησιμοποιείτε
     final shown = app.shownPages;
     final main = shown.where((p) => p.key != 'settings').take(4).toList();
+    final news = app.sync?.news.length ?? 0;
+    Widget icon(PageInfo p, double size, [Color? color]) => Badge(isLabelVisible: p == activityPage && news > 0, label: Text('$news'), backgroundColor: context.hf.brand, child: Icon(p.icon, size: size, color: color));
     final idx = main.indexWhere((p) => p.key == app.page);
     return NavigationBar(
       // μικρότερα γράμματα: «Λογαριασμοί» και «Περισσότερα» δίπλα δίπλα χωρούν και σε στενό κινητό
       labelTextStyle: WidgetStateProperty.resolveWith((st) => TextStyle(fontSize: 10.5, letterSpacing: 0, fontWeight: st.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600, color: context.hf.ink)),
       selectedIndex: idx >= 0 ? idx : main.length,
-      onDestinationSelected: (i) => i < main.length ? app.go(main[i].key) : _more(context, main),
+      onDestinationSelected: (i) => i < main.length ? app.go(main[i].key) : _more(context, main, icon),
       destinations: [
-        for (final p in main) NavigationDestination(icon: Icon(p.icon), label: p.label),
-        const NavigationDestination(icon: Icon(Icons.more_horiz_rounded), label: 'Περισσότερα'),
+        for (final p in main) NavigationDestination(icon: icon(p, 24), label: p.label),
+        NavigationDestination(icon: Badge(isLabelVisible: news > 0 && !main.contains(activityPage), label: Text('$news'), backgroundColor: context.hf.brand, child: const Icon(Icons.more_horiz_rounded)), label: 'Περισσότερα'),
       ],
     );
   }
 
-  void _more(BuildContext context, List<PageInfo> main) {
+  void _more(BuildContext context, List<PageInfo> main, Widget Function(PageInfo, double, [Color?]) icon) {
     final c = context.hf;
     showModalBottomSheet<void>(
       context: context, sheetAnimationStyle: motionStyle(context),
@@ -311,7 +316,7 @@ class _BottomBar extends StatelessWidget {
                 borderRadius: BorderRadius.circular(16),
                 onTap: () { Navigator.pop(ctx); app.go(p.key); },
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(p.icon, size: 28, color: app.page == p.key ? c.brand : c.ink2),
+                  icon(p, 28, app.page == p.key ? c.brand : c.ink2),
                   const SizedBox(height: 6),
                   Text(p.label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
                 ]),

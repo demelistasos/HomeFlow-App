@@ -137,6 +137,7 @@ const searchCommands = <(String, String, String, SearchGo, String)>[
   ('🛡️', 'Ασφάλειες και τέλη κυκλοφορίας', 'ασφαλεια τελη κυκλοφοριασ', SearchGo('page', {'page': 'recurring', 'tab': 'pol'}), ''),
   ('📅', 'Έτος', 'χρονια ετοσ πινακασ excel', SearchGo('page', {'page': 'year'}), ''),
   ('📈', 'Ιστορικό χρόνων', 'παλια χρονια', SearchGo('page', {'page': 'history'}), ''),
+  ('👥', 'Ποιος έκανε τι', 'ιστορικο οικογενεια μελη ειδοποιησεισ αλλαγεσ', SearchGo('page', {'page': 'activity'}), ''),
   ('⚙️', 'Ρυθμίσεις', 'ρυθμισεισ', SearchGo('page', {'page': 'settings', 'tab': 'general'}), 'Ctrl+0'),
   ('🌙', 'Σκούρα / φωτεινή εμφάνιση', 'dark mode σκουρο θεμα εμφανιση', SearchGo('page', {'page': 'settings', 'tab': 'general'}), ''),
   ('🔒', 'PIN στο άνοιγμα', 'κωδικοσ κλειδωμα pin', SearchGo('page', {'page': 'settings', 'tab': 'general'}), ''),

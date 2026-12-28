@@ -351,7 +351,7 @@ extension Phase5 on Db {
     {
       final pr = personYearRows(year);
       if (pr.length > 1 || (pr.isNotEmpty && pr[0].who.isNotEmpty)) {
-        final rows = xHeadRows('Ανά πρόσωπο $year', 'Από το πεδίο «Πρόσωπο» κάθε κίνησης. Τα προγραμματισμένα δεν υπολογίζονται.');
+        final rows = xHeadRows('Ανά πρόσωπο $year', 'Από το πεδίο «Για ποιον» κάθε κίνησης. Τα προγραμματισμένα δεν υπολογίζονται.');
         rows.add(['Πρόσωπο', 'Έσοδα', 'Έξοδα', 'Διαφορά', 'Κύρια κατηγορία εξόδων'].map(xh).toList());
         for (final r in pr) {
           rows.add([r.who.isEmpty ? 'Κοινά (χωρίς πρόσωπο)' : r.who, xmz(r.inc), xmz(r.exp), XC(round2(r.inc - r.exp), r.inc - r.exp < 0 ? 'moneyR' : 'moneyG'),

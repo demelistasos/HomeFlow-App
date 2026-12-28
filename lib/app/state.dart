@@ -13,6 +13,7 @@ import '../data/model.dart';
 import '../data/reminders.dart';
 import '../data/storage.dart';
 import '../data/tx.dart';
+import '../data/persons.dart';
 import 'cloud.dart';
 import 'notify.dart';
 import 'sync.dart';
@@ -42,6 +43,8 @@ const pages = [
   PageInfo('history', 'Ιστορικό', Icons.show_chart_rounded, 4),
   PageInfo('settings', 'Ρυθμίσεις', Icons.tune_rounded, 1),
 ];
+/// Μπαίνει στο μενού μόνο όσο η συσκευή συγχρονίζεται με την οικογένεια
+const activityPage = PageInfo('activity', 'Ποιος έκανε τι', Icons.manage_history_rounded, 1);
 
 /// Παράθυρα που ανοίγει η οθόνη (φόρμα κίνησης, υπενθύμιση, αναζήτηση)
 abstract class UiHooks {
@@ -316,8 +319,8 @@ class AppState extends ChangeNotifier {
   /// Στο κινητό οι 4 πρώτες μπαίνουν στην κάτω μπάρα.
   List<PageInfo> get orderedPages {
     final order = [for (final x in (db?.settings['pageOrder'] as List?) ?? const []) '$x'];
-    final rest = pages.where((p) => p.key != 'settings').toList();
-    int pos(PageInfo p) { final i = order.indexOf(p.key); return i < 0 ? 1000 + pages.indexOf(p) : i; }
+    final rest = [for (final p in pages) if (p.key != 'settings') p, if (sync?.on ?? false) activityPage];
+    int pos(PageInfo p) { final i = order.indexOf(p.key); return i >= 0 ? i : p == activityPage ? 2000 : 1000 + pages.indexOf(p); }
     rest.sort((a, b) => pos(a).compareTo(pos(b)));
     return [...rest, pages.last];
   }
@@ -355,17 +358,41 @@ class AppState extends ChangeNotifier {
   void monthNext() { month++; if (month > 12) { month = 1; year++; } notifyListeners(); }
   void monthToday() { year = now.year; month = now.month; notifyListeners(); }
 
+  // ---------- πρόσωπα ----------
+  /// Όσα έγραψε ο χρήστης στη λίστα (χωρίς τα μέλη με λογαριασμό)
+  List<String> get savedPersons => [for (final p in (db?.settings['persons'] as List?) ?? const []) strOf(p)];
+  /// Μέλος της οικογένειας → το όνομά του στις κινήσεις
+  Map<String, String> get memberPersons {
+    final c = cloud;
+    return c == null ? const {} : memberNames(c.people.names, savedPersons, {for (final e in ((db?.settings['memberPersons'] as Map?) ?? const {}).entries) '${e.key}': strOf(e.value)});
+  }
+  /// Για ποιον μπορεί να είναι μια κίνηση
+  List<String> get persons => allPersons(memberPersons, savedPersons);
+  /// Εγώ, όπως φαίνομαι στις κινήσεις ('' χωρίς λογαριασμό)
+  String get myPerson => memberPersons[cloud?.people.me] ?? '';
+
+  /// Το όνομα στον χαιρετισμό: ό,τι έγραψε ο χρήστης, αλλιώς το δικό μου, αλλιώς το πρώτο πρόσωπο
+  String get callMe {
+    if (db?.settings['callMe'] case final x?) return strOf(x);
+    final who = myPerson.isNotEmpty ? myPerson.split(' ').first : savedPersons.firstOrNull ?? '';
+    return who.replaceFirst(RegExp(r'ος$'), 'ο').replaceFirst(RegExp(r'ης$'), 'η').replaceFirst(RegExp(r'ας$'), 'α');
+  }
+
   // ---------- μηνύματα ----------
   /// [wait]: να μη διώξει μήνυμα που φαίνεται τώρα (π.χ. μια «Αναίρεση»)
-  void toast(String msg, {VoidCallback? undo, bool wait = false}) {
+  /// [open]: κουμπί «Δείτε το». Στον υπολογιστή αυτά βγαίνουν στην κάτω δεξιά γωνία, για να μη διακόπτουν.
+  void toast(String msg, {VoidCallback? undo, VoidCallback? open, bool wait = false}) {
     final m = messenger.currentState;
     if (m == null) return;
     if (!wait) m.hideCurrentSnackBar();
+    final width = MediaQuery.sizeOf(m.context).width;
     m.showSnackBar(SnackBar(
       content: Text(msg),
       behavior: SnackBarBehavior.floating,
-      duration: Duration(seconds: undo != null ? 6 : 3),
-      action: undo != null ? SnackBarAction(label: 'Αναίρεση', onPressed: undo) : null,
+      margin: open != null && width >= 900 ? EdgeInsets.fromLTRB(width - 440, 0, 20, 20) : null,
+      duration: Duration(seconds: open != null ? 8 : undo != null ? 6 : 3),
+      persist: false, // αλλιώς όσα έχουν κουμπί δεν φεύγουν ποτέ μόνα τους
+      action: undo != null ? SnackBarAction(label: 'Αναίρεση', onPressed: undo) : open != null ? SnackBarAction(label: 'Δείτε το', onPressed: open) : null,
     ));
   }
 

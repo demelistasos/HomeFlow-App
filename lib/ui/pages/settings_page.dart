@@ -102,9 +102,7 @@ class SettingsPage extends StatelessWidget {
           SaveField(
             width: 280,
             hint: 'π.χ. Νίκο',
-            value: app.db!.settings['callMe'] != null
-                ? strOf(app.db!.settings['callMe'])
-                : strOf(((app.db!.settings['persons'] as List?) ?? const []).firstOrNull).replaceFirst(RegExp(r'ος$'), 'ο').replaceFirst(RegExp(r'ης$'), 'η').replaceFirst(RegExp(r'ας$'), 'α'),
+            value: app.callMe,
             onSave: (v) {
               app.db!.settings['callMe'] = v.trim();
               app.changed();
@@ -116,9 +114,10 @@ class SettingsPage extends StatelessWidget {
       Panel(
         title: '👪 Πρόσωπα',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Οι επιλογές στο πεδίο «Πρόσωπο» της καταχώρησης. Χωρίστε με κόμμα.', style: TextStyle(color: c.ink3)),
+          Text(app.memberPersons.isEmpty ? 'Οι επιλογές στο πεδίο «Για ποιον» της καταχώρησης. Χωρίστε με κόμμα.' : 'Τα πρόσωπα και οι λογαριασμοί της οικογένειας είναι μαζί, σε μία λίστα.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 8),
-          SaveField(
+          if (app.memberPersons.isNotEmpty) OutlinedButton(onPressed: () => app.setTab('settings', 'family'), child: const Text('Άνοιγμα της λίστας'))
+          else SaveField(
             value: [for (final p in (app.db!.settings['persons'] as List?) ?? const []) strOf(p)].join(', '),
             onSave: (v) {
               app.db!.settings['persons'] = v.split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();

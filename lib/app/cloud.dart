@@ -67,7 +67,19 @@ class Cloud extends ChangeNotifier {
   bool get hasSession => signedIn || storage.cfg(_cfgKey) is String;
   Member? get me => members.where((m) => m.userId == userId).firstOrNull;
 
-  void _clear() { familyId = null; familyName = null; members = []; invites = []; loaded = false; }
+  static const _namesKey = 'familyNames';
+  /// Ποιος είμαι και τα ονόματα των μελών. Χωρίς ίντερνετ, όπως ήταν την τελευταία φορά.
+  ({String? me, Map<String, String> names}) get people {
+    if (members.isNotEmpty) return (me: userId, names: {for (final m in members) m.userId: m.name});
+    final c = storage.cfg(_namesKey);
+    return c is! Map || !hasSession ? (me: null, names: const {}) : (me: c['me'] as String?, names: (c['names'] as Map).cast<String, String>());
+  }
+  void _keepNames() {
+    final p = people, now = members.isEmpty ? null : {'me': p.me, 'names': p.names};
+    if (jsonEncode(storage.cfg(_namesKey)) != jsonEncode(now)) storage.setCfg(_namesKey, now);
+  }
+
+  void _clear() { familyId = null; familyName = null; members = []; invites = []; loaded = false; _keepNames(); }
 
   @override
   void dispose() { _sub.cancel(); _db.dispose(); super.dispose(); }
@@ -118,6 +130,7 @@ class Cloud extends ChangeNotifier {
     members = [for (final r in m) Member.of(r)]..sort((a, b) => (b.admin ? 1 : 0) - (a.admin ? 1 : 0));
     invites = [for (final r in i) Invite(id: '${r['id']}', seesAll: r['access'] == 'all', expires: DateTime.parse('${r['expires_at']}').toLocal())];
     loaded = true;
+    _keepNames();
   }
 
   Future<String?> refresh() => _try(() async { await load(); return null; });

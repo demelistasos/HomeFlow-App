@@ -262,7 +262,7 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
   final db = app.db!;
   final d = db.accDraft(a);
   final bank = TextEditingController(text: d.bank), name = TextEditingController(text: d.name), owner = TextEditingController(text: d.owner), amount = TextEditingController();
-  final banks = db.knownBanks(), owners = db.knownOwners();
+  final banks = db.knownBanks(), owners = {...db.knownOwners(), ...app.persons}.toList();
   return _show(
     context,
     FormShell(
