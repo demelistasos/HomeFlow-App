@@ -65,6 +65,7 @@ const _glyphs = <String, IconData>{
   '🧩': Icons.dashboard_customize_rounded,
   '🔒': Icons.lock_rounded,
   '🛟': Icons.backup_rounded,
+  '🧹': Icons.cleaning_services_rounded,
   '☁': Icons.cloud_rounded,
   '🔌': Icons.usb_rounded,
   '🧪': Icons.science_rounded,

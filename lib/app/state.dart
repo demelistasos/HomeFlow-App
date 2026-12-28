@@ -252,6 +252,43 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Εκκαθάριση: η συσκευή αδειάζει και ξαναφαίνεται η πρώτη οθόνη. Πρώτα κρατιέται αντίγραφο, και χωρίς αυτό δεν σβήνεται τίποτα.
+  /// Αφορά μόνο αυτή τη συσκευή: τα δεδομένα της οικογένειας στη βάση δεν αλλάζουν. Επιστρέφει μήνυμα λάθους ή null.
+  Future<String?> resetAll() async {
+    if (db == null) return null;
+    await persist();
+    if (saveState != SaveState.ok) return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
+    try {
+      storage.keepBeforeReset();
+    } catch (e) {
+      debugPrint('reset: $e');
+      return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
+    }
+    sync?.stop(); // πριν αδειάσει κάτι, αλλιώς θα έμοιαζε με διαγραφή για όλη την οικογένεια
+    final old = db;
+    db = null; // από εδώ και πέρα καμία αποθήκευση δεν ξαναγράφει τα παλιά
+    try {
+      await storage.removeData();
+    } catch (e) {
+      debugPrint('reset: $e');
+      db = old;
+      notifyListeners();
+      return 'Δεν άδειασε, γιατί το αρχείο δεδομένων είναι ανοιχτό σε άλλο πρόγραμμα. Ξαναδοκιμάστε σε λίγο.';
+    }
+    Notifier.instance.clear();
+    loadError = null;
+    locked = false;
+    page = 'home';
+    tabs.clear();
+    tenantId = personId = carId = powerId = null;
+    year = declYear = taxYear = yearView = now.year;
+    month = now.month;
+    listFilter..clear()..year = now.year;
+    backup = storage.backupStatus();
+    notifyListeners();
+    return null;
+  }
+
   Future<void> loadDemo() async {
     final text = await rootBundle.loadString('assets/demo/demo-data.json');
     await replaceData(jsonDecode(text) as Map<String, dynamic>, 'δεδομένα δοκιμής');
@@ -270,7 +307,13 @@ class AppState extends ChangeNotifier {
   }
 
   /// Επαναφορά από ένα από τα αντίγραφα της ημέρας
-  Future<String?> restoreFrom(File f) async => importBytes(await f.readAsBytes(), f.uri.pathSegments.last);
+  Future<String?> restoreFrom(File f) async {
+    final open = pinCfg == null;
+    final err = await importBytes(await f.readAsBytes(), f.uri.pathSegments.last);
+    // Το αντίγραφο έχει PIN που δεν ζητήθηκε ακόμα
+    if (err == null && open && pinCfg != null) lockNow();
+    return err;
+  }
 
   Future<void> replaceData(Map<String, dynamic> raw, String name) async {
     sync?.stop(note: true); // αλλιώς θα άλλαζαν τα δεδομένα όλης της οικογένειας

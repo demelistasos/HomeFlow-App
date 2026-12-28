@@ -324,7 +324,7 @@ class SettingsPage extends StatelessWidget {
   List<Widget> _data(BuildContext context) {
     final c = context.hf;
     final st = app.storage;
-    final backups = st.listBackups();
+    final backups = st.listBackups(), resets = st.listResets();
     final b = app.backup;
     final s = app.db!.settings;
     final prevM = months[int.parse(addMonths(curYM(), -1).substring(5)) - 1].replaceFirst(RegExp(r'ς$'), '');
@@ -397,18 +397,33 @@ class SettingsPage extends StatelessWidget {
         ),
       Panel(
         title: '🕘 Ημερήσια αντίγραφα',
-        child: backups.isEmpty
+        child: backups.isEmpty && resets.isEmpty
             ? const EmptyNote('Δεν υπάρχει ακόμα αντίγραφο. Δημιουργείται αυτόματα με την πρώτη αλλαγή της ημέρας.')
             : Column(children: [
+                for (final r in resets)
+                  RowItem(
+                    icon: '🛟',
+                    title: Text('Πριν το ξεκίνημα από την αρχή: ${r.label}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    sub: '${(r.file.lengthSync() / 1024).round()} KB',
+                    actions: [smallBtn(context, 'Επαναφορά', () => _restore(context, r.file, r.label))],
+                  ),
                 for (final f in backups.take(10))
                   RowItem(
                     icon: '📄',
                     title: Text(shortDate(p.basename(f.path).substring(9, 19)), style: const TextStyle(fontWeight: FontWeight.w700)),
                     sub: '${(f.lengthSync() / 1024).round()} KB',
-                    actions: [smallBtn(context, 'Επαναφορά', () => _restore(context, f))],
+                    actions: [smallBtn(context, 'Επαναφορά', () => _restore(context, f, shortDate(p.basename(f.path).substring(9, 19))))],
                   ),
                 if (backups.length > 10) Padding(padding: const EdgeInsets.only(top: 6), child: Text('και ${backups.length - 10} παλιότερα', style: TextStyle(color: c.ink3))),
               ]),
+      ),
+      Panel(
+        title: '🧹 Ξεκίνημα από την αρχή',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Αδειάζει όλα τα στοιχεία από αυτή τη συσκευή και ξαναρχίζετε σαν την πρώτη φορά. Πρώτα κρατιέται αντίγραφο, για να μπορείτε να τα ξαναφέρετε.', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 12),
+          OutlinedButton(onPressed: () => _reset(context), style: OutlinedButton.styleFrom(foregroundColor: c.exp), child: const Text('Εκκαθάριση δεδομένων…')),
+        ]),
       ),
     ];
   }
@@ -495,10 +510,61 @@ class SettingsPage extends StatelessWidget {
     if (err != null) app.toast(err);
   }
 
-  Future<void> _restore(BuildContext context, File f) async {
-    if (!await _confirm(context, 'Επαναφορά από το αντίγραφο της ${shortDate(p.basename(f.path).substring(9, 19))};', 'Τα τρέχοντα δεδομένα μένουν σε αντίγραφο με όνομα «HomeFlow-πριν-την-επαναφορά».')) return;
+  Future<void> _restore(BuildContext context, File f, String label) async {
+    if (!await _confirm(context, 'Επαναφορά από το αντίγραφο της $label;', 'Τα τρέχοντα δεδομένα μένουν σε αντίγραφο με όνομα «HomeFlow-πριν-την-επαναφορά».')) return;
     final err = await app.restoreFrom(f);
     if (err != null) app.toast(err);
+  }
+
+  Future<void> _reset(BuildContext context) async {
+    final c = context.hf, n = app.db!.transactions.length, hasPin = app.pinCfg != null;
+    final ctl = TextEditingController();
+    var sure = false, busy = false;
+    String? err;
+    final go = await showDialog<bool>(
+      context: context, animationStyle: motionStyle(context),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        Future<void> ok() async {
+          if (busy) return;
+          set(() { busy = true; err = null; });
+          if (hasPin && !await pin.checkPin(app.pinCfg, ctl.text.trim())) {
+            if (ctx.mounted) set(() { busy = false; err = 'Λάθος PIN.'; });
+            return;
+          }
+          if (ctx.mounted) Navigator.pop(ctx, true);
+        }
+        Widget line(String s) => Padding(padding: const EdgeInsets.only(bottom: 10), child: BoldText(s));
+        return AlertDialog(
+          title: const GText('🧹 Να αδειάσουν όλα;'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                line('<b>Αδειάζουν:</b> ${n == 1 ? 'η 1 κίνηση' : 'οι $n κινήσεις'}, οι κατηγορίες, όλες οι ενότητες${hasPin ? ', οι ρυθμίσεις και το PIN' : ' και οι ρυθμίσεις'}.'),
+                line('<b>Μένουν:</b> αντίγραφο με όσα έχετε τώρα, τα παλιότερα αντίγραφα, τα συνημμένα και οι μηνιαίες συνόψεις. Αν αλλάξετε γνώμη, τα ξαναφέρνετε από την πρώτη οθόνη ή από τις Ρυθμίσεις.'),
+                if (app.sync?.on ?? false)
+                  line('<b>Η οικογένεια δεν επηρεάζεται.</b> Αδειάζει μόνο αυτή η συσκευή και σταματάει εδώ ο συγχρονισμός. Οι άλλες συσκευές συνεχίζουν κανονικά.'),
+                if (hasPin) const SizedBox(height: 8),
+                if (hasPin)
+                  TextField(controller: ctl, autofocus: true, obscureText: true, maxLength: 4, keyboardType: TextInputType.number, onSubmitted: (_) => ok(),
+                      decoration: InputDecoration(labelText: 'Γράψτε το PIN σας', errorText: err, counterText: ''))
+                else
+                  CheckboxListTile(
+                    value: sure, onChanged: (v) => set(() => sure = v ?? false), contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading, title: const Text('Ναι, θέλω να ξεκινήσω από την αρχή'),
+                  ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ακύρωση')),
+            FilledButton(onPressed: busy || !(hasPin || sure) ? null : ok, style: FilledButton.styleFrom(backgroundColor: c.exp), child: const Text('Εκκαθάριση')),
+          ],
+        );
+      }),
+    );
+    if (go != true) return;
+    app.toast(await app.resetAll() ?? 'Όλα άδειασαν. Κρατήθηκε αντίγραφο με όσα είχατε.');
   }
 
   // ---------- Έκδοση ----------
