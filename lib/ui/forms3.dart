@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 
 import '../app/state.dart';
 import '../core/format.dart';
+import '../data/currency.dart';
 import '../data/db.dart';
 import '../data/model.dart';
 import '../data/phase3.dart';

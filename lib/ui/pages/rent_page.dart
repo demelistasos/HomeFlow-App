@@ -62,8 +62,10 @@ class RentPage extends StatelessWidget {
           label: 'Ενοίκια ${monthsGen[now.month - 1]}',
           value: eur(sum.expect),
           note: 'αναμενόμενα',
-          left: TotalsPart(label: 'Εισπράχθηκαν', value: eur(sum.got), color: c.inc, sub: sum.gotExtra > 0.005 ? 'μαζί με ${eur(sum.gotExtra)} για παλιές οφειλές' : null),
-          right: TotalsPart(label: 'Συνολικές οφειλές', value: eur(sum.owed), color: c.exp),
+          parts: [
+            TotalsPart(label: 'Εισπράχθηκαν', value: eur(sum.got), color: c.inc, sub: sum.gotExtra > 0.005 ? 'μαζί με ${eur(sum.gotExtra)} για παλιές οφειλές' : null),
+            TotalsPart(label: 'Συνολικές οφειλές', value: eur(sum.owed), color: c.exp),
+          ],
         )
       else
         Wrap(spacing: 12, children: [

@@ -1,5 +1,6 @@
 // NIKOnomy · Δραστηριότητα: το ιστορικό της οικογένειας σε απλά λόγια
 import '../core/format.dart';
+import 'currency.dart' as cur;
 import 'db.dart';
 
 /// Μια γραμμή του ιστορικού, όπως τη γράφει η βάση (πίνακας history)
@@ -41,7 +42,7 @@ const _nouns = {
   'field': ('🌱', 'στοιχεία χωραφιού'), 'field/waterings': ('🌱', 'πότισμα'), 'field/payments': ('🌱', 'πληρωμή για το χωράφι'),
   'history': ('📈', 'στοιχεία παλιάς χρονιάς'), 'settings': ('⚙️', 'κοινή ρύθμιση'),
 };
-const _settings = {'persons': 'Πρόσωπα', 'memberPersons': 'Ονόματα μελών στις κινήσεις', 'methods': 'Τρόποι πληρωμής', 'usdPerEur': 'Ισοτιμία δολαρίου', 'rentCategoryId': 'Κατηγορία ενοικίων', 'taxCategoryId': 'Κατηγορία εφορίας'};
+const _settings = {'persons': 'Πρόσωπα', 'memberPersons': 'Ονόματα μελών στις κινήσεις', 'methods': 'Τρόποι πληρωμής', 'usdPerEur': 'Ισοτιμία δολαρίου', 'rates': 'Ισοτιμίες νομισμάτων', 'rentCategoryId': 'Κατηγορία ενοικίων', 'taxCategoryId': 'Κατηγορία εφορίας'};
 
 /// Πεδία που αξίζει να πούμε ότι άλλαξαν. Όσα δεν είναι εδώ (σειρά, εσωτερικά) δεν φαίνονται.
 const _fields = {
@@ -68,7 +69,7 @@ ActivityText? describe(Activity a, Db db) {
   final tx = place == 'transactions';
   if (tx && !a.auto && parts[1].startsWith('g_') && n != null && n['planned'] == true && (b == null || b['planned'] == true)) return null;
 
-  final money = strOf(d['currency']) == 'USD' ? usd : eur;
+  String money(num n) => cur.money(n, strOf(d['currency']));
   final changed = <String>[
     if (b != null && n != null)
       for (final k in {...b.keys, ...n.keys}) if ('${b[k]}' != '${n[k]}' && (_fields.containsKey(k) || k == 'amount' || k == 'rentAmount' || k == 'date' || k == 'due' || k == 'planned')) k,

@@ -3,6 +3,7 @@
 import 'dart:math' as math;
 
 import '../core/format.dart';
+import 'currency.dart';
 import 'db.dart';
 import 'model.dart';
 import 'phase3.dart';
@@ -332,8 +333,11 @@ extension Phase5 on Db {
     }
     // Χρήματα
     if (accounts.isNotEmpty) {
-      final rate = settings['usdPerEur'] == null ? 'undefined' : jsNum(settings['usdPerEur']).replaceFirst('.', ',');
-      final rows = xHeadRows('Λογαριασμοί', 'Τελευταίο υπόλοιπο κάθε λογαριασμού. Ισοτιμία: 1 € = $rate \$');
+      final rates = [
+        for (final c in usedCurrencies())
+          if (c != 'EUR') rateOf(c) == null ? '${curSym(c)} χωρίς ισοτιμία' : '1 € = ${jsNum(rateOf(c)).replaceFirst('.', ',')} ${curSym(c)}',
+      ].join(', ');
+      final rows = xHeadRows('Λογαριασμοί', 'Τελευταίο υπόλοιπο κάθε λογαριασμού.${rates.isEmpty ? '' : ' Ισοτιμία: $rates'}');
       rows.add(['Είδος', 'Τράπεζα', 'Λογαριασμός', 'Δικαιούχος', 'Νόμισμα', 'Υπόλοιπο', 'Ημερομηνία', 'Σε €'].map(xh).toList());
       double tot = 0;
       for (final (k, l, _) in accKinds) {
@@ -341,7 +345,7 @@ extension Phase5 on Db {
           final lb = lastBal(ac);
           final e = lb != null ? toEur(lb.balance, ac['currency'] as String?) : 0.0;
           tot += e;
-          rows.add([l, ac['bank'], ac['name'], ac['owner'], ac['currency'] == 'USD' ? r'$' : '€', lb != null ? XC(lb.balance, 'num') : null, lb != null ? xd(lb.date) : null, xmz(e)]);
+          rows.add([l, ac['bank'], ac['name'], ac['owner'], curSym(accCur(ac)), lb != null ? XC(lb.balance, 'num') : null, lb != null ? xd(lb.date) : null, xmz(e)]);
         }
       }
       rows.add([xtt('Σύνολο σε €'), null, null, null, null, null, null, xmb(tot)]);

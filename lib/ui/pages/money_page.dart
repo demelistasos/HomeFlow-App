@@ -5,6 +5,7 @@ import '../exports.dart';
 
 import '../../app/state.dart';
 import '../../core/format.dart';
+import '../../data/currency.dart';
 import '../../data/db.dart';
 import '../../data/phase4.dart';
 import '../../data/tx.dart';
@@ -48,6 +49,7 @@ class MoneyPage extends StatelessWidget {
     final lastUpd = (accs.map((a) => db.lastBal(a)?.date).whereType<String>().toList()..sort()).lastOrNull;
     final diffYear = t.all - t0.all;
     final phone = isPhone(context);
+    final curs = db.usedCurrencies(), foreign = curs.any((x) => x != 'EUR');
     final groups = [
       for (final (k, label, icon) in accKinds)
         if (db.accountsOfKind(k).isNotEmpty) TabItem(k, shortKind(label), icon: icon, count: db.accountsOfKind(k).length),
@@ -64,13 +66,14 @@ class MoneyPage extends StatelessWidget {
           color: c.brand,
           note: t0.all != 0 ? '${diffYear >= 0 ? '+' : '−'}${eur0(diffYear.abs())} φέτος' : null,
           noteColor: diffYear < 0 ? c.exp : c.inc,
-          left: TotalsPart(label: 'Σε ευρώ', value: eur0(t.eur)),
-          right: TotalsPart(
-            label: 'Σε δολάρια · 1 € = ${'${db.usdPerEur}'.replaceAll('.', ',')} \$ ✎',
-            value: usd0(t.usd),
-            tooltip: 'Αλλαγή ισοτιμίας',
-            onTap: () => openRate(context, app),
-          ),
+          // μόνο με ευρώ, το σύνολο τα λέει όλα
+          parts: [
+            if (foreign)
+              for (final x in curs)
+                x == 'EUR'
+                    ? TotalsPart(label: 'Σε ευρώ', value: eur0(t.eur))
+                    : TotalsPart(label: 'Σε ${currencyOf(x).name}', value: money0(t.by[x], x), sub: '${_rate(db, x)} ✎', tooltip: 'Αλλαγή ισοτιμίας', onTap: () => openRate(context, app, x)),
+          ],
         )
       else
         Wrap(spacing: 12, children: [
@@ -85,15 +88,18 @@ class MoneyPage extends StatelessWidget {
                 ]), style: TextStyle(color: c.ink3, fontSize: 14))
               : null,
         ),
-        StatCard(label: 'Σε ευρώ', value: eur0(t.eur)),
-        StatCard(
-          label: 'Σε δολάρια',
-          value: usd0(t.usd),
-          subWidget: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
-            Text('Ισοτιμία: 1 € = ${'${db.usdPerEur}'.replaceAll('.', ',')} \$', style: TextStyle(color: c.ink3, fontSize: 14)),
-            TextButton(onPressed: () => openRate(context, app), child: const GText('✎ αλλαγή')),
-          ]),
-        ),
+        if (foreign)
+          for (final x in curs)
+            x == 'EUR'
+                ? StatCard(label: 'Σε ευρώ', value: eur0(t.eur))
+                : StatCard(
+                    label: 'Σε ${currencyOf(x).name}',
+                    value: money0(t.by[x], x),
+                    subWidget: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+                      Text(_rate(db, x), style: TextStyle(color: c.ink3, fontSize: 14)),
+                      TextButton(onPressed: () => openRate(context, app, x), child: const GText('✎ αλλαγή')),
+                    ]),
+                  ),
       ]),
       if (lastUpd != null && phone)
         Padding(
@@ -115,6 +121,8 @@ class MoneyPage extends StatelessWidget {
       if (tab != 'summary' && tab != 'closed') _group(context, db, tab),
     ]);
   }
+
+  String _rate(Db db, String cur) { final r = db.rateOf(cur); return r == null ? 'Χωρίς ισοτιμία: δεν μετράει στο σύνολο' : '1 € = ${rateStr(r)} ${curSym(cur)}'; }
 
   static const _howToText = 'Πατήστε έναν λογαριασμό για να δείτε τις κινήσεις του ή να καταχωρήσετε κατάθεση, ανάληψη ή μεταφορά. '
       'Όσα έσοδα και έξοδα έχουν λογαριασμό ενημερώνουν αυτόματα το υπόλοιπο.';
@@ -171,8 +179,9 @@ class MoneyPage extends StatelessWidget {
                         ]),
                       ),
                     ),
-                  if (pie.usd > 0.5)
-                    Padding(padding: const EdgeInsets.only(top: 6), child: BoldText('Από αυτά σε δολάρια: <b>${eur0(pie.usd)}</b> (${(pie.usd / pie.total * 100).round()}%)', style: TextStyle(color: c.ink3))),
+                  for (final e in pie.foreign.entries)
+                    if (e.value > 0.5)
+                      Padding(padding: const EdgeInsets.only(top: 6), child: BoldText('Από αυτά σε ${currencyOf(e.key).name}: <b>${eur0(e.value)}</b> (${(e.value / pie.total * 100).round()}%)', style: TextStyle(color: c.ink3))),
                 ]),
               ),
             ]),
@@ -234,7 +243,7 @@ class MoneyPage extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text.rich(TextSpan(children: [
           TextSpan(text: '$icon $label  '),
-          TextSpan(text: [if (sub.eur != 0) eur(sub.eur), if (sub.usd != 0) usd(sub.usd)].join(' + '), style: TextStyle(color: c.ink3, fontWeight: FontWeight.w600)),
+          TextSpan(text: [for (final e in sub.entries) if (e.value != 0) money(e.value, e.key)].join(' + '), style: TextStyle(color: c.ink3, fontWeight: FontWeight.w600)),
         ]), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
         for (final a in list) _accRow(context, db, a),

@@ -1,6 +1,7 @@
 // HomeFlow · Κινήσεις, πάγια, υπενθυμίσεις, φίλτρα και αναζήτηση
 // (αντίστοιχο των form.js, list.js, recurring.js, search.js και μέρους των model.js, accounts.js, extras.js)
 import '../core/format.dart';
+import 'currency.dart';
 import 'db.dart';
 import 'help.dart';
 import 'model.dart';
@@ -542,7 +543,7 @@ extension TxLogic on Db {
     for (final a in accounts) {
       if (a['archived'] == true || !hit('${strOf(a['bank'])} ${strOf(a['name'])} ${strOf(a['owner'])} λογαριασμοσ')) continue;
       final lb = accBalanceAt(a);
-      out.add(SearchHit('Λογαριασμοί', '🏦', accLabel(a), sub: strOf(a['owner']), amt: lb != null ? (a['currency'] == 'USD' ? usd(lb.balance) : eur(lb.balance)) : '', go: SearchGo('acc', {'id': a['id'], 'kind': a['kind']})));
+      out.add(SearchHit('Λογαριασμοί', '🏦', accLabel(a), sub: strOf(a['owner']), amt: lb != null ? money(lb.balance, strOf(a['currency'])) : '', go: SearchGo('acc', {'id': a['id'], 'kind': a['kind']})));
     }
     for (final t in taxes) {
       if (!hit('${t['name']} ${strOf(t['person'])} εφορια')) continue;
