@@ -12,6 +12,10 @@ import '../../data/storage.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
+/// Ο φάκελος των δεδομένων είναι μέσα σε OneDrive κ.λπ.: ο χρήστης πρέπει να το ξέρει
+String syncedText(String cloud) => '☁️ Αυτός ο φάκελος είναι μέσα στο $cloud του υπολογιστή σας, άρα τα στοιχεία ανεβαίνουν και στον δικό σας λογαριασμό $cloud. '
+    'Αν δεν το θέλετε, αλλάξτε φάκελο από τις Ρυθμίσεις → Τα δεδομένα μου.';
+
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key, required this.app});
   final AppState app;
@@ -79,6 +83,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                           : 'Το αρχείο που θα ανοίξετε αντιγράφεται μέσα στην εφαρμογή. Το αρχικό αρχείο δεν αλλάζει.',
                       style: TextStyle(color: c.ink3, fontSize: 14),
                     ),
+                    if (app.storage.syncedBy case final cloud?) ...[const SizedBox(height: 6), Text(syncedText(cloud), style: TextStyle(color: c.ink3, fontSize: 14))],
                   ]),
                 ),
               ]),

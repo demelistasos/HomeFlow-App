@@ -6,7 +6,9 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- φωτογραφία απόδειξης για τα συνημμένα -->
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <!-- allowBackup=false: το Android να μην ανεβάζει τα οικονομικά στοιχεία στο Google Drive του χρήστη -->
     <application
+        android:allowBackup="false"
         android:label="NIKOnomy"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
