@@ -51,12 +51,10 @@ class _FeedbackDialog extends StatefulWidget {
 class _FeedbackDialogState extends State<_FeedbackDialog> {
   String note = '';
 
+  /// Το σύστημα απαντάει «άνοιξε» και όταν δεν υπάρχει εφαρμογή για email, γι' αυτό το παράθυρο μένει, με τη διεύθυνση.
   Future<void> _open() async {
-    var ok = false;
-    try { ok = await launchUrl(feedbackUri(), mode: LaunchMode.externalApplication); } catch (_) {}
-    if (!mounted) return;
-    if (ok) { Navigator.pop(context); return; }
-    setState(() => note = 'Δεν βρέθηκε εφαρμογή για email. Αντιγράψτε τη διεύθυνση και γράψτε μας από όπου θέλετε.');
+    try { await launchUrl(feedbackUri(), mode: LaunchMode.externalApplication); } catch (_) {}
+    if (mounted) setState(() => note = 'Δεν άνοιξε email; Αντιγράψτε τη διεύθυνση και γράψτε μας από όπου θέλετε.');
   }
 
   Future<void> _copy() async {

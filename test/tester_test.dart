@@ -130,6 +130,10 @@ void main() {
     await t.pump(const Duration(seconds: 1));
     expect(find.text('sxolia@example.com'), findsOneWidget);
     expect(find.text('Άνοιγμα email'), findsOneWidget);
+    await t.runAsync(() async { await t.tap(find.text('Άνοιγμα email')); await Future<void>.delayed(const Duration(milliseconds: 200)); });
+    await t.pump(const Duration(seconds: 1));
+    expect(find.textContaining('Δεν άνοιξε email;'), findsOneWidget);
+    expect(find.text('sxolia@example.com'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
 }
