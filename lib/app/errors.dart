@@ -13,6 +13,9 @@ String? _logFile;
 
 String errorLogFile(String configDir) => '$configDir${Platform.pathSeparator}σφάλματα.log';
 
+/// Το ημερολόγιο μπορεί να σταλεί σε άλλον: τα λάθη ανάγνωσης γράφονται χωρίς το κομμάτι του αρχείου που δεν διαβάστηκε (έχει ποσά και ονόματα)
+String logText(Object e) => e is FormatException ? 'FormatException: ${e.message.split('\n').first}' : '$e';
+
 void logError(Object e, StackTrace? st, [String where = '']) {
   final f = _logFile;
   if (f == null) return;
@@ -25,7 +28,7 @@ void logError(Object e, StackTrace? st, [String where = '']) {
     }
     final now = DateTime.now().toIso8601String().substring(0, 19);
     final stack = '${st ?? ''}'.split('\n').where((l) => l.trim().isNotEmpty).take(14).join('\n');
-    file.writeAsStringSync('$now [$appVersion · ${Platform.operatingSystem}]${where.isEmpty ? '' : ' $where'}\n$e\n$stack\n\n', mode: FileMode.append);
+    file.writeAsStringSync('$now [$appVersion · ${Platform.operatingSystem}]${where.isEmpty ? '' : ' $where'}\n${logText(e)}\n$stack\n\n', mode: FileMode.append);
   } catch (_) {}
 }
 
@@ -34,7 +37,7 @@ void installErrorLog(String configDir) {
   _logFile = errorLogFile(configDir);
   FlutterError.onError = (d) {
     FlutterError.presentError(d);
-    logError(d.exceptionAsString(), d.stack, d.context?.toString() ?? '');
+    logError(d.exception is FormatException ? d.exception : d.exceptionAsString(), d.stack, d.context?.toString() ?? '');
   };
   PlatformDispatcher.instance.onError = (e, st) {
     logError(e, st, 'εκτός σχεδίασης');

@@ -22,6 +22,7 @@ import '../update_ui.dart';
 import '../widgets.dart';
 import 'categories_panel.dart';
 import 'family_panel.dart';
+import 'start_screens.dart' show syncedText;
 
 
 class SettingsPage extends StatelessWidget {
@@ -216,7 +217,7 @@ class SettingsPage extends StatelessWidget {
               OutlinedButton(onPressed: () => _pinOff(context), style: OutlinedButton.styleFrom(foregroundColor: c.exp), child: const Text('Αφαίρεση PIN')),
             ]),
           ] else ...[
-            Text('Αν οριστεί, το NIKOnomy θα ζητάει έναν 4ψήφιο αριθμό κάθε φορά που ανοίγει, ώστε να μη βλέπει κανείς άλλος τα οικονομικά σας.', style: TextStyle(color: c.ink3)),
+            Text('Αν οριστεί, το NIKOnomy θα ζητάει έναν 4ψήφιο αριθμό κάθε φορά που ανοίγει, ώστε να μην τα ανοίγει όποιος πιάσει τη συσκευή. Κλειδώνει την εφαρμογή, όχι τα αρχεία: ${isDesktop ? 'σε κοινό υπολογιστή, όποιος χρησιμοποιεί τον ίδιο λογαριασμό μπορεί να ανοίξει τον φάκελο' : 'όποιος πάρει ένα αντίγραφο που αποθηκεύσατε μπορεί να το διαβάσει'}.', style: TextStyle(color: c.ink3)),
             const SizedBox(height: 12),
             FilledButton(onPressed: () => _pinDialog(context), child: const GText('🔒 Ορισμός PIN')),
           ],
@@ -261,7 +262,7 @@ class SettingsPage extends StatelessWidget {
               const SizedBox(height: 10),
               f(p2, 'Επιβεβαίωση νέου PIN'),
               const SizedBox(height: 8),
-              const Text('Διαλέξτε κάτι που θυμάστε, όχι 1234 ή 0000.'),
+              const Text('Διαλέξτε κάτι που θυμάστε, όχι 1234 ή 0000, και όχι το PIN της κάρτας ή του κινητού σας.'),
               if (err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(err!, style: TextStyle(color: context.hf.exp, fontWeight: FontWeight.w700))),
             ]),
           ),
@@ -370,6 +371,7 @@ class SettingsPage extends StatelessWidget {
                     'Για αντίγραφο σε άλλη θέση, πατήστε «Αποθήκευση αντιγράφου».',
             style: TextStyle(color: c.ink3),
           ),
+          if (st.syncedBy case final cloud?) Padding(padding: const EdgeInsets.only(top: 8), child: Text(syncedText(cloud), style: TextStyle(color: c.ink2))),
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (Platform.isWindows || Platform.isMacOS) OutlinedButton(onPressed: () => st.openFolder(st.dataDir), child: const GText('📂 Άνοιγμα φακέλου')),

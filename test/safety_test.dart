@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:homeflow/app/errors.dart';
 import 'package:homeflow/app/state.dart';
 import 'package:homeflow/core/format.dart';
 import 'package:homeflow/data/storage.dart';
@@ -108,5 +109,32 @@ void main() {
     clock = () => DateTime(2026, 12, 12, 10, 11);
     expect(await again.unlock('2580'), isTrue);
     clock = () => DateTime(2026, 12, 12, 10);
+  });
+
+  test('αρχείο δεδομένων μέσα σε OneDrive ή άλλη υπηρεσία: το αναγνωρίζει', () {
+    expect(cloudFolderOf(r'C:\Users\a\OneDrive\Έγγραφα\HomeFlow'), 'OneDrive');
+    expect(cloudFolderOf(r'C:\Users\a\OneDrive - Εταιρεία\Documents'), 'OneDrive');
+    expect(cloudFolderOf('/Users/a/Library/Mobile Documents/com~apple~CloudDocs/x'), 'iCloud');
+    expect(cloudFolderOf(r'C:\Users\a\Documents\HomeFlow'), isNull);
+  });
+
+  test('οι ρυθμίσεις της εφαρμογής γράφονται ολόκληρες και δεν μένει προσωρινό αρχείο', () {
+    final dir = tmp();
+    final s = Storage.at(dir.path)..setCfg('dataDir', 'α')..setCfg('dataDir', 'β');
+    expect(jsonDecode(File('${s.configDir}/config.json').readAsStringSync()), {'dataDir': 'β'});
+    expect(File('${s.configDir}/config.json.tmp').existsSync(), isFalse);
+  });
+
+  test('το ημερολόγιο σφαλμάτων δεν κρατάει κομμάτια από τα δεδομένα', () {
+    Object? err;
+    try { jsonDecode('{"note": "Ενοίκιο Παπαδόπουλος", "amount": 1.2.3}'); } catch (e) { err = e; }
+    expect('$err', contains('Παπαδόπουλος'));
+    expect(logText(err!), isNot(contains('Παπαδόπουλος')));
+    try { double.parse('1.234,56'); } catch (e) { err = e; }
+    expect(logText(err), isNot(contains('1.234')));
+  });
+
+  test('Android: τα δεδομένα δεν μπαίνουν στο αυτόματο αντίγραφο της Google', () {
+    expect(File('android/app/src/main/AndroidManifest.xml').readAsStringSync(), contains('android:allowBackup="false"'));
   });
 }
