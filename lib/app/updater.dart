@@ -328,7 +328,17 @@ Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, bool Fun
     }
   }
 
-  void empty(String dir) { for (final e in Directory(dir).listSync()) { e.deleteSync(recursive: true); } }
+  // Μόνο τα αρχεία του προγράμματος: ό,τι άλλο έχει ο χρήστης στον ίδιο φάκελο (π.χ. αν το αποσυμπίεσε στις Λήψεις) δεν αγγίζεται
+  List<FileSystemEntity> ours(String dir) => programFiles(dir, newPath, exeName);
+  void copyOurs(String from, String to) {
+    Directory(to).createSync(recursive: true);
+    for (final e in ours(from)) {
+      final dest = p.join(to, p.relative(e.path, from: from));
+      if (e is Directory) { copyDir(e.path, dest); } else if (e is File) { File(dest).parent.createSync(recursive: true); e.copySync(dest); }
+    }
+  }
+
+  void empty(String dir) { for (final e in ours(dir)) { e.deleteSync(recursive: true); } }
 
   // Μία ενημέρωση τη φορά (αν πατηθεί δύο φορές, η δεύτερη σταματά εδώ)
   final lock = File('$appPath.ενημέρωση');
@@ -351,10 +361,26 @@ Future<bool> finishUpdate(String arg, {bool Function(int pid)? isAlive, bool Fun
       return false;
     }
     await Future<void>.delayed(wait * 2);
-    return await _replace(log, appPath, newPath, exeName, old, run, tryMany, copyDir, empty);
+    return await _replace(log, appPath, newPath, exeName, old, run, tryMany, copyDir, copyOurs, empty);
   } finally {
     try { lock.deleteSync(); } catch (_) {}
   }
+}
+
+/// Όσα μέσα στον [dir] ανήκουν στο πρόγραμμα: το exe, τα dll και ό,τι έχει και η νέα έκδοση ([newPath]) στην ίδια θέση.
+/// Ο φάκελος «data» ελέγχεται κομμάτι κομμάτι, γιατί με αυτό το όνομα μπορεί να έχει και ο χρήστης δικό του.
+List<FileSystemEntity> programFiles(String dir, String newPath, String exeName) {
+  bool inNew(String rel) => FileSystemEntity.typeSync(p.join(newPath, rel)) != FileSystemEntityType.notFound;
+  final out = <FileSystemEntity>[];
+  for (final e in Directory(dir).listSync()) {
+    final name = p.basename(e.path);
+    if (e is Directory && name == 'data') {
+      out.addAll(e.listSync().where((x) => const {'app.so', 'icudtl.dat', 'flutter_assets'}.contains(p.basename(x.path)) || inNew(p.join('data', p.basename(x.path)))));
+    } else if (name == exeName || inNew(name) || (e is File && p.extension(name).toLowerCase() == '.dll')) {
+      out.add(e);
+    }
+  }
+  return out;
 }
 
 /// Τρέχει HomeFlow από αυτόν τον φάκελο; (εκτός από αυτό το βοηθητικό πρόγραμμα)
@@ -372,10 +398,10 @@ bool _runningFrom(String appPath, String exeName) {
 }
 
 Future<bool> _replace(UpdateLog log, String appPath, String newPath, String exeName, String old, Future<void> Function(String) run,
-    Future<void> Function(String, void Function(), [int]) tryMany, void Function(String, String) copyDir, void Function(String) empty) async {
+    Future<void> Function(String, void Function(), [int]) tryMany, void Function(String, String) copyDir, void Function(String, String) copyOurs, void Function(String) empty) async {
   var touched = false;
   try {
-    await tryMany('αντίγραφο παλιάς έκδοσης', () { if (Directory(old).existsSync()) Directory(old).deleteSync(recursive: true); copyDir(appPath, old); }, 10);
+    await tryMany('αντίγραφο παλιάς έκδοσης', () { if (Directory(old).existsSync()) Directory(old).deleteSync(recursive: true); copyOurs(appPath, old); }, 10);
     touched = true;
     await tryMany('άδειασμα φακέλου', () => empty(appPath));
     await tryMany('αντιγραφή νέας έκδοσης', () => copyDir(newPath, appPath), 10);
