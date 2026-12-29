@@ -9,6 +9,7 @@ import 'package:homeflow/core/format.dart';
 import 'package:homeflow/data/reminders.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/main.dart';
+import 'package:homeflow/ui/feedback.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -96,5 +97,39 @@ void main() {
     await open(t, const Size(1024, 720));
     final card = find.ancestor(of: find.text('Υπόλοιπο Δεκεμβρίου'), matching: find.byType(Container)).first;
     expect(t.getSize(card).width, greaterThan(700));
+  });
+
+  test('σχόλια: το έτοιμο email έχει μόνο έκδοση και σύστημα', () {
+    feedbackEmail = 'sxolia@example.com';
+    addTearDown(() => feedbackEmail = '');
+    final u = feedbackUri(system: 'Android 14');
+    expect(u.scheme, 'mailto');
+    expect(u.path, 'sxolia@example.com');
+    expect(u.toString().contains('+'), isFalse); // το «+» θα φαινόταν αντί για κενό
+    final body = Uri.decodeComponent(u.query.split('&body=').last);
+    expect(body.split('----').last.trim().split('\r\n'), ['Έκδοση: 0.2.0', 'Σύστημα: Android 14']);
+  });
+
+  testWidgets('σχόλια: χωρίς διεύθυνση δεν φαίνεται κουμπί, με διεύθυνση ανοίγει από τη Βοήθεια', (t) async {
+    addTearDown(() => feedbackEmail = '');
+    await open(t, const Size(360, 740));
+    Future<void> help() async {
+      await t.tap(find.text('Περισσότερα'));
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      await t.tap(find.text('Βοήθεια'));
+      await t.pump(const Duration(seconds: 1));
+    }
+    await help();
+    expect(find.textContaining('Στείλτε μας σχόλια', findRichText: true), findsNothing);
+    await t.tap(find.byTooltip('Κλείσιμο'));
+    await t.pump(const Duration(seconds: 1));
+    feedbackEmail = 'sxolia@example.com';
+    await help();
+    await t.tap(find.textContaining('Στείλτε μας σχόλια', findRichText: true));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('sxolia@example.com'), findsOneWidget);
+    expect(find.text('Άνοιγμα email'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 }

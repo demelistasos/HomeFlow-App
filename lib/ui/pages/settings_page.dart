@@ -17,6 +17,7 @@ import '../forms3.dart';
 import '../notice_panel.dart';
 import '../theme.dart';
 import '../exports.dart';
+import '../feedback.dart';
 import '../files.dart';
 import '../update_ui.dart';
 import '../widgets.dart';
@@ -569,7 +570,15 @@ class SettingsPage extends StatelessWidget {
   }
 
   // ---------- Έκδοση ----------
-  List<Widget> _version(BuildContext context) => [Panel(title: '🔄 Έκδοση', child: VersionPanelBody(app: app))];
+  List<Widget> _version(BuildContext context) => [
+        Panel(title: '🔄 Έκδοση', child: VersionPanelBody(app: app)),
+        if (feedbackEnabled)
+          Panel(title: '✉️ Σχόλια', child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Κάτι δεν δουλεύει ή σας μπερδεύει; Γράψτε μας. Δεν στέλνεται τίποτα από τα στοιχεία σας.'),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: () => openFeedback(context), child: const Text('Στείλτε μας σχόλια')),
+          ])),
+      ];
 }
 
 Future<bool> _confirm(BuildContext context, String title, String body) async =>
