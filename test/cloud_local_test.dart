@@ -107,9 +107,9 @@ void main() {
     // ο καθένας προσθέτει
     await add(b, 'mum1', 12.5);
     await add(c, 'kid1', 3);
-    await sb.run();
-    await sc.run();
-    await sa.run();
+    await sb.now();
+    await sc.now();
+    await sa.now();
     expect((tx(a, 'mum1')!['amount'], tx(a, 'kid1')!['amount']), (12.5, 3));
     expect(tx(c, 'mum1'), isNull);
 
@@ -120,13 +120,13 @@ void main() {
     tx(b, '${his['id']}')!['amount'] = 9999;
     due['planned'] = false;
     tx(a, 'kid1')!['amount'] = 4;
-    await sb.run();
-    await sa.run();
-    await sc.run();
+    await sb.now();
+    await sa.now();
+    await sc.now();
     expect(tx(b, '${his['id']}')!['amount'], was);
     expect(tx(a, '${due['id']}')!['planned'], false);
     expect(tx(c, 'kid1')!['amount'], 4);
-    await sb.run();
+    await sb.now();
     expect(diff(a, b), isEmpty);
 
     // δραστηριότητα
@@ -140,7 +140,7 @@ void main() {
     // λιγότερα δικαιώματα: φεύγουν από τη συσκευή, μένουν στη βάση
     final n = (await sa.look()).length;
     expect(await ca.setSeesAll(ca.members.firstWhere((m) => m.name == 'Μαμά'), false), isNull);
-    await sb.run();
+    await sb.now();
     expect(b.db!.transactions.map((t) => t['id']), containsAll(['mum1']));
     expect(tx(b, '${his['id']}'), isNull);
     expect((await sa.look()).length, n);

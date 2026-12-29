@@ -205,7 +205,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
             FilledButton(onPressed: busy ? null : () => _do(() async { await sync.undoDeletes(); return null; }), child: const Text('Όχι, να ξανάρθουν')),
             OutlinedButton(onPressed: busy ? null : () => _do(() async { await sync.confirmDeletes(); return null; }), child: const Text('Ναι, να σβηστούν')),
           ] else ...[
-            if (sync.status != SyncStatus.signedOut) OutlinedButton(onPressed: busy ? null : () => _do(() async { await sync.run(); return null; }), child: const Text('Συγχρονισμός τώρα')),
+            if (sync.status != SyncStatus.signedOut) OutlinedButton(onPressed: busy ? null : () => _do(() async { await sync.now(); return null; }), child: const Text('Συγχρονισμός τώρα')),
             TextButton(onPressed: busy ? null : () => _stopSync(sync), child: const Text('Διακοπή σε αυτή τη συσκευή')),
           ],
         ]),
