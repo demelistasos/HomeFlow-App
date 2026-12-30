@@ -1,0 +1,131 @@
+// NIKOnomy · Σύνδεση: βγαίνει πριν από την εφαρμογή, όπου είναι ανοιχτοί οι λογαριασμοί (όπως στο OBOLOS)
+import 'package:flutter/material.dart';
+
+import '../../app/cloud.dart';
+import '../../app/state.dart';
+import '../../app/updater.dart';
+import '../theme.dart';
+import '../update_ui.dart';
+import '../widgets.dart';
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key, required this.app, required this.cloud});
+  final AppState app;
+  final Cloud cloud;
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final email = TextEditingController(), pass = TextEditingController(), again = TextEditingController();
+  late bool remember = widget.cloud.remember;
+  bool signUp = false, hide = true, busy = false;
+  String? msg;
+
+  @override
+  void dispose() { for (final c in [email, pass, again]) { c.dispose(); } super.dispose(); }
+
+  String? _problem() {
+    if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(email.text.trim())) return 'Γράψτε το email σας.';
+    if (pass.text.isEmpty) return 'Γράψτε τον κωδικό σας.';
+    if (signUp && pass.text.length < 8) return 'Ο κωδικός θέλει τουλάχιστον 8 χαρακτήρες.';
+    if (signUp && pass.text != again.text) return 'Οι δύο κωδικοί δεν είναι ίδιοι.';
+    return null;
+  }
+
+  Future<void> _go() async {
+    if (busy) return;
+    if (_problem() case final p?) { setState(() => msg = p); return; }
+    setState(() { busy = true; msg = null; });
+    final app = widget.app, cloud = widget.cloud;
+    cloud.remember = remember;
+    final err = await (signUp ? cloud.signUp(email.text, pass.text) : cloud.signIn(email.text, pass.text));
+    // χωρίς οικογένεια ακόμα: κατευθείαν εκεί που τη φτιάχνει ή γράφει τον κωδικό πρόσκλησης
+    if (err == null && app.db != null && cloud.loaded && cloud.familyId == null) app.go('settings', tab: 'family');
+    if (!mounted) return;
+    setState(() { busy = false; msg = err; if (cloud.waitsForEmail) signUp = false; });
+  }
+
+  Future<void> _forgot() => showDialog<void>(
+        context: context, animationStyle: motionStyle(context),
+        builder: (ctx) => AlertDialog(
+          title: const Text('Ξέχασα τον κωδικό'),
+          content: const Text('Η αλλαγή κωδικού με email δεν είναι έτοιμη ακόμα. Όσα έχετε περάσει μένουν σε αυτή τη συσκευή.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Εντάξει'))],
+        ),
+      );
+
+  Widget _secret(TextEditingController ctl, String label, {bool last = false}) => TextField(
+        controller: ctl, obscureText: hide, enableSuggestions: false, autocorrect: false, maxLength: 72,
+        autofillHints: [signUp ? AutofillHints.newPassword : AutofillHints.password],
+        textInputAction: last ? TextInputAction.done : TextInputAction.next,
+        decoration: InputDecoration(
+          labelText: label, counterText: '', prefixIcon: const Icon(Icons.lock_outline),
+          suffixIcon: IconButton(tooltip: hide ? 'Εμφάνιση κωδικού' : 'Απόκρυψη κωδικού', icon: Icon(hide ? Icons.visibility_outlined : Icons.visibility_off_outlined), onPressed: () => setState(() => hide = !hide)),
+        ),
+        onSubmitted: last ? (_) => _go() : null,
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Center(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Image.asset('assets/logo.png', width: 76, height: 76))),
+                const SizedBox(height: 10),
+                const Center(child: Wordmark(size: 32)),
+                Text('Όλα τα οικονομικά σας σε τάξη', textAlign: TextAlign.center, style: TextStyle(color: c.ink3)),
+                const SizedBox(height: 16),
+                Panel(
+                  child: AutofillGroup(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      SegmentedButton<bool>(
+                        showSelectedIcon: false,
+                        segments: const [ButtonSegment(value: false, label: Text('Σύνδεση')), ButtonSegment(value: true, label: Text('Εγγραφή'))],
+                        selected: {signUp},
+                        onSelectionChanged: busy ? null : (s) => setState(() { signUp = s.first; msg = null; }),
+                      ),
+                      const SizedBox(height: 18),
+                      TextField(
+                        controller: email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username, AutofillHints.email],
+                        autocorrect: false, maxLength: 200, textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(labelText: 'Email', counterText: '', prefixIcon: Icon(Icons.person_outline)),
+                      ),
+                      const SizedBox(height: 12),
+                      _secret(pass, signUp ? 'Κωδικός (τουλάχιστον 8 χαρακτήρες)' : 'Κωδικός', last: !signUp),
+                      if (signUp) ...[const SizedBox(height: 12), _secret(again, 'Επανάληψη κωδικού', last: true)],
+                      Material(
+                        type: MaterialType.transparency,
+                        child: CheckboxListTile(
+                          contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+                          title: const Text('Να με θυμάσαι'), value: remember, onChanged: busy ? null : (v) => setState(() => remember = v!),
+                        ),
+                      ),
+                      if (msg != null) Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: Text(msg!, style: TextStyle(color: widget.cloud.waitsForEmail ? c.ink : c.exp, fontWeight: FontWeight.w700)),
+                      ),
+                      FilledButton(
+                        onPressed: busy ? null : _go,
+                        style: FilledButton.styleFrom(padding: const EdgeInsets.all(16)),
+                        child: Text(busy ? 'Λίγο ακόμα…' : signUp ? 'Δημιουργία λογαριασμού' : 'Είσοδος', style: const TextStyle(fontSize: 17)),
+                      ),
+                      if (!signUp) TextButton(onPressed: busy ? null : _forgot, child: const Text('Ξέχασα τον κωδικό')),
+                    ]),
+                  ),
+                ),
+                Center(child: FamilySwitch(app: widget.app, child: Padding(padding: const EdgeInsets.all(10), child: Text('έκδοση $appVersion', style: TextStyle(color: c.ink3))))),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

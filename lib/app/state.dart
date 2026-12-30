@@ -403,28 +403,27 @@ class AppState extends ChangeNotifier {
 
   // ---------- οικογένεια ----------
   static const _familyKey = 'family';
-  /// Αν φαίνεται η «Οικογένεια» σε αυτή τη συσκευή: με --dart-define=CLOUD=true, ή με 5 πατήματα στον αριθμό έκδοσης
-  bool get familyOn => cloudEnabled || storage.cfg(_familyKey) == true;
+  /// Αν έχει λογαριασμούς αυτή η συσκευή (σύνδεση στο άνοιγμα και «Οικογένεια»): με --dart-define=CLOUD=true,
+  /// ή με 5 πατήματα στον αριθμό έκδοσης, που τους ανοίγουν και τους κλείνουν παντού.
+  bool get familyOn => storage.cfg(_familyKey) as bool? ?? cloudEnabled;
 
-  /// Ανοίγει ή κλείνει την «Οικογένεια». Δεν ανεβάζει τίποτα: ο συγχρονισμός ξεκινάει μόνο από το κουμπί του.
+  /// Ανοίγει ή κλείνει τους λογαριασμούς. Δεν ανεβάζει τίποτα: ο συγχρονισμός ξεκινάει μόνο από το κουμπί του.
   void switchFamily() {
     if (cloud == null) {
       storage.setCfg(_familyKey, true);
       final c = cloud = Cloud(storage);
       (sync = Sync(this, c)).start();
-      toast('Η «Οικογένεια» άνοιξε στις Ρυθμίσεις.');
-    } else if (cloudEnabled) {
-      toast('Σε αυτή την έκδοση η «Οικογένεια» είναι πάντα ανοιχτή.');
-    } else if (sync?.on ?? false) {
+      toast('Οι λογαριασμοί άνοιξαν σε αυτή τη συσκευή.');
+    } else if ((sync?.on ?? false) && cloud!.hasSession) {
       toast('Διακόψτε πρώτα τον συγχρονισμό, από την καρτέλα «Οικογένεια».');
     } else {
-      storage.setCfg(_familyKey, null);
+      storage.setCfg(_familyKey, false);
       final c = cloud, s = sync;
       cloud = null;
       sync = null;
-      // αφού φύγει η καρτέλα που τα ακούει
+      // αφού φύγουν οι οθόνες που τα ακούνε
       WidgetsBinding.instance.addPostFrameCallback((_) { s?.dispose(); c?.dispose(); });
-      toast('Η «Οικογένεια» έκλεισε σε αυτή τη συσκευή.');
+      toast('Οι λογαριασμοί έκλεισαν σε αυτή τη συσκευή.');
     }
     notifyListeners();
   }

@@ -64,6 +64,14 @@ void main() {
     expect(await a.signOut(), isNull);
     expect(a.signedIn, isFalse);
     expect(sa.cfg('cloudSession'), isNull);
+    // χωρίς «Να με θυμάσαι»: συνδεδεμένος τώρα, αλλά το επόμενο άνοιγμα ζητάει κωδικό
+    a.remember = false;
+    expect(await a.signIn('dad$run@example.com', 'dokimi-1234'), isNull);
+    expect(a.hasSession, isTrue);
+    final a3 = open(sa);
+    await a3.restore();
+    expect(a3.hasSession, isFalse);
+    a3.dispose();
     for (final c in [a, a2, b]) { c.dispose(); }
   });
 

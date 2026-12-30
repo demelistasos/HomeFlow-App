@@ -14,6 +14,7 @@ import 'app/updater.dart';
 import 'data/storage.dart';
 import 'ui/forms.dart';
 import 'ui/opening.dart';
+import 'ui/pages/login_screen.dart';
 import 'ui/pages/start_screens.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -122,21 +123,27 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
   }
 }
 
-/// Το PIN σκεπάζει ΟΛΗ την εφαρμογή, μαζί με όσα παράθυρα είναι ανοιχτά.
+/// Η σύνδεση και το PIN σκεπάζουν ΟΛΗ την εφαρμογή, μαζί με όσα παράθυρα είναι ανοιχτά.
 /// Από κάτω όλα μένουν όπως ήταν, ώστε μια μισογραμμένη φόρμα να μη χαθεί.
 class _Gate extends StatelessWidget {
   const _Gate({required this.app, required this.child});
   final AppState app;
   final Widget child;
   @override
-  Widget build(BuildContext context) {
-    final shut = app.db != null && app.locked;
-    return Stack(fit: StackFit.expand, children: [
-      Offstage(offstage: shut, child: ExcludeFocus(excluding: shut, child: TickerMode(enabled: !shut, child: child))),
-      if (shut)
-        HeroControllerScope.none(
-          child: Navigator(onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => LockScreen(app: app))),
-        ),
-    ]);
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app.cloud ?? app,
+        builder: (context, _) {
+          final cloud = app.cloud;
+          // χωρίς ίντερνετ αρκεί η σύνδεση που θυμάται η συσκευή
+          final login = app.ready && cloud != null && !cloud.hasSession, shut = login || (app.db != null && app.locked);
+          return Stack(fit: StackFit.expand, children: [
+            Offstage(offstage: shut, child: ExcludeFocus(excluding: shut, child: TickerMode(enabled: !shut, child: child))),
+            if (shut)
+              HeroControllerScope.none(
+                key: ValueKey(login),
+                child: Navigator(onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => login ? LoginScreen(app: app, cloud: cloud) : LockScreen(app: app))),
+              ),
+          ]);
+        },
+      );
 }

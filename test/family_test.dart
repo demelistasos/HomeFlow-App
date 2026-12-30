@@ -12,6 +12,9 @@ import 'package:homeflow/data/activity.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/main.dart';
 import 'package:homeflow/ui/forms.dart';
+import 'package:homeflow/ui/pages/login_screen.dart';
+import 'package:homeflow/ui/pages/start_screens.dart';
+import 'package:homeflow/ui/shell.dart';
 
 class FakeCloud extends Cloud {
   FakeCloud(super.storage) : super(url: 'http://127.0.0.1:9', key: 'x');
@@ -28,6 +31,10 @@ class FakeCloud extends Cloud {
   Future<String?> refresh() async => null;
   @override
   Future<String?> signUp(String email, String password) => _ok('signUp $email', () { on = true; loaded = true; });
+  @override
+  Future<String?> signIn(String email, String password) => _ok('signIn $email', () { on = true; loaded = true; });
+  @override
+  Future<String?> signOut() => _ok('signOut', () { on = false; loaded = false; members = []; familyId = null; });
   @override
   Future<String?> createFamily(String name, String myName) => _ok('create $name/$myName', () {
         familyId = 'h';
@@ -105,15 +112,22 @@ void main() {
       final (app, cloud) = await open(t, size);
       Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
 
+      // πρώτα σύνδεση: τίποτα από την εφαρμογή δεν φαίνεται
+      expect(find.byType(Shell), findsNothing);
+      await shot(t, '$n-0');
+      await tap(find.text('Εγγραφή'));
       await tap(find.text('Δημιουργία λογαριασμού'));
       expect(find.text('Γράψτε το email σας.'), findsOneWidget);
       await t.enterText(find.widgetWithText(TextField, 'Email'), 'admin@example.com');
       await t.enterText(find.widgetWithText(TextField, 'Κωδικός (τουλάχιστον 8 χαρακτήρες)'), '123');
       await tap(find.text('Δημιουργία λογαριασμού'));
       expect(find.text('Ο κωδικός θέλει τουλάχιστον 8 χαρακτήρες.'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Κωδικός (τουλάχιστον 8 χαρακτήρες)'), 'dokimi-1234');
+      await tap(find.text('Δημιουργία λογαριασμού'));
+      expect(find.text('Οι δύο κωδικοί δεν είναι ίδιοι.'), findsOneWidget);
       expect(cloud.log, isEmpty);
       await shot(t, '$n-1');
-      await t.enterText(find.widgetWithText(TextField, 'Κωδικός (τουλάχιστον 8 χαρακτήρες)'), 'dokimi-1234');
+      await t.enterText(find.widgetWithText(TextField, 'Επανάληψη κωδικού'), 'dokimi-1234');
       await tap(find.text('Δημιουργία λογαριασμού'));
 
       await t.enterText(find.widgetWithText(TextField, 'Το όνομά σας'), 'Μπαμπάς');
@@ -299,6 +313,48 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('σύνδεση στο άνοιγμα, αποσύνδεση, και άνοιγμα χωρίς ίντερνετ', (t) async {
+    final (app, fake) = await open(t, const Size(400, 1000));
+    app.db!.settings['pin'] = {'hash': 'x'};
+    app.locked = true;
+    app.refresh();
+    await t.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget); // πρώτα σύνδεση, μετά PIN
+    expect(find.byType(LockScreen), findsNothing);
+    await t.tap(find.text('Ξέχασα τον κωδικό'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Εντάξει'));
+    await t.pumpAndSettle();
+    await t.enterText(find.widgetWithText(TextField, 'Email'), 'admin@example.com');
+    await t.enterText(find.widgetWithText(TextField, 'Κωδικός'), 'dokimi-1234');
+    await t.tap(find.text('Να με θυμάσαι'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Είσοδος'));
+    await t.pumpAndSettle();
+    expect(fake.log, ['signIn admin@example.com']);
+    expect(fake.remember, isFalse);
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(find.byType(LockScreen), findsOneWidget);
+    app.db!.settings.remove('pin');
+    app.locked = false;
+    app.refresh();
+    await t.pumpAndSettle();
+    expect((app.page, find.byType(Shell).evaluate().length), ('settings', 1));
+
+    await t.runAsync(fake.signOut);
+    await t.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(Shell), findsNothing);
+    expect(app.db!.transactions, isNotEmpty); // τα στοιχεία μένουν στη συσκευή
+
+    // χωρίς ίντερνετ, με σύνδεση που θυμάται η συσκευή
+    app.storage.setCfg('cloudSession', '{}');
+    app.refresh();
+    await t.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('5 πατήματα στον αριθμό έκδοσης ανοίγουν και κλείνουν την «Οικογένεια» σε αυτή τη συσκευή', (t) async {
     final (app, _) = await open(t, const Size(1280, 860), cloud: false);
     Future<void> taps(int n) async {
@@ -314,12 +370,14 @@ void main() {
     expect(app.familyOn, isTrue);
     expect(app.sync!.on, isFalse); // δεν ξεκινάει συγχρονισμό
     expect(File('${app.storage.configDir}/config.json').readAsStringSync(), contains('"family": true')); // μένει και μετά από επανεκκίνηση
-    app.go('settings', tab: 'family');
-    await t.pumpAndSettle();
-    expect(find.text('Δημιουργία λογαριασμού'), findsOneWidget);
-    await taps(5);
+    // ζητάει σύνδεση, και από εκεί κλείνει με τον ίδιο τρόπο
+    expect(find.byType(LoginScreen), findsOneWidget);
+    await t.ensureVisible(find.textContaining('έκδοση'));
+    for (var i = 0; i < 5; i++) { await t.tap(find.textContaining('έκδοση')); }
+    await t.pump(const Duration(milliseconds: 500));
     expect((app.familyOn, app.cloud, app.sync), (false, null, null));
-    expect(find.text('Οικογένεια'), findsNothing);
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(find.byType(Shell), findsOneWidget);
     // το κλείσιμο της σύνδεσης περνάει και από αληθινό isolate
     for (var i = 0; i < 5; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
