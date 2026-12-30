@@ -150,7 +150,7 @@ select is((select count(*)::int from public.history where key ~ '^(accounts/(poc
 select is((select count(*)::int from public.member_views), 1, 'βλέπει τι του άνοιξαν');
 update public.member_views set accounts = '{pocket,big}';
 select is((select accounts from public.member_views), '{pocket}'::text[], 'αλλά δεν το αλλάζει');
-select throws_ok($$ select private.limited_data(null, null, null, null) $$, '42501');
+select throws_ok($$ select private.limited_data(null, null, null, null, null) $$, '42501');
 select is(pg_temp.push('accounts/pocket/moves/kid', '{"id": "kid", "amount": -5}'), 'ok', 'περνάει δική του κίνηση');
 select is(pg_temp.push('accounts/pocket/history/2026-12-02', '{"date": "2026-12-02", "balance": 1}'), 'forbidden', 'όχι υπόλοιπο');
 select is(pg_temp.push('accounts/big/moves/kid', '{"id": "kid"}'), 'forbidden');
@@ -175,6 +175,71 @@ select pg_temp.be('a');
 update public.member_views set accounts = '{}';
 select pg_temp.be('c');
 select results_eq($$ select k from pg_temp.pulled() k where k ~ '^(accounts/(pocket|big)|transactions/v)' $$, array['accounts/pocket/moves/kid'], 'μένει μόνο ό,τι πέρασε ο ίδιος');
+select pg_temp.be('a');
+-- ενοίκια, οφειλές, εφορία, αυτοκίνητα, χωράφι, πάγια: ο admin τα ανοίγει ένα ένα
+select is(pg_temp.push(k, d), 'ok') from (values
+  ('tenants/t1', '{"id": "t1", "name": "Ένας", "start": "2026-01", "opening": 100, "note": "κρυφή", "leaseEnd": "2027-01-01"}'::jsonb),
+  ('tenants/t1/rents/2026-01', '{"from": "2026-01", "amount": 500}'),
+  ('tenants/t2', '{"id": "t2", "name": "Άλλος"}'),
+  ('tenants/t2/rents/2026-01', '{"from": "2026-01", "amount": 900}'),
+  ('transactions/p1', '{"id": "p1", "type": "income", "amount": 500, "tenantId": "t1", "accountId": "big", "note": "κρυφή", "date": "2026-01-05"}'),
+  ('transactions/p2', '{"id": "p2", "type": "income", "amount": 900, "tenantId": "t2"}'),
+  ('people/q1', '{"id": "q1", "name": "Θείος", "note": "κρυφή"}'),
+  ('people/q1/entries/e1', '{"id": "e1", "amount": 30, "dir": "out"}'),
+  ('people/q2', '{"id": "q2", "name": "Κρυφός"}'),
+  ('taxes/x1', '{"id": "x1", "name": "ΕΝΦΙΑ"}'),
+  ('taxes/x1/installments/2026-11-30', '{"due": "2026-11-30", "amount": 40, "paid": true}'),
+  ('taxes/x1/installments/2026-12-31', '{"due": "2026-12-31", "amount": 40, "paid": false}'),
+  ('taxes/x2', '{"id": "x2"}'),
+  ('taxes/x2/installments/2026-12-31', '{"due": "2026-12-31", "amount": 70, "paid": false}'),
+  ('cars/k1', '{"id": "k1", "name": "Αυτοκίνητο"}'),
+  ('recurring/s1', '{"id": "s1", "note": "Internet", "amount": 30, "accountId": "big", "active": true}'),
+  ('policies/o1', '{"id": "o1", "name": "Ασφάλεια", "number": "123", "history": [1]}')) x(k, d);
+select pg_temp.be('c');
+update public.member_views set items = '{tenants/t1}';
+select is((select items from public.member_views), '{}'::text[], 'δεν τα ανοίγει μόνος του');
+select is((select count(*)::int from pg_temp.pulled() k where k ~ '^(tenants/t|people/q|taxes/x|cars/k|recurring/s|policies/o|transactions/p)'), 0, 'πριν τα ανοίξει ο admin: τίποτα');
+select pg_temp.be('a');
+update public.member_views set items = '{tenants/t1,people/q1,taxes/x1,cars/k1,recurring/s1,policies/o1,transactions/p2,accounts/big}';
+select pg_temp.be('c');
+select set_eq($$ select k from pg_temp.pulled() k where k ~ '^(tenants/t|people/q|taxes/x|cars/k|recurring/s|policies/o|transactions/p[12]|accounts/big)' $$,
+  array['tenants/t1', 'tenants/t1/rents/2026-01', 'transactions/p1', 'people/q1', 'people/q1/entries/e1', 'taxes/x1', 'taxes/x1/installments/2026-11-30', 'taxes/x1/installments/2026-12-31', 'cars/k1', 'recurring/s1', 'policies/o1'], 'μόνο όσα διάλεξε ο admin');
+create function pg_temp.got(k text) returns jsonb language sql as $$ select data from public.pull_records((select v::uuid from t where t.k = 'h'), 0) where key = $1 $$;
+select is(pg_temp.got('tenants/t1'), '{"id": "t1", "name": "Ένας", "start": "2026-01", "opening": 100, "limited": true}'::jsonb, 'χωρίς σημείωση και συμβόλαιο');
+select is(pg_temp.got('transactions/p1'), '{"id": "p1", "type": "income", "amount": 500, "tenantId": "t1", "date": "2026-01-05", "planned": false, "limited": true}'::jsonb, 'χωρίς λογαριασμό και σημείωση');
+select is(pg_temp.got('recurring/s1'), '{"id": "s1", "note": "Internet", "amount": 30, "active": true, "limited": true}'::jsonb);
+select is(pg_temp.got('policies/o1'), '{"id": "o1", "name": "Ασφάλεια", "limited": true}'::jsonb);
+select is((select count(*)::int from public.records where key ~ '^(tenants|people/q|taxes/x|cars/k|recurring/s|policies/o)'), 0, 'ούτε με απευθείας ερώτηση');
+select is((select count(*)::int from public.history where key ~ '^(tenants|people/q|taxes/x|cars/k|recurring/s|policies/o)'), 0, 'ούτε από το ιστορικό');
+-- τι περνάει
+select is(pg_temp.push('transactions/pay', '{"id": "pay", "type": "income", "amount": 500, "tenantId": "t1"}'), 'ok', 'πληρωμή ενοικίου');
+select is(pg_temp.push('transactions/pay', '{"id": "pay", "type": "income", "amount": 450, "tenantId": "t1"}'), 'ok', 'και τη διορθώνει');
+select is(pg_temp.push('transactions/p1', '{"id": "p1", "amount": 1}'), 'forbidden', 'όχι πληρωμή που πέρασε άλλος');
+select is(pg_temp.push('tenants/t1', '{"id": "t1", "name": "Χ"}'), 'forbidden');
+select is(pg_temp.push('tenants/t1', null), 'forbidden');
+select is(pg_temp.push('tenants/t1/rents/2026-12', '{"from": "2026-12", "amount": 1}'), 'forbidden', 'ούτε το ενοίκιο');
+select is(pg_temp.push('people/q1/entries/e2', '{"id": "e2", "amount": 5}'), 'ok');
+select is(pg_temp.push('people/q1/entries/e1', '{"id": "e1", "amount": 5}'), 'forbidden');
+select is(pg_temp.push('people/q2/entries/e3', '{"id": "e3", "amount": 5}'), 'forbidden');
+select is(pg_temp.push('cars/k1/km/2026-12-30', '{"date": "2026-12-30", "km": 9}'), 'ok');
+select is(pg_temp.push('recurring/s1', '{"id": "s1", "amount": 1}'), 'forbidden');
+select is(pg_temp.push('transactions/g_s1_2027-05', '{"id": "g_s1_2027-05", "source": "recurring", "recurringId": "s1", "planned": true}'), 'forbidden', 'ούτε τις κινήσεις ξένου πάγιου');
+select is(pg_temp.push('taxes/x1', '{"id": "x1", "name": "Χ"}'), 'forbidden');
+select is(pg_temp.push('taxes/x1/installments/2027-01-31', '{"due": "2027-01-31", "amount": 1}'), 'forbidden');
+select is(pg_temp.push('taxes/x2/installments/2026-12-31', '{"due": "2026-12-31", "paid": true}'), 'forbidden');
+select is(pg_temp.push('taxes/x1/installments/2026-11-30', '{"due": "2026-11-30", "amount": 40, "paid": false}'), 'forbidden', 'δεν αναιρεί πληρωμή άλλου');
+select is(pg_temp.push('taxes/x1/installments/2026-12-31', '{"due": "2026-12-31", "amount": 99, "paid": false}'), 'forbidden', 'ούτε αλλάζει το ποσό');
+select is(pg_temp.push('taxes/x1/installments/2026-12-31', '{"due": "ΑΛΛΟ", "amount": 41, "paid": true, "paidDate": "2026-12-30", "limited": true}'), 'ok', 'πλήρωσε τη δόση');
+select is(pg_temp.got('taxes/x1/installments/2026-12-31'), '{"due": "2026-12-31", "amount": 41, "paid": true, "paidDate": "2026-12-30"}'::jsonb, 'μόνο αν, πότε και πόσο');
+select is(pg_temp.push('taxes/x1/installments/2026-12-31', '{"due": "2026-12-31", "amount": 40, "paid": false, "paidDate": ""}'), 'ok', 'και το παίρνει πίσω');
+select pg_temp.be('a');
+select is((select data->>'amount' from public.records where key = 'transactions/pay'), '450', 'ο admin βλέπει την πληρωμή');
+update public.member_views set items = '{}';
+select pg_temp.be('c');
+select set_eq($$ select k from pg_temp.pulled() k where k ~ '^(tenants/t|people/q|taxes/x|cars/k|recurring/s|policies/o|transactions/p[12a])' $$,
+  array['transactions/pay', 'people/q1/entries/e2', 'cars/k1/km/2026-12-30'], 'όταν τα κλείσει, μένει μόνο ό,τι πέρασε ο ίδιος');
+select results_eq($$ select * from public.hidden_records((select v::uuid from t where k = 'h'), array['transactions/p1', 'transactions/pay']) $$, array['transactions/p1']);
+
 select pg_temp.be('d');
 select is((select count(*)::int from pg_temp.pulled()) + (select count(*)::int from public.member_views) + (select count(*)::int from public.hidden_records((select v::uuid from t where k = 'h'), array['transactions/v1'])), 0, 'ξένος: τίποτα');
 select pg_temp.be('b');

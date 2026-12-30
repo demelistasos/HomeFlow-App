@@ -221,39 +221,75 @@ class _FamilyPanelState extends State<FamilyPanel> {
     app.db!.settings['memberPersons'] = {...(app.db!.settings['memberPersons'] as Map?) ?? const {}, m.userId: v};
     app.changed();
     // με αυτό το όνομα ξεχωρίζει η βάση ποιες κινήσεις το αφορούν
-    if (!m.admin && (m.accounts.isNotEmpty || m.person.isNotEmpty)) await _do(() => cloud.setAccounts(m, m.accounts, v));
+    if (!m.admin && (m.accounts.isNotEmpty || m.items.isNotEmpty || m.person.isNotEmpty)) await _do(() => cloud.setView(m, accounts: m.accounts, items: m.items, person: v));
     if (mounted) setState(() {});
   }
 
   /// Τι βλέπει το μέλος, με ονόματα λογαριασμών
-  String _seesText(Member m) {
-    if (m.full || m.accounts.isEmpty) return _sees(m.seesAll);
-    final db = app.db!, l = [for (final id in m.accounts) if (db.accById(id) case final a?) db.accLabel(a)];
-    return 'Βλέπει μόνο ό,τι το αφορά${l.isEmpty ? '' : ', και στους λογαριασμούς: ${l.join(', ')}'}';
+  /// Όσα μπορεί να ανοίξει ο admin σε ένα μέλος που δεν βλέπει όλα: ενότητα → (κλειδί, όνομα). Κλειδί χωρίς «/»: λογαριασμός.
+  List<(String, String, List<(String, String)>)> _openable() {
+    final db = app.db!;
+    List<(String, String)> of(String section, Iterable<J> l, String Function(J) name) => [for (final x in l) ('$section/${Uri.encodeComponent(strOf(x['id']))}', name(x))];
+    String two(dynamic a, dynamic b) => [strOf(a), strOf(b)].where((x) => x.isNotEmpty).join(' · ');
+    final field = listOf(db.field['waterings']).isNotEmpty || listOf(db.field['payments']).isNotEmpty;
+    return [
+      ('💰', 'Λογαριασμοί', [for (final a in db.openAccounts) (strOf(a['id']), db.accLabel(a))]),
+      ('🔑', 'Ενοίκια', of('tenants', db.tenants, (t) => two(t['name'], t['property']))),
+      ('🤝', 'Οφειλές', of('people', db.people, (p) => strOf(p['name']))),
+      ('🏛️', 'Εφορία', of('taxes', db.taxes, (t) => two(t['name'], t['person']))),
+      ('🚗', 'Αυτοκίνητα', of('cars', db.cars, (x) => strOf(x['name']))),
+      ('🌱', 'Χωράφι', [if (field) ('field/-', 'Ποτίσματα και πληρωμές')]),
+      ('🔁', 'Πάγια', of('recurring', db.recurring, (r) => two(db.catName(r['categoryId']), r['note']))),
+      ('🛡️', 'Ασφάλειες και τέλη', of('policies', db.policies, (p) => two(p['name'], p['what']))),
+    ];
   }
 
-  Future<void> _pickAccounts(Member m) async {
-    final db = app.db!, sel = {...m.accounts}, name = app.memberPersons[m.userId] ?? m.name;
-    final list = db.openAccounts;
+  String _seesText(Member m) {
+    if (m.full) return _sees(true);
+    final sel = {...m.accounts, ...m.items};
+    final l = [for (final (_, name, xs) in _openable()) if (xs.where((x) => sel.contains(x.$1)).toList() case final on when on.isNotEmpty) '$name (${on.map((x) => x.$2).join(', ')})'];
+    return l.isEmpty ? _sees(false) : 'Βλέπει τα δικά του, και από: ${l.join(' · ')}';
+  }
+
+  Future<void> _pickView(Member m) async {
+    final sel = {...m.accounts, ...m.items}, name = app.memberPersons[m.userId] ?? m.name;
+    final groups = [for (final g in _openable()) if (g.$3.isNotEmpty) g];
     final ok = await showDialog<bool>(
       context: context, animationStyle: motionStyle(context),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) => AlertDialog(
-          title: Text('Ποιους λογαριασμούς βλέπει: ${m.name}'),
+          title: Text('Τι βλέπει: ${m.name}'),
           content: SizedBox(
-            width: 460,
+            width: 480,
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Text('Σε όσους διαλέξετε βλέπει μόνο τις κινήσεις που έχουν στο «Ποιος» το όνομα «$name» και τα λεφτά που του βάζετε. '
-                    'Δεν βλέπει το υπόλοιπο, ούτε ότι υπάρχουν οι άλλοι λογαριασμοί.'),
-                const SizedBox(height: 10),
-                if (list.isEmpty) const Text('Δεν υπάρχουν λογαριασμοί σε αυτή τη συσκευή.'),
-                for (final a in list)
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(db.accLabel(a)),
-                    value: sel.contains(a['id']),
-                    onChanged: (v) => set(() { if (v!) { sel.add(strOf(a['id'])); } else { sel.remove(a['id']); } }),
+                const Text('Βλέπει πάντα όσα έχει περάσει. Για τα υπόλοιπα, βάλτε τικ σε όσα θέλετε. Ό,τι δεν έχει τικ, δεν ξέρει ότι υπάρχει.'),
+                const SizedBox(height: 6),
+                if (groups.isEmpty) const Text('Δεν υπάρχει ακόμα κάτι να διαλέξετε σε αυτή τη συσκευή.'),
+                for (final (icon, label, xs) in groups)
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero, expandedCrossAxisAlignment: CrossAxisAlignment.stretch, childrenPadding: const EdgeInsets.only(left: 8, bottom: 8), shape: const Border(), collapsedShape: const Border(),
+                    initiallyExpanded: xs.any((x) => sel.contains(x.$1)),
+                    title: GText('$icon $label', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(switch (xs.where((x) => sel.contains(x.$1)).length) { 0 => 'κανένα', final n => '$n από ${xs.length}' }),
+                    children: [
+                      Text(switch (label) {
+                        'Λογαριασμοί' => 'Μόνο κινήσεις με το όνομα «$name» στο «Ποιος» και λεφτά που του βάζετε. Ποτέ το υπόλοιπο.',
+                        'Ενοίκια' => 'Βλέπει ενοίκιο, πληρωμές και οφειλή, και περνάει πότε πλήρωσε ο ενοικιαστής.',
+                        'Οφειλές' => 'Βλέπει το ποσό και περνάει πληρωμές και εισπράξεις.',
+                        'Εφορία' => 'Βλέπει τις δόσεις και σημειώνει ποια πληρώθηκε.',
+                        'Αυτοκίνητα' => 'Βλέπει χιλιόμετρα και σέρβις, και περνάει νέα.',
+                        'Χωράφι' => 'Βλέπει ποτίσματα και πληρωμές, και περνάει νέα.',
+                        _ => 'Μόνο τα βλέπει, δεν αλλάζει τίποτα.',
+                      }, style: TextStyle(color: ctx.hf.ink3, fontSize: 14)),
+                      for (final (k, text) in xs)
+                        CheckboxListTile(
+                          contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+                          title: Text(text),
+                          value: sel.contains(k),
+                          onChanged: (v) => set(() { if (v!) { sel.add(k); } else { sel.remove(k); } }),
+                        ),
+                    ],
                   ),
               ]),
             ),
@@ -265,9 +301,12 @@ class _FamilyPanelState extends State<FamilyPanel> {
         ),
       ),
     );
-    if (ok != true) return;
+    if (ok != true || groups.isEmpty) return;
+    // όσα σβήστηκαν στο μεταξύ δεν τα κρατάμε
+    final live = {for (final g in groups) for (final x in g.$3) x.$1};
+    final keep = (sel.where(live.contains).toList()..sort());
     await _do(() async {
-      final err = await cloud.setAccounts(m, sel.toList()..sort(), name);
+      final err = await cloud.setView(m, accounts: [for (final k in keep) if (!k.contains('/')) k], items: [for (final k in keep) if (k.contains('/')) k], person: name);
       return err ?? (m.seesAll ? await cloud.setSeesAll(m, false) : null);
     });
   }
@@ -302,14 +341,14 @@ class _FamilyPanelState extends State<FamilyPanel> {
                   enabled: !busy,
                   onSelected: (v) => switch (v) {
                     'name' => _pickName(m),
-                    'accounts' => _pickAccounts(m),
+                    'view' => _pickView(m),
                     'remove' => _removeMember(m),
                     _ => _do(() => cloud.setSeesAll(m, v == 'all')),
                   },
                   itemBuilder: (_) => [
                     if (!m.admin) ...[
                       for (final all in [true, false]) CheckedPopupMenuItem(value: all ? 'all' : 'own', checked: m.seesAll == all, child: Text(_sees(all))),
-                      const PopupMenuItem(value: 'accounts', child: Text('Λογαριασμοί που βλέπει…')),
+                      const PopupMenuItem(value: 'view', child: Text('Τι βλέπει…')),
                       const PopupMenuDivider(),
                     ],
                     if (app.savedPersons.isNotEmpty) const PopupMenuItem(value: 'name', child: Text('Όνομα στις κινήσεις…')),

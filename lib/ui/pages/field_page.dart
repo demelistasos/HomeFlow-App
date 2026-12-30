@@ -58,7 +58,7 @@ class FieldPage extends StatelessWidget {
                         Text(shortDate(strOf(x.w['date']))),
                         Text(hrs(numOf(x.w['hours'])), style: const TextStyle(fontWeight: FontWeight.w800)),
                         Text(hrs(x.run), style: TextStyle(color: c.ink3)),
-                        IconButton(
+                        if (db.isLocked(x.w)) const SizedBox() else IconButton(
                           tooltip: 'Διαγραφή',
                           onPressed: () async {
                             if (!await confirmBox(context, 'Να διαγραφεί το πότισμα της ${shortDate(strOf(x.w['date']))};', ok: 'Διαγραφή', danger: true)) return;

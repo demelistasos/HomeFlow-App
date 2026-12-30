@@ -420,7 +420,13 @@ class AppState extends ChangeNotifier {
   /// Κρύβεται μόνο η σελίδα· τα στοιχεία της μένουν και ξαναφαίνονται αν την ενεργοποιήσετε.
   static const optionalPages = ['rent', 'money', 'recurring', 'tax', 'people', 'cars', 'field', 'year', 'history'];
   List<String> get hiddenPages => [for (final x in (db?.settings['hiddenPages'] as List?) ?? const []) '$x'];
-  bool pageOn(String k) => !hiddenPages.contains(k);
+  bool pageOn(String k) => !hiddenPages.contains(k) || _opened(k);
+  static const _pageOf = {'tenants': 'rent', 'people': 'people', 'taxes': 'tax', 'cars': 'cars', 'field': 'field', 'policies': 'recurring', 'recurring': 'recurring'};
+  /// Μου άνοιξε ο admin κάτι από αυτή την ενότητα: φαίνεται και αν δεν την είχα διαλέξει
+  bool _opened(String page) {
+    final m = cloud?.me;
+    return m != null && !m.full && (page == 'money' ? m.accounts.isNotEmpty : m.items.any((k) => _pageOf[k.split('/').first] == page));
+  }
   /// Τι ζητάει η πρώτη οθόνη από έναν νέο χρήστη: ενότητα, σε ποιον χρειάζεται, αν είναι ανοιχτή από την αρχή.
   static const sections = [
     ('recurring', 'Λογαριασμοί που έρχονται κάθε μήνα, συνδρομές, ασφάλειες', true),

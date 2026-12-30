@@ -386,13 +386,20 @@ Future<String?> pickDay(BuildContext context, String initial) async {
   return r == null ? null : dayStr(r);
 }
 
+/// Το βλέπω γιατί μου το άνοιξε ο admin, αλλά δεν το αλλάζω εγώ. Το λέει και επιστρέφει true.
+bool viewOnly(AppState app, J? x) {
+  if (!app.db!.isLocked(x)) return false;
+  app.toast('Αυτό το βλέπετε μόνο. Το αλλάζει όποιος το πέρασε ή ο διαχειριστής.');
+  return true;
+}
+
 // ======================= φόρμα κίνησης =======================
 Future<void> openTxForm(BuildContext context, AppState app, String type, {String? id, TxDraft? preset}) {
   final db = app.db!;
   TxDraft f;
   if (id != null) {
     final t = db.transactions.where((x) => x['id'] == id).firstOrNull;
-    if (t == null) return Future.value();
+    if (t == null || viewOnly(app, t)) return Future.value();
     f = TxDraft.of(t, db.paidOf(t));
   } else {
     f = preset ?? TxDraft(type: type);
@@ -549,7 +556,7 @@ class _TxFormState extends State<TxForm> {
         _hint(context, 'Αν αφορά δύο μήνες, εξοφλούνται και οι δύο. Αν περιλαμβάνει και ποσό για παλιά οφειλή, διαλέξτε το πρώτο.'),
       ],
       // ---------- λογαριασμός: ψηλά, γιατί χρειάζεται σχεδόν σε κάθε κίνηση ----------
-      AccPicker(db: db, type: f.type, sel: f.accountId, onSelect: (v) => setState(() { _setAcc(v); f.accTouched = true; })),
+      if (!db.isLocked(ten)) AccPicker(db: db, type: f.type, sel: f.accountId, onSelect: (v) => setState(() { _setAcc(v); f.accTouched = true; })),
       // ---------- σημείωση ----------
       const SizedBox(height: 16),
       TextField(
@@ -659,7 +666,7 @@ class _TxFormState extends State<TxForm> {
 
 // ======================= πάγιο =======================
 Future<void> openRecDialog(BuildContext context, AppState app, {String type = 'expense', J? r}) =>
-    showHfDialog<void>(context, (ctx) => RecForm(app: app, draft: r != null ? RecDraft.of(r) : (RecDraft(type: type)..person = app.picksPerson ? '' : app.myPerson)));
+    viewOnly(app, r) ? Future.value() : showHfDialog<void>(context, (ctx) => RecForm(app: app, draft: r != null ? RecDraft.of(r) : (RecDraft(type: type)..person = app.picksPerson ? '' : app.myPerson)));
 
 class RecForm extends StatefulWidget {
   const RecForm({super.key, required this.app, required this.draft});

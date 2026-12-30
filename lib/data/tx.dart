@@ -465,11 +465,11 @@ extension TxLogic on Db {
   }
 
   // ======================= Κινήσεις: φίλτρα =======================
-  List<int> yearsWithTx() => ({for (final t in transactions) yOf(t)}.toList()..sort());
+  List<int> yearsWithTx() => ({for (final t in countedTx) yOf(t)}.toList()..sort());
 
   List<J> filteredList(ListFilter f) {
     final qt = normS(f.q.trim()).split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
-    final out = transactions.where((t) {
+    final out = countedTx.where((t) {
       if (f.year != 0 && yOf(t) != f.year) return false;
       if (f.month != 0 && mOf(t) != f.month) return false;
       if (f.type != 'all' && t['type'] != f.type) return false;
