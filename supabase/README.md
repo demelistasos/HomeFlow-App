@@ -2,6 +2,7 @@
 
 - `migrations/`: πίνακες και κανόνες. Περνούν στο project NIKOnomy με τη σειρά τους (ποια έχουν περάσει: `supabase migration list`).
 - `tests/access_test.sql`: ποιος βλέπει και αλλάζει τι.
+- `functions/login/`: σύνδεση με username. Μόνο αυτή ξέρει ποιο email έχει ένα username, και ανεβαίνει με `verify_jwt = false`. Δοκιμές: `node --test supabase/functions/login/handler_test.ts`.
 
 Τοπικά, με Docker και [Supabase CLI](https://supabase.com/docs/guides/local-development):
 

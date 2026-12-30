@@ -34,7 +34,11 @@ class FakeCloud extends Cloud {
   @override
   Future<String?> refresh() async => null;
   @override
-  Future<String?> signUp(String email, String password) => _ok('signUp $email', () { on = true; loaded = true; });
+  Future<String?> signUp(String email, String username, String password) => _ok('signUp $email', () { on = true; loaded = true; this.username = username == 'nikos' ? 'nikos2' : username; });
+  @override
+  Future<String?> setUsername(String name) => _ok('username $name', () => username = name);
+  @override
+  Future<String?> changePassword(String now, String next) async => now == 'Palios-12345' ? null : 'Ο τωρινός κωδικός δεν είναι σωστός.';
   @override
   Future<String?> signIn(String email, String password) => _ok('signIn $email', () { on = true; loaded = true; });
   @override
@@ -127,28 +131,34 @@ void main() {
   for (final (n, size) in [('mobile', const Size(400, 1000)), ('desktop', const Size(1280, 860))]) {
     testWidgets('$n: λογαριασμός, οικογένεια, μέλη, πρόσκληση', (t) async {
       final (app, cloud) = await open(t, size);
-      Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
+      Future<void> tap(Finder f) async { await Scrollable.ensureVisible(t.element(f), alignment: .3); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
 
       // πρώτα σύνδεση: τίποτα από την εφαρμογή δεν φαίνεται
       expect(find.byType(Shell), findsNothing);
       await shot(t, '$n-0');
       await tap(find.text('Εγγραφή'));
       await tap(find.text('Δημιουργία λογαριασμού'));
-      expect(find.text('Γράψτε το email σας.'), findsOneWidget);
+      expect(find.text('Γράψτε σωστά το email σας.'), findsOneWidget);
       await t.enterText(find.widgetWithText(TextField, 'Email'), 'admin@example.com');
-      await t.enterText(find.widgetWithText(TextField, 'Κωδικός (τουλάχιστον 8 χαρακτήρες)'), '123');
       await tap(find.text('Δημιουργία λογαριασμού'));
-      expect(find.text('Ο κωδικός θέλει τουλάχιστον 8 χαρακτήρες.'), findsOneWidget);
-      await t.enterText(find.widgetWithText(TextField, 'Κωδικός (τουλάχιστον 8 χαρακτήρες)'), 'dokimi-1234');
+      expect(find.textContaining('Το username θέλει'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Username'), 'nikos');
+      await t.enterText(find.widgetWithText(TextField, 'Κωδικός'), 'dokimi-1234567');
+      await tap(find.text('Δημιουργία λογαριασμού'));
+      expect(find.text('Ο κωδικός θέλει ένα μικρό και ένα κεφαλαίο λατινικό γράμμα.'), findsOneWidget);
+      await t.enterText(find.widgetWithText(TextField, 'Κωδικός'), 'Dokimi-12345');
       await tap(find.text('Δημιουργία λογαριασμού'));
       expect(find.text('Οι δύο κωδικοί δεν είναι ίδιοι.'), findsOneWidget);
       expect(cloud.log, isEmpty);
       await shot(t, '$n-1');
-      await t.enterText(find.widgetWithText(TextField, 'Επανάληψη κωδικού'), 'dokimi-1234');
+      await t.enterText(find.widgetWithText(TextField, 'Επανάληψη κωδικού'), 'Dokimi-12345');
       await tap(find.text('Δημιουργία λογαριασμού'));
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
       await t.pumpAndSettle();
 
+      expect(find.textContaining('Πήρατε το «nikos2»'), findsOneWidget);
+      await t.pump(const Duration(seconds: 9));
+      await t.pumpAndSettle();
       await t.enterText(find.widgetWithText(TextField, 'Το όνομά σας'), 'Μπαμπάς');
       await t.enterText(find.widgetWithText(TextField, 'Όνομα ομάδας'), 'Η οικογένειά μας');
       await shot(t, '$n-2');
@@ -197,6 +207,40 @@ void main() {
       await tap(find.text('Αφαίρεση'));
       expect(app.savedPersons, contains('Μαρία')); // μένει στα πρόσωπα χωρίς λογαριασμό
       expect(cloud.log.sublist(2), ['sees Μαρία true', 'remove Μαρία']);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final (n, size) in [('mobile', const Size(400, 1000)), ('desktop', const Size(1280, 860))]) {
+    testWidgets('$n: αλλαγή username και κωδικού', (t) async {
+      final (_, cloud) = await open(t, size, signedIn: true);
+      cloud.username = 'tasos';
+      await cloud.createFamily('Οικογένεια', 'Τάσος');
+      await t.pumpAndSettle();
+      Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
+      await t.scrollUntilVisible(find.text('Αλλαγή username'), 200, scrollable: find.byType(Scrollable).last);
+      await shot(t, '$n-user-0');
+      await tap(find.text('Αλλαγή username'));
+      await t.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'τάσος');
+      await tap(find.text('Αποθήκευση'));
+      expect(find.textContaining('Το username θέλει'), findsOneWidget);
+      await t.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'tasos.d');
+      await tap(find.text('Αποθήκευση'));
+      expect(cloud.log.last, 'username tasos.d');
+      expect(find.text('Username: tasos.d'), findsOneWidget);
+      await tap(find.text('Αλλαγή κωδικού'));
+      Future<void> fill(String now, String next) async {
+        await t.enterText(find.widgetWithText(TextField, 'Τωρινός κωδικός'), now);
+        for (final x in ['Νέος κωδικός', 'Επανάληψη νέου κωδικού']) { await t.enterText(find.widgetWithText(TextField, x), next); }
+        await tap(find.text('Αποθήκευση'));
+      }
+      await fill('Palios-12345', 'mikros');
+      expect(find.textContaining('12 χαρακτήρες'), findsOneWidget);
+      await shot(t, '$n-user-1');
+      await fill('lathos', 'Neos-1234567');
+      expect(find.textContaining('τωρινός κωδικός δεν'), findsOneWidget);
+      await fill('Palios-12345', 'Neos-1234567');
+      expect(find.byType(AlertDialog), findsNothing);
       expect(t.takeException(), isNull);
     });
   }
@@ -504,8 +548,8 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Εντάξει'));
     await t.pumpAndSettle();
-    await t.enterText(find.widgetWithText(TextField, 'Email'), 'admin@example.com');
-    await t.enterText(find.widgetWithText(TextField, 'Κωδικός'), 'dokimi-1234');
+    await t.enterText(find.widgetWithText(TextField, 'Email ή username'), 'admin@example.com');
+    await t.enterText(find.widgetWithText(TextField, 'Κωδικός'), 'Dokimi-12345');
     await t.tap(find.text('Να με θυμάσαι'));
     await t.pumpAndSettle();
     await t.tap(find.text('Είσοδος'));

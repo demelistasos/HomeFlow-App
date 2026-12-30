@@ -30,11 +30,28 @@ void main() {
     final sa = store(), a = open(sa), b = open(store());
     // λογαριασμός
     expect(await a.signIn('dad$run@example.com', 'lathos-kodikos'), contains('δεν είναι σωστά'));
-    expect(await a.signUp('dad$run@example.com', 'dokimi-1234'), isNull);
+    expect(await a.signUp('dad$run@example.com', 'Dad.$run', 'Dokimi-12345'), isNull);
     expect(a.signedIn, isTrue);
     expect(a.familyId, isNull);
-    expect(await b.signUp('dad$run@example.com', 'dokimi-1234'), contains('Υπάρχει ήδη'));
-    expect(await b.signUp('mum$run@example.com', 'dokimi-1234'), isNull);
+    expect(await b.signUp('dad$run@example.com', '', 'Dokimi-12345'), contains('Υπάρχει ήδη'));
+    expect(await b.signUp('mum$run@example.com', '', 'Dokimi-12345'), isNull);
+    // username: το δικό του, μοναδικό, και σύνδεση με αυτό
+    expect(a.username, 'dad.$run');
+    expect(b.username, 'mum$run');
+    expect(await b.setUsername('DAD.$run'), contains('έχει ήδη άλλος'));
+    expect(await b.setUsername('mama.$run'), isNull);
+    expect(await b.signOut(), isNull);
+    expect(await b.signIn('mama.$run', 'lathos-kodikos'), contains('δεν είναι σωστά'));
+    expect(await b.signIn('kaneis.$run', 'Dokimi-12345'), contains('δεν είναι σωστά'));
+    expect(await b.signIn(' Mama.$run ', 'Dokimi-12345'), isNull);
+    expect((b.signedIn, b.email, b.username), (true, 'mum$run@example.com', 'mama.$run'));
+    // κωδικός: η βάση δεν δέχεται εύκολο, και η αλλαγή θέλει τον τωρινό
+    expect(await open(store()).signUp('easy$run@example.com', '', 'dokimi-1234'), contains('πολύ εύκολος'));
+    expect(await b.changePassword('lathos-kodikos', 'Allos-12345678'), contains('τωρινός'));
+    expect(await b.changePassword('Dokimi-12345', 'Allos-12345678'), isNull);
+    expect(await b.signOut(), isNull);
+    expect(await b.signIn('mama.$run', 'Dokimi-12345'), contains('δεν είναι σωστά'));
+    expect(await b.signIn('mama.$run', 'Allos-12345678'), isNull);
     // οικογένεια και πρόσκληση
     expect(await a.createFamily('Δοκιμή', 'Μπαμπάς'), isNull);
     expect(a.me!.admin, isTrue);
@@ -70,7 +87,7 @@ void main() {
     expect(sa.cfg('cloudSession'), isNull);
     // χωρίς «Να με θυμάσαι»: συνδεδεμένος τώρα, αλλά το επόμενο άνοιγμα ζητάει κωδικό
     a.remember = false;
-    expect(await a.signIn('dad$run@example.com', 'dokimi-1234'), isNull);
+    expect(await a.signIn('dad$run@example.com', 'Dokimi-12345'), isNull);
     expect(a.hasSession, isTrue);
     final a3 = open(sa);
     await a3.restore();
@@ -100,14 +117,14 @@ void main() {
     final (a, ca, sa) = await device(demo: true);
     final (b, cb, sb) = await device();
     final (c, cc, sc) = await device();
-    expect(await ca.signUp('sync-a$run@example.com', 'dokimi-1234'), isNull);
+    expect(await ca.signUp('sync-a$run@example.com', '', 'Dokimi-12345'), isNull);
     expect(await ca.createFamily('Συγχρονισμός', 'Μπαμπάς'), isNull);
     await sa.startUpload();
     expect((sa.status, sa.waiting), (SyncStatus.ok, 0));
     expect(await sa.look(), hasLength(recordsOf(a.db!.data).length));
 
     for (final (cl, s, name, all) in [(cb, sb, 'Μαμά', true), (cc, sc, 'Παιδί', false)]) {
-      expect(await cl.signUp('sync-$name$run@example.com'.replaceAll('Μαμά', 'b').replaceAll('Παιδί', 'c'), 'dokimi-1234'), isNull);
+      expect(await cl.signUp('sync-$name$run@example.com'.replaceAll('Μαμά', 'b').replaceAll('Παιδί', 'c'), '', 'Dokimi-12345'), isNull);
       expect(await cl.join((await ca.invite(seesAll: all)).code!, name), isNull);
       await s.startFrom(await s.look());
       expect((s.status, s.waiting), (SyncStatus.ok, 0));
@@ -267,7 +284,7 @@ void main() {
     }
     Future<void> until(bool Function() ok) async { for (var i = 0; i < 100 && !ok(); i++) { await Future<void>.delayed(const Duration(milliseconds: 50)); } }
     final (a, ca, sa) = await device(demo: true);
-    expect(await ca.signUp('auto-a$run@example.com', 'dokimi-1234'), isNull);
+    expect(await ca.signUp('auto-a$run@example.com', '', 'Dokimi-12345'), isNull);
     await a.follow();
     await a.claimDevice(true);
     expect(await ca.createFamily('Αυτόματα', 'Μπαμπάς'), isNull);
@@ -275,7 +292,7 @@ void main() {
     await sa.startUpload();
     final n = (await sa.look()).length;
     final (b, cb, sb) = await device();
-    expect(await cb.signUp('auto-b$run@example.com', 'dokimi-1234'), isNull);
+    expect(await cb.signUp('auto-b$run@example.com', '', 'Dokimi-12345'), isNull);
     expect(await cb.join((await ca.invite(seesAll: true)).code!, 'Μαμά'), isNull);
     await until(() => sb.status == SyncStatus.ok);
     expect((sb.on, sb.status, sb.waiting), (true, SyncStatus.ok, 0));
@@ -287,7 +304,7 @@ void main() {
 
   test('χωρίς ίντερνετ: απλό μήνυμα', () async {
     final c = Cloud(store(), url: 'http://127.0.0.1:9', key: 'x');
-    expect(await c.signIn('a@example.com', 'dokimi-1234'), contains('σύνδεση στο ίντερνετ'));
+    expect(await c.signIn('a@example.com', 'Dokimi-12345'), contains('σύνδεση στο ίντερνετ'));
     c.dispose();
   });
 }

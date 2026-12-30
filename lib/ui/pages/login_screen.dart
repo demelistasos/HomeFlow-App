@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../app/cloud.dart';
 import '../../app/state.dart';
 import '../../app/updater.dart';
+import '../../core/credentials.dart';
 import '../theme.dart';
 import '../update_ui.dart';
 import '../widgets.dart';
@@ -17,18 +18,20 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final email = TextEditingController(), pass = TextEditingController(), again = TextEditingController();
+  final email = TextEditingController(), username = TextEditingController(), pass = TextEditingController(), again = TextEditingController();
   late bool remember = widget.cloud.remember;
   bool signUp = false, hide = true, busy = false;
   String? msg;
 
   @override
-  void dispose() { for (final c in [email, pass, again]) { c.dispose(); } super.dispose(); }
+  void dispose() { for (final c in [email, username, pass, again]) { c.dispose(); } super.dispose(); }
 
   String? _problem() {
-    if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(email.text.trim())) return 'Γράψτε το email σας.';
+    final who = email.text.trim();
+    if (signUp || who.contains('@') ? !RegExp(r'^\S+@\S+\.\S+$').hasMatch(who) : who.isEmpty) return signUp || who.contains('@') ? 'Γράψτε σωστά το email σας.' : 'Γράψτε το email ή το username σας.';
+    if (signUp) { if (usernameProblem(username.text) case final p?) return p; }
     if (pass.text.isEmpty) return 'Γράψτε τον κωδικό σας.';
-    if (signUp && pass.text.length < 8) return 'Ο κωδικός θέλει τουλάχιστον 8 χαρακτήρες.';
+    if (signUp) { if (newPasswordProblem(pass.text) case final p?) return p; }
     if (signUp && pass.text != again.text) return 'Οι δύο κωδικοί δεν είναι ίδιοι.';
     return null;
   }
@@ -39,10 +42,13 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() { busy = true; msg = null; });
     final app = widget.app, cloud = widget.cloud;
     cloud.remember = remember;
-    final err = await (signUp ? cloud.signUp(email.text, pass.text) : cloud.signIn(email.text, pass.text));
+    final err = await (signUp ? cloud.signUp(email.text, username.text, pass.text) : cloud.signIn(email.text, pass.text));
     await app.follow();
     // χωρίς οικογένεια ακόμα: κατευθείαν εκεί που τη φτιάχνει ή γράφει τον κωδικό πρόσκλησης
     if (err == null && app.db != null && cloud.loaded && cloud.familyId == null) app.go('settings', tab: 'family');
+    // στην εγγραφή δεν λέμε ποια υπάρχουν· αν ήταν πιασμένο, η βάση έδωσε το κοντινότερο ελεύθερο
+    final got = cloud.username;
+    if (signUp && err == null && got != null && got != username.text.trim().toLowerCase()) app.toast('Το username που γράψατε το έχει άλλος. Πήρατε το «$got» και αλλάζει από τα «Μέλη».');
     if (!mounted) return;
     setState(() { busy = false; msg = err; if (cloud.waitsForEmail) signUp = false; });
   }
@@ -96,10 +102,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       TextField(
                         controller: email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username, AutofillHints.email],
                         autocorrect: false, maxLength: 200, textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(labelText: 'Email', counterText: '', prefixIcon: Icon(Icons.person_outline)),
+                        decoration: InputDecoration(labelText: signUp ? 'Email' : 'Email ή username', counterText: '', prefixIcon: const Icon(Icons.person_outline)),
                       ),
+                      if (signUp) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: username, autocorrect: false, enableSuggestions: false, maxLength: 30, textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(labelText: 'Username', hintText: 'π.χ. maria.p', counterText: '', prefixIcon: Icon(Icons.alternate_email_rounded)),
+                        ),
+                      ],
                       const SizedBox(height: 12),
-                      _secret(pass, signUp ? 'Κωδικός (τουλάχιστον 8 χαρακτήρες)' : 'Κωδικός', last: !signUp),
+                      _secret(pass, 'Κωδικός', last: !signUp),
+                      if (signUp) Padding(padding: const EdgeInsets.only(top: 6), child: Text(passwordHint, style: TextStyle(color: c.ink3))),
                       if (signUp) ...[const SizedBox(height: 12), _secret(again, 'Επανάληψη κωδικού', last: true)],
                       Material(
                         type: MaterialType.transparency,

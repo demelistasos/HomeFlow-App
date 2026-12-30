@@ -299,6 +299,7 @@ class _TopBar extends StatelessWidget {
                       enabled: false,
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
+                        if (cloud.username case final u?) Text(u, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.ink3)),
                         if (name.isNotEmpty && email.isNotEmpty) Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.ink3)),
                       ]),
                     ),
