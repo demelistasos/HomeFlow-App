@@ -59,6 +59,22 @@ class _FamilyPanelState extends State<FamilyPanel> {
         ]),
       ) ?? false;
 
+  /// Παράθυρο για νέο όνομα. null: δεν άλλαξε κάτι
+  Future<String?> _newName(String title, String now, int max, {String? note}) async {
+    final v = await showDialog<String>(context: context, animationStyle: motionStyle(context), builder: (_) => _NameDialog(title: title, now: now, max: max, note: note));
+    return v == null || v == now ? null : v;
+  }
+
+  Future<void> _renameFamily() async {
+    final v = await _newName('Όνομα ομάδας', cloud.familyName ?? '', 60);
+    if (v != null && await _do(() => cloud.renameFamily(v))) app.toast('Το όνομα άλλαξε.');
+  }
+
+  Future<void> _renameMember(Member m) async {
+    final v = await _newName(m.userId == cloud.userId ? 'Το όνομά σας' : 'Όνομα μέλους', m.name, 40, note: 'Αλλάζει και στις κινήσεις που έχουν ήδη αυτό το όνομα.');
+    if (v != null && await _do(() => app.renameMember(m, v))) app.toast('Το όνομα άλλαξε.');
+  }
+
   Widget _field(TextEditingController ctl, String label, {bool hide = false, TextInputType? type, List<String>? auto, int max = 60, String? hint, VoidCallback? onDone}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: TextField(
@@ -167,6 +183,8 @@ class _FamilyPanelState extends State<FamilyPanel> {
     final n = sync.status == SyncStatus.ok ? 0 : sync.waiting, t = sync.lastOk;
     final waits = n == 0 ? '' : n == 1 ? ' Μία αλλαγή περιμένει να σταλεί.' : ' $n αλλαγές περιμένουν να σταλούν.';
     final text = switch (sync.status) {
+      SyncStatus.off when sync.startsAlone => 'Ξεκινάει μόνος του, μόλις ο διαχειριστής ανεβάσει τα οικονομικά της ομάδας. Δεν χρειάζεται να πατήσετε κάτι.',
+      SyncStatus.off when !(cloud.me?.admin ?? false) => 'Αυτή η συσκευή έχει ήδη στοιχεία ή τον σταματήσατε, γι’ αυτό δεν ξεκινάει μόνος του. Με την «Έναρξη» θα δείτε πρώτα τι θα γίνει με όσα έχει.',
       SyncStatus.off => 'Ξεκινήστε τον για να φαίνονται τα ίδια οικονομικά σε όλες τις συσκευές της ομάδας.',
       SyncStatus.ok => 'Όλα είναι ενημερωμένα${t == null ? '' : ' (${pad(t.hour)}:${pad(t.minute)})'}.',
       SyncStatus.working => 'Γίνεται συγχρονισμός…',
@@ -181,7 +199,8 @@ class _FamilyPanelState extends State<FamilyPanel> {
         Text(text, style: TextStyle(color: sync.status == SyncStatus.manyDeletes ? c.exp : c.ink3)),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (!sync.on) FilledButton(onPressed: busy ? null : () => _startSync(sync), child: Text(busy ? 'Λίγο ακόμα…' : 'Έναρξη σε αυτή τη συσκευή'))
+          if (sync.startsAlone) const SizedBox()
+          else if (!sync.on) FilledButton(onPressed: busy ? null : () => _startSync(sync), child: Text(busy ? 'Λίγο ακόμα…' : 'Έναρξη σε αυτή τη συσκευή'))
           else if (sync.status == SyncStatus.manyDeletes) ...[
             FilledButton(onPressed: busy ? null : () => _do(() async { await sync.undoDeletes(); return null; }), child: const Text('Όχι, να ξανάρθουν')),
             OutlinedButton(onPressed: busy ? null : () => _do(() async { await sync.confirmDeletes(); return null; }), child: const Text('Ναι, να σβηστούν')),
@@ -324,7 +343,8 @@ class _FamilyPanelState extends State<FamilyPanel> {
     return Panel(
       title: '👥 ${cloud.familyName}',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text(iAmAdmin ? 'Κάθε μέλος περνάει τα δικά του έσοδα και έξοδα. Εσείς μπορείτε να διαλέξετε και άλλον στο «Ποιος».' : 'Ό,τι περνάτε γράφεται στο όνομά σας. Άλλο όνομα στο «Ποιος» βάζει μόνο ο διαχειριστής.', style: TextStyle(color: c.ink3)),
+        Text(iAmAdmin ? 'Κάθε μέλος περνάει τα δικά του έσοδα και έξοδα. Εσείς μπορείτε να διαλέξετε και άλλον στο «Ποιος».' : 'Ό,τι περνάτε γράφεται στο όνομά σας. Άλλο όνομα στο «Ποιος» βάζει μόνο ο διαχειριστής. Αν το όνομά σας είναι λάθος, το αλλάζει εκείνος.', style: TextStyle(color: c.ink3)),
+        if (iAmAdmin) Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: busy ? null : _renameFamily, icon: const Icon(Icons.edit_outlined, size: 18), label: const Text('Αλλαγή ονόματος ομάδας'))),
         const SizedBox(height: 8),
         _message(c),
         for (final m in cloud.members)
@@ -335,11 +355,12 @@ class _FamilyPanelState extends State<FamilyPanel> {
                 Text(m.userId == cloud.userId ? '${m.name} (εσείς)' : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                 Text('${m.admin ? 'Διαχειριστής' : iAmAdmin ? _seesText(m) : _sees(m.seesAll)}${names[m.userId] == m.name ? '' : ' · στις κινήσεις: ${names[m.userId]}'}', style: TextStyle(color: c.ink3)),
               ])),
-              if (iAmAdmin && (!m.admin || app.savedPersons.isNotEmpty))
+              if (iAmAdmin)
                 PopupMenuButton<String>(
                   tooltip: 'Επιλογές για ${m.name}',
                   enabled: !busy,
                   onSelected: (v) => switch (v) {
+                    'rename' => _renameMember(m),
                     'name' => _pickName(m),
                     'view' => _pickView(m),
                     'remove' => _removeMember(m),
@@ -351,6 +372,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
                       const PopupMenuItem(value: 'view', child: Text('Τι βλέπει…')),
                       const PopupMenuDivider(),
                     ],
+                    const PopupMenuItem(value: 'rename', child: Text('Αλλαγή ονόματος…')),
                     if (app.savedPersons.isNotEmpty) const PopupMenuItem(value: 'name', child: Text('Όνομα στις κινήσεις…')),
                     if (!m.admin) const PopupMenuItem(value: 'remove', child: Text('Αφαίρεση από την ομάδα')),
                   ],
@@ -411,5 +433,33 @@ class _FamilyPanelState extends State<FamilyPanel> {
           },
           child: const Text('Αποχώρηση από την ομάδα'),
         ),
+      );
+}
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({required this.title, required this.now, required this.max, this.note});
+  final String title, now;
+  final int max;
+  final String? note;
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final name = TextEditingController(text: widget.now);
+  @override
+  void dispose() { name.dispose(); super.dispose(); }
+  void _ok() { final v = name.text.trim(); if (v.isNotEmpty) Navigator.pop(context, v); }
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.title),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          TextField(controller: name, autofocus: true, maxLength: widget.max, decoration: const InputDecoration(labelText: 'Όνομα', counterText: ''), onSubmitted: (_) => _ok()),
+          if (widget.note case final n?) Padding(padding: const EdgeInsets.only(top: 10), child: Text(n, style: TextStyle(color: context.hf.ink3))),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Ακύρωση')),
+          FilledButton(onPressed: _ok, child: const Text('Αποθήκευση')),
+        ],
       );
 }

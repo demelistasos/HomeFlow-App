@@ -170,7 +170,8 @@ void main() {
     final file = File(c.storage.dataFile).readAsStringSync() + File(c.storage.syncFile.path).readAsStringSync();
     for (final other in a.db!.accounts) { if (other['id'] != id) expect(file, isNot(contains('"${other['id']}"'))); }
     expect(file, isNot(contains('for-dad')));
-    expect(file, isNot(contains('900')));
+    expect(file, isNot(matches(RegExp(r'amount\\*":900')))); // σκέτο «900» μπορεί να τύχει μέσα σε κάποιο id
+    expect(file, matches(RegExp(r'amount\\*":50')));
     // το παιδί περνάει δική του κίνηση στον λογαριασμό, και ο admin γράφει αλλού μία που ήταν δική του
     expect(c.db!.saveAccMove(AccMoveDraft(id, 'out')..amountStr = '5').error, isNull);
     await c.persist();
@@ -218,6 +219,23 @@ void main() {
     await c.persist();
     await sc.now();
     expect(c.db!.tenants.single['name'], ten['name']);
+    // το όνομα γράφτηκε λάθος: αλλάζει παντού, και το παιδί συνεχίζει να βλέπει τα ίδια
+    a.cloud = ca;
+    final before = (c.db!.accounts.single['moves'] as List).length;
+    expect(before, greaterThan(0));
+    expect(await a.renameMember(ca.members.firstWhere((m) => m.name == 'Παιδί'), 'Κώστας'), isNull);
+    expect(await ca.renameFamily('Σωστό'), isNull);
+    expect(await cc.renameMember(kid, 'Χ', person: 'Χ'), isNotNull); // μόνο ο admin
+    await a.persist();
+    await sa.now();
+    await sc.now();
+    expect((sc.status, sc.waiting), (SyncStatus.ok, 0));
+    expect((cc.familyName, cc.me!.name, cc.me!.person), ('Σωστό', 'Κώστας', 'Κώστας'));
+    expect((c.db!.accounts.single['moves'] as List).length, before);
+    expect(jsonEncode([for (final x in ['transactions', 'accounts']) a.db!.data[x]]), isNot(contains('Παιδί')));
+    expect(jsonEncode([for (final x in ['transactions', 'accounts']) c.db!.data[x]]), isNot(contains('Παιδί')));
+    expect(await a.renameMember(ca.members.firstWhere((m) => m.name == 'Κώστας'), 'μπαμπας'), contains('υπάρχει ήδη'));
+    a.cloud = null;
     // κλείνει η πρόσβαση
     expect(await ca.setView(kid, accounts: [], items: [], person: 'Παιδί'), isNull);
     await sc.now();
@@ -235,6 +253,36 @@ void main() {
     expect((await sa.look()).length, n);
     for (final x in [a, b, c]) { x.sync!.dispose(); x.cloud?.dispose(); x.dispose(); }
     for (final x in [ca, cb, cc]) { x.dispose(); }
+  });
+
+  test('νέο μέλος: συνδέεται, γράφει τον κωδικό πρόσκλησης, και όλα κατεβαίνουν μόνα τους', skip: key == null ? 'χρειάζεται supabase start' : false, () async {
+    Future<(AppState, Cloud, Sync)> device({bool demo = false}) async {
+      final st = store(), app = AppState(st);
+      if (demo) { File(st.dataFile)..parent.createSync(recursive: true)..writeAsStringSync(File('test/parity/fixture.json').readAsStringSync()); }
+      final cloud = open(st), sync = app.sync = Sync(app, cloud);
+      app.cloud = cloud;
+      await app.init(timers: false);
+      await sync.start(timers: false);
+      return (app, cloud, sync);
+    }
+    Future<void> until(bool Function() ok) async { for (var i = 0; i < 100 && !ok(); i++) { await Future<void>.delayed(const Duration(milliseconds: 50)); } }
+    final (a, ca, sa) = await device(demo: true);
+    expect(await ca.signUp('auto-a$run@example.com', 'dokimi-1234'), isNull);
+    await a.follow();
+    await a.claimDevice(true);
+    expect(await ca.createFamily('Αυτόματα', 'Μπαμπάς'), isNull);
+    expect(sa.on, isFalse); // ο admin ανεβάζει μόνο ο ίδιος
+    await sa.startUpload();
+    final n = (await sa.look()).length;
+    final (b, cb, sb) = await device();
+    expect(await cb.signUp('auto-b$run@example.com', 'dokimi-1234'), isNull);
+    expect(await cb.join((await ca.invite(seesAll: true)).code!, 'Μαμά'), isNull);
+    await until(() => sb.status == SyncStatus.ok);
+    expect((sb.on, sb.status, sb.waiting), (true, SyncStatus.ok, 0));
+    expect(b.db!.transactions.length, a.db!.transactions.length);
+    expect((await sa.look()).length, n);
+    for (final x in [a, b]) { x.cloud = null; x.sync!.dispose(); x.dispose(); }
+    for (final x in [ca, cb]) { x.dispose(); }
   });
 
   test('χωρίς ίντερνετ: απλό μήνυμα', () async {

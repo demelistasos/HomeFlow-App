@@ -116,7 +116,10 @@ class Sync extends ChangeNotifier {
     _soon = Timer(wait, run);
   }
 
-  void _cloudChanged() { if (on && status == SyncStatus.signedOut && cloud.signedIn) poke(Duration.zero); }
+  void _cloudChanged() {
+    if (!on) { _startAlone(); return; }
+    if (status == SyncStatus.signedOut && cloud.signedIn) poke(Duration.zero);
+  }
 
   void _set(SyncStatus s) { if (_disposed || status == s) return; status = s; notifyListeners(); }
 
@@ -126,6 +129,43 @@ class Sync extends ChangeNotifier {
 
   String get _scope => cloud.me?.scope ?? '';
 
+  static const _stoppedKey = 'syncStopped';
+  String get _who => '${cloud.familyId}/${cloud.userId}';
+  List<String> get _stopped => [for (final x in (app.storage.cfg(_stoppedKey) as List?) ?? const []) '$x'];
+  void _setStopped(String who, bool v) {
+    final l = [for (final x in _stopped) if (x != who) x, if (v) who];
+    app.storage.setCfg(_stoppedKey, l.isEmpty ? null : l);
+  }
+
+  /// Μέλος σε συσκευή χωρίς δικά του στοιχεία: κατεβαίνουν μόνα τους όσα του επιτρέπονται.
+  /// Ο admin ξεκινάει πάντα ο ίδιος. Όποιος έχει ήδη στοιχεία εδώ, ή τον σταμάτησε, ερωτάται από την «Έναρξη».
+  bool get startsAlone {
+    final me = cloud.me;
+    return !on && identical(app.cloud, cloud) && app.opened && cloud.signedIn && cloud.familyId != null && me != null && !me.admin &&
+        !_stopped.contains(_who) && (app.db == null ? app.loadError == null && app.storage.listResets().isEmpty : isUntouched(app.db!.data));
+  }
+
+  bool _starting = false;
+  Future<void> _startAlone() async {
+    if (_disposed || _starting || on || !identical(app.cloud, cloud)) return;
+    _starting = true;
+    try {
+      if (!cloud.signedIn && cloud.hasSession) await cloud.restore();
+      if (_disposed || !startsAlone) return;
+      final who = _who, rows = await look();
+      // ο διαχειριστής δεν έχει ανεβάσει ακόμα, ή άλλαξε κάτι όσο περιμέναμε: ξαναδοκιμάζει σε λίγο
+      if (_disposed || !startsAlone || _who != who || !rows.any((r) => !r.deleted) || (app.navKey.currentState?.canPop() ?? false)) return;
+      if (app.db == null) await app.startFresh();
+      if (_disposed || !startsAlone || _who != who) return;
+      await startFrom(rows, keep: false);
+      if (on) app.toast('Κατέβηκαν τα οικονομικά της ομάδας που μπορείτε να βλέπετε.');
+    } catch (e) {
+      debugPrint('sync: $e');
+    } finally {
+      _starting = false;
+    }
+  }
+
   /// Ο admin ανεβάζει για πρώτη φορά όσα έχει αυτή η συσκευή
   Future<void> startUpload() async {
     _use(_Saved(family: cloud.familyId!, user: cloud.userId!, importing: true));
@@ -134,9 +174,13 @@ class Sync extends ChangeNotifier {
   }
 
   /// Η συσκευή δείχνει πια τα οικονομικά της ομάδας. Όσα είχε μένουν σε αντίγραφο.
-  Future<void> startFrom(List<CloudRecord> rows) async {
+  /// [keep]: false όταν δεν είχε τίποτα
+  Future<void> startFrom(List<CloudRecord> rows, {bool keep = true}) async {
+    if (on) return;
+    final open = app.db, who = _who;
     await app.persist();
-    final st = _Saved(family: cloud.familyId!, user: cloud.userId!, scope: _scope, before: app.storage.keepBeforeSync());
+    if (on || open == null || !identical(app.db, open) || _who != who) return; // στο μεταξύ άνοιξε άλλος λογαριασμός
+    final st = _Saved(family: cloud.familyId!, user: cloud.userId!, scope: _scope, before: keep ? app.storage.keepBeforeSync() : null);
     _take(rows, st.mirror, st.dead);
     st.cursor = rows.last.rev;
     // Οι κατηγορίες έρχονται από την ομάδα: να μη φτιαχτεί εδώ δεύτερη για το χωράφι
@@ -147,11 +191,12 @@ class Sync extends ChangeNotifier {
     await run();
   }
 
-  void _use(_Saved st) { _st = st; _news = []; _last = null; _base = null; _allowDeletes = false; _set(SyncStatus.working); app.refresh(); }
+  void _use(_Saved st) { _st = st; _setStopped('${st.family}/${st.user}', false); _news = []; _last = null; _base = null; _allowDeletes = false; _set(SyncStatus.working); app.refresh(); }
 
   /// Σταματάει μόνο σε αυτή τη συσκευή. Όσα φαίνονται μένουν εδώ.
   void stop({bool note = false}) {
     if (!on) return;
+    _setStopped('${_st!.family}/${_st!.user}', true); // να μην ξαναρχίσει μόνος του
     _st = null;
     _base = null;
     _news = [];
@@ -226,7 +271,7 @@ class Sync extends ChangeNotifier {
     if (first || app.locked || app.page == activityPage.key) return; // όσα έγιναν όσο ήταν κλειστή φαίνονται στην Αρχική
     final ids = {for (final a in fresh) a.id}, shown = [for (final a in news) if (ids.contains(a.id)) a];
     if (shown.isEmpty) return;
-    final t = describe(shown.first, app.db!)!, who = {for (final a in shown) a.user};
+    final t = describe(shown.first, app.db!)!, who = {for (final a in shown) cloud.nameNow(a.userId, a.user)};
     app.toast(shown.length == 1 ? '${who.first}: ${t.what}. ${t.detail}' : '${who.join(', ')}: ${shown.length} νέα στα οικονομικά της ομάδας', wait: true, open: () => app.go(activityPage.key));
   }
 
@@ -321,7 +366,8 @@ class Sync extends ChangeNotifier {
   Future<void> _idle() async { while (_busy) { await _current; } }
 
   Future<void> run() async {
-    if (_disposed || !on || app.db == null) return;
+    if (!on) return _startAlone();
+    if (_disposed || app.db == null) return;
     if (_busy) { _again = true; return; }
     _busy = true;
     await (_current = _run());

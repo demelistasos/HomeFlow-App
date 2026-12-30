@@ -57,6 +57,12 @@ class FakeCloud extends Cloud {
   Future<String?> setView(Member m, {required List<String> accounts, required List<String> items, required String person}) => _ok('view ${m.name} ${[...accounts, ...items].join('+')} $person', () {
         members = [for (final x in members) x.userId != m.userId ? x : Member(userId: x.userId, name: x.name, admin: x.admin, seesAll: false, accounts: accounts, items: items, person: person)];
       });
+  @override
+  Future<String?> renameFamily(String name) => _ok('family $name', () => familyName = name);
+  @override
+  Future<String?> renameMember(Member m, String name, {required String person}) => _ok('rename ${m.name} $name $person', () {
+        members = [for (final x in members) x.userId != m.userId ? x : Member(userId: x.userId, name: name, admin: x.admin, seesAll: x.seesAll, accounts: x.accounts, items: x.items, person: person)];
+      });
   final sent = <String>[];
   List<Activity> acts = [];
   @override
@@ -191,6 +197,49 @@ void main() {
       await tap(find.text('Αφαίρεση'));
       expect(app.savedPersons, contains('Μαρία')); // μένει στα πρόσωπα χωρίς λογαριασμό
       expect(cloud.log.sublist(2), ['sees Μαρία true', 'remove Μαρία']);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final (n, size) in [('mobile', const Size(400, 1000)), ('desktop', const Size(1280, 860))]) {
+    testWidgets('$n: λάθος όνομα στην αρχή, αλλάζει μετά', (t) async {
+      final (app, cloud) = await open(t, size, signedIn: true);
+      await cloud.createFamily('Οικογενια', 'Τασως');
+      await t.pumpAndSettle();
+      Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
+      Future<void> write(String v) async {
+        await t.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), v);
+        await tap(find.text('Αποθήκευση'));
+      }
+      Future<void> rename(String who, String v) async { await tap(find.byTooltip('Επιλογές για $who')); await tap(find.text('Αλλαγή ονόματος…')); await write(v); }
+      await shot(t, '$n-name-0');
+      await tap(find.text('Αλλαγή ονόματος ομάδας'));
+      await shot(t, '$n-name-1');
+      await write('  Οικογένεια ');
+      expect(cloud.log.last, 'family Οικογένεια');
+      expect(find.textContaining('Οικογένεια', findRichText: true), findsWidgets);
+
+      // οι παλιές κινήσεις ακολουθούν, των άλλων μένουν
+      final db = app.db!, a = db.transactions[0], b = db.transactions[1];
+      a['person'] = 'Τασως';
+      b['person'] = 'Μαρία';
+      await rename('Τασως', 'Μαρια');
+      expect(find.textContaining('υπάρχει ήδη'), findsOneWidget);
+      expect(cloud.log.last, 'family Οικογένεια');
+      await rename('Τασως', 'Τάσος');
+      expect(cloud.log.last, 'rename Τασως Τάσος Τάσος');
+      expect((a['person'], b['person'], app.myPerson), ('Τάσος', 'Μαρία', 'Τάσος'));
+      expect(app.persons, isNot(contains('Τασως')));
+      // ένα όνομα που ορίστηκε χωριστά για τις κινήσεις μένει
+      final p = app.savedPersons.first;
+      db.settings['memberPersons'] = {...db.settings['memberPersons'] as Map, 'u2': p};
+      app.changed();
+      await t.pumpAndSettle();
+      await rename('Μαρία', 'Μαίρη');
+      expect(cloud.log.last, 'rename Μαρία Μαίρη $p');
+      expect(app.memberPersons, {'u1': 'Τάσος', 'u2': p});
+      await t.pumpAndSettle();
+      await shot(t, '$n-name-2');
       expect(t.takeException(), isNull);
     });
   }

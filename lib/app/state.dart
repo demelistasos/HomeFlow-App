@@ -524,6 +524,39 @@ class AppState extends ChangeNotifier {
   /// Μέλη που βλέπουν σε αυτόν τον λογαριασμό μόνο ό,τι τα αφορά, με το όνομα που έχουν στις κινήσεις
   List<String> limitedIn(String accountId) => !(cloud?.me?.admin ?? false) ? const [] : [for (final m in cloud!.members) if (!m.full && m.accounts.contains(accountId)) memberPersons[m.userId] ?? m.name];
   void savePersons(List<String> l) { db!.settings['persons'] = l; changed(); }
+  /// Αλλαγή ονόματος μέλους. Οι παλιές του κινήσεις το ακολουθούν, εκτός αν στις κινήσεις λέγεται αλλιώς. Επιστρέφει μήνυμα λάθους ή null.
+  Future<String?> renameMember(Member m, String name) async {
+    final c = cloud!, s = sync;
+    final mine = memberPersons[m.userId] ?? m.name;
+    bool same(String a, String b) => normS(a) == normS(b);
+    if ([for (final x in c.members) if (x.userId != m.userId) ...[x.name, memberPersons[x.userId] ?? '']].any((x) => same(x, name)) || savedPersons.any((p) => p != mine && same(p, name))) {
+      return 'Το όνομα «$name» υπάρχει ήδη.';
+    }
+    if (s != null) {
+      try {
+        // οι κινήσεις αλλάζουν από αυτή τη συσκευή, άρα πρέπει να τις έχει όλες
+        if (s.on) { await s.now(); } else if ((await s.look()).any((r) => !r.deleted)) { return 'Ξεκινήστε πρώτα τον συγχρονισμό σε αυτή τη συσκευή, για να αλλάξει το όνομα και στις κινήσεις.'; }
+      } catch (e) { return cloudError(e); }
+      if (s.on && s.status != SyncStatus.ok) return 'Δεν ολοκληρώθηκε ο συγχρονισμός. Ξαναδοκιμάστε σε λίγο.';
+    }
+    final names = memberPersons;
+    final was = names[m.userId] ?? m.name;
+    // αν το ίδιο όνομα το έχει και άλλο μέλος, δεν ξέρουμε ποιου είναι η κάθε παλιά κίνηση
+    final follows = same(was, m.name), alone = names.values.where((x) => x == was).length == 1;
+    final person = follows ? name : was;
+    final err = await c.renameMember(m, name, person: person);
+    if (err != null) return err;
+    final d = db!;
+    // γράφονται όλα, για να μη μαντέψει αλλιώς η εφαρμογή ποιος είναι ποιος μετά την αλλαγή
+    d.settings['memberPersons'] = {...(d.settings['memberPersons'] as Map?) ?? const {}, ...names, m.userId: person};
+    if (person != was && alone) {
+      renamePerson(d.data, was, person);
+      if (savedPersons.contains(was)) d.settings['persons'] = [for (final p in savedPersons) p == was ? person : p];
+      d.settings['personWas'] = {...(d.settings['personWas'] as Map?) ?? const {}, was: person};
+    }
+    changed();
+    return null;
+  }
   /// Οι επιλογές στο «Ποιος» μιας κίνησης
   List<String> get persons => allPersons(memberPersons, savedPersons);
   /// Εγώ, όπως φαίνομαι στις κινήσεις ('' χωρίς λογαριασμό)
