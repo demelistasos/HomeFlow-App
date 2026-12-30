@@ -284,6 +284,29 @@ delete from public.members where name = 'Τζορτζ';
 select pg_temp.be('c');
 select is((select count(*)::int from public.records), 0, 'αφού αφαιρέθηκε, τίποτα');
 
+-- username
+reset role;
+select results_eq($$ select username from public.profiles order by user_id $$, $$ values ('admin'), ('all'), ('own'), ('stranger') $$, 'από το email');
+insert into auth.users (id, email, raw_user_meta_data) values ('00000000-0000-0000-0000-00000000000e', 'e@example.com', '{"username": "Admin"}'), ('00000000-0000-0000-0000-00000000000f', '1@example.com', null);
+select results_eq($$ select username from public.profiles order by user_id desc limit 2 $$, $$ values ('user'), ('admin2') $$, 'πιασμένο: το επόμενο ελεύθερο');
+set local role authenticated;
+select pg_temp.be('d');
+select is((select count(*)::int from public.profiles), 1, 'βλέπει μόνο το δικό του');
+select is(public.set_username(' Xenos.1 '), 'xenos.1');
+select is((select username from public.profiles), 'xenos.1');
+select throws_ok($$ select public.set_username('ADMIN') $$, 'username_taken');
+select throws_ok(format('select public.set_username(%L)', x), 'bad_username') from unnest(array['ab', 'a@b.gr', 'τάσος', '1abc']) x;
+select throws_ok($$ update public.profiles set username = 'allo' $$, '42501');
+select throws_ok($$ select * from public.login_try('admin') $$, '42501');
+select throws_ok($$ select * from private.login_attempts $$, '42501');
+set local role service_role;
+select is((select email from public.login_try('xenos.1')), 'stranger@example.com');
+select is((public.login_try('xenos.1')).allowed, true) from generate_series(1, 9);
+select is((select allowed from public.login_try('xenos.1')), false, '11η προσπάθεια');
+select is((select allowed::text || coalesce(email, '-') from public.login_try('nobody')), 'true-');
+select lives_ok($$ select public.login_ok('xenos.1') $$);
+select is((select allowed from public.login_try('xenos.1')), true);
+
 -- διαγραφή λογαριασμού: οι εγγραφές και το όνομα στο ιστορικό μένουν
 reset role;
 select set_config('request.jwt.claims', '', true);
@@ -299,6 +322,9 @@ select throws_ok($$ select public.push_records(gen_random_uuid(), '[]') $$, '425
 select throws_ok($$ select * from public.pull_records(gen_random_uuid(), 0) $$, '42501');
 select throws_ok($$ select * from public.member_views $$, '42501');
 select throws_ok($$ select public.rename_member(gen_random_uuid(), 'x', 'x') $$, '42501');
+select throws_ok($$ select * from public.login_try('admin') $$, '42501');
+select throws_ok($$ select public.set_username('admin') $$, '42501');
+select throws_ok($$ select * from public.profiles $$, '42501');
 reset role;
 select * from finish();
 rollback;

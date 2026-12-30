@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../../app/cloud.dart';
 import '../../app/state.dart';
 import '../../app/sync.dart';
+import '../../core/credentials.dart';
 import '../../core/format.dart';
 import '../../data/db.dart';
 import '../../data/phase4.dart';
@@ -60,8 +61,8 @@ class _FamilyPanelState extends State<FamilyPanel> {
       ) ?? false;
 
   /// Παράθυρο για νέο όνομα. null: δεν άλλαξε κάτι
-  Future<String?> _newName(String title, String now, int max, {String? note}) async {
-    final v = await showDialog<String>(context: context, animationStyle: motionStyle(context), builder: (_) => _NameDialog(title: title, now: now, max: max, note: note));
+  Future<String?> _newName(String title, String now, int max, {String? note, String? Function(String)? check}) async {
+    final v = await showDialog<String>(context: context, animationStyle: motionStyle(context), builder: (_) => _NameDialog(title: title, now: now, max: max, note: note, check: check));
     return v == null || v == now ? null : v;
   }
 
@@ -106,6 +107,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
               if (widget.app.sync case final sync?) ...[_sync(c, sync), if (sync.on) _activity(c, sync)],
               _members(c), if (cloud.me?.admin ?? false) _invites(c),
             ],
+            if (cloud.signedIn) _account(c),
             if (cloud.me case final me? when !me.admin) _leave(me),
           ]);
         },
@@ -120,6 +122,30 @@ class _FamilyPanelState extends State<FamilyPanel> {
           Text('Δεν έχουν έρθει ακόμα τα στοιχεία της ομάδας.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 10),
           OutlinedButton(onPressed: busy ? null : () => _do(cloud.refresh), child: Text(busy ? 'Λίγο ακόμα…' : 'Δοκιμή ξανά')),
+        ]),
+      );
+
+  // ---------- ο λογαριασμός μου ----------
+  Future<void> _rename() async {
+    final v = await _newName('Username', cloud.username ?? '', 30, note: 'Συνδέεστε με αυτό ή με το email σας.', check: usernameProblem);
+    if (v != null && await _do(() => cloud.setUsername(v))) app.toast('Το username άλλαξε.');
+  }
+
+  Future<void> _password() async {
+    final ok = await showDialog<bool>(context: context, animationStyle: motionStyle(context), builder: (_) => _PasswordDialog(cloud: cloud));
+    if (ok ?? false) app.toast('Ο κωδικός άλλαξε. Οι άλλες συσκευές σας θα ζητήσουν ξανά σύνδεση.');
+  }
+
+  Widget _account(Hf c) => Panel(
+        title: 'Ο λογαριασμός μου',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (cloud.username case final u?) Text('Username: $u', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text('Email: ${cloud.email ?? ''}', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            OutlinedButton(onPressed: busy ? null : _rename, child: const Text('Αλλαγή username')),
+            OutlinedButton(onPressed: busy ? null : _password, child: const Text('Αλλαγή κωδικού')),
+          ]),
         ]),
       );
 
@@ -437,10 +463,11 @@ class _FamilyPanelState extends State<FamilyPanel> {
 }
 
 class _NameDialog extends StatefulWidget {
-  const _NameDialog({required this.title, required this.now, required this.max, this.note});
+  const _NameDialog({required this.title, required this.now, required this.max, this.note, this.check});
   final String title, now;
   final int max;
   final String? note;
+  final String? Function(String)? check;
   @override
   State<_NameDialog> createState() => _NameDialogState();
 }
@@ -449,17 +476,74 @@ class _NameDialogState extends State<_NameDialog> {
   late final name = TextEditingController(text: widget.now);
   @override
   void dispose() { name.dispose(); super.dispose(); }
-  void _ok() { final v = name.text.trim(); if (v.isNotEmpty) Navigator.pop(context, v); }
+  String? error;
+  void _ok() {
+    final v = name.text.trim(), e = widget.check?.call(v);
+    if (e != null) { setState(() => error = e); return; }
+    if (v.isNotEmpty) Navigator.pop(context, v);
+  }
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: Text(widget.title),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          TextField(controller: name, autofocus: true, maxLength: widget.max, decoration: const InputDecoration(labelText: 'Όνομα', counterText: ''), onSubmitted: (_) => _ok()),
+          TextField(controller: name, autofocus: true, maxLength: widget.max, decoration: InputDecoration(labelText: widget.check == null ? 'Όνομα' : 'Username', counterText: '', errorText: error, errorMaxLines: 4), onSubmitted: (_) => _ok()),
           if (widget.note case final n?) Padding(padding: const EdgeInsets.only(top: 10), child: Text(n, style: TextStyle(color: context.hf.ink3))),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('Ακύρωση')),
           FilledButton(onPressed: _ok, child: const Text('Αποθήκευση')),
+        ],
+      );
+}
+
+class _PasswordDialog extends StatefulWidget {
+  const _PasswordDialog({required this.cloud});
+  final Cloud cloud;
+  @override
+  State<_PasswordDialog> createState() => _PasswordDialogState();
+}
+
+class _PasswordDialogState extends State<_PasswordDialog> {
+  final now = TextEditingController(), next = TextEditingController(), again = TextEditingController();
+  bool busy = false;
+  String? error;
+  @override
+  void dispose() { for (final c in [now, next, again]) { c.dispose(); } super.dispose(); }
+
+  Future<void> _ok() async {
+    if (busy) return;
+    final e = now.text.isEmpty ? 'Γράψτε τον τωρινό κωδικό.' : newPasswordProblem(next.text) ?? (next.text != again.text ? 'Οι δύο κωδικοί δεν είναι ίδιοι.' : null);
+    if (e != null) { setState(() => error = e); return; }
+    setState(() { busy = true; error = null; });
+    final r = await widget.cloud.changePassword(now.text, next.text);
+    if (!mounted) return;
+    if (r == null) { Navigator.pop(context, true); return; }
+    setState(() { busy = false; error = r; });
+  }
+
+  Widget _field(TextEditingController ctl, String label, String hint) => Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: TextField(
+          controller: ctl, obscureText: true, enableSuggestions: false, autocorrect: false, maxLength: 72, autofillHints: [hint],
+          decoration: InputDecoration(labelText: label, counterText: ''),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Αλλαγή κωδικού'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const SizedBox(height: 6),
+            _field(now, 'Τωρινός κωδικός', AutofillHints.password),
+            _field(next, 'Νέος κωδικός', AutofillHints.newPassword),
+            _field(again, 'Επανάληψη νέου κωδικού', AutofillHints.newPassword),
+            Text(error ?? passwordHint, style: TextStyle(color: error == null ? context.hf.ink3 : context.hf.exp)),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Ακύρωση')),
+          FilledButton(onPressed: busy ? null : _ok, child: Text(busy ? 'Λίγο ακόμα…' : 'Αποθήκευση')),
         ],
       );
 }

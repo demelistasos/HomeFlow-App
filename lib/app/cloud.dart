@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:supabase/supabase.dart';
 
+import '../core/credentials.dart';
 import '../data/activity.dart';
 import '../data/storage.dart';
 
@@ -53,7 +54,7 @@ class Cloud extends ChangeNotifier {
       : _db = SupabaseClient(url, key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit)) {
     _sub = _db.auth.onAuthStateChange.listen((s) {
       if (s.session != null) { storage.setCfg(_cfgKey, remember ? jsonEncode(s.session!.toJson()) : null); }
-      if (s.event == AuthChangeEvent.signedOut) { storage.setCfg(_cfgKey, null); _clear(); }
+      if (s.event == AuthChangeEvent.signedOut) { storage.setCfg(_cfgKey, null); username = null; _clear(); }
       notifyListeners();
     }, onError: (Object _) {/* χωρίς ίντερνετ: ξαναδοκιμάζει μόνο του */});
   }
@@ -66,7 +67,7 @@ class Cloud extends ChangeNotifier {
   final SupabaseClient _db;
   late final StreamSubscription<AuthState> _sub;
 
-  String? familyId, familyName;
+  String? username, familyId, familyName;
   List<Member> members = [];
   List<Invite> invites = [];
   /// Έχει διαβαστεί η ομάδα (αλλιώς δεν ξέρουμε αν υπάρχει)
@@ -123,17 +124,39 @@ class Cloud extends ChangeNotifier {
   }
 
   // ---------- λογαριασμός ----------
-  Future<String?> signUp(String email, String password) => _try(() async {
-        final r = await _db.auth.signUp(email: email.trim(), password: password);
+  Future<String?> signUp(String email, String username, String password) => _try(() async {
+        final r = await _db.auth.signUp(email: email.trim(), password: password, data: {'username': username.trim().toLowerCase()});
         waitsForEmail = r.session == null;
         if (waitsForEmail) return 'Σας στείλαμε email. Πατήστε τον σύνδεσμο που έχει μέσα και μετά συνδεθείτε εδώ.';
         await load();
         return null;
       });
 
-  Future<String?> signIn(String email, String password) => _try(() async {
-        await _db.auth.signInWithPassword(email: email.trim(), password: password);
+  /// Με email κατευθείαν. Με username μέσα από τη συνάρτηση login: ποιο email έχει δεν το μαθαίνει κανείς χωρίς τον κωδικό.
+  Future<String?> signIn(String emailOrUsername, String password) => _try(() async {
+        final who = emailOrUsername.trim();
+        if (who.contains('@')) {
+          await _db.auth.signInWithPassword(email: who, password: password);
+        } else {
+          final r = (await _db.functions.invoke('login', body: {'username': who.toLowerCase(), 'password': password})).data as Map;
+          await _db.auth.setSession('${r['refresh_token']}', accessToken: '${r['access_token']}');
+        }
         await load();
+        return null;
+      });
+
+  Future<String?> setUsername(String name) => _try(() async { username = '${await _db.rpc<dynamic>('set_username', params: {'p_name': name})}'; return null; });
+
+  /// Ζητάει πρώτα τον τωρινό: ένα ξεκλείδωτο κινητό δεν φτάνει για να αλλάξει ο κωδικός. Οι άλλες συσκευές αποσυνδέονται.
+  Future<String?> changePassword(String now, String next) => _try(() async {
+        try {
+          await _db.auth.signInWithPassword(email: email!, password: now);
+        } on AuthException catch (e) {
+          if (e.code == 'invalid_credentials') return 'Ο τωρινός κωδικός δεν είναι σωστός.';
+          rethrow;
+        }
+        await _db.auth.updateUser(UserAttributes(password: next));
+        await _db.auth.signOut(scope: SignOutScope.others);
         return null;
       });
 
@@ -141,6 +164,7 @@ class Cloud extends ChangeNotifier {
 
   // ---------- ομάδα ----------
   Future<void> load() async {
+    if (username == null && signedIn) username = (await _db.from('profiles').select('username').maybeSingle())?['username'] as String?;
     final h = await _db.from('households').select('id, name').maybeSingle();
     if (h == null) { _clear(); loaded = true; return; }
     final m = await _db.from('members').select('user_id, name, role, access').order('joined_at');
@@ -254,15 +278,24 @@ String cloudError(Object e) {
   if (isOffline(e)) {
     return 'Δεν υπάρχει σύνδεση στο ίντερνετ. Ξαναδοκιμάστε σε λίγο.';
   }
+  if (e is FunctionException) {
+    return switch (e.status) {
+      400 || 401 => 'Το username ή ο κωδικός δεν είναι σωστά.',
+      429 => 'Έγιναν πολλές προσπάθειες. Ξαναδοκιμάστε σε 15 λεπτά, ή συνδεθείτε με το email σας.',
+      _ => 'Η σύνδεση με username δεν λειτουργεί αυτή τη στιγμή. Συνδεθείτε με το email σας.',
+    };
+  }
   final code = e is AuthException ? e.code : e is PostgrestException ? e.message : null;
   return switch (code) {
     'invalid_credentials' => 'Το email ή ο κωδικός δεν είναι σωστά.',
     'email_not_confirmed' => 'Πατήστε πρώτα τον σύνδεσμο στο email που σας στείλαμε.',
     'user_already_exists' || 'email_exists' => 'Υπάρχει ήδη λογαριασμός με αυτό το email. Πατήστε «Σύνδεση».',
-    'weak_password' => 'Ο κωδικός είναι πολύ εύκολος. Γράψτε έναν μεγαλύτερο.',
+    'weak_password' => 'Ο κωδικός είναι πολύ εύκολος. $passwordHint',
     'email_address_invalid' || 'validation_failed' => 'Το email δεν είναι σωστό.',
     'email_address_not_authorized' => 'Δεν μπορεί να σταλεί email σε αυτή τη διεύθυνση ακόμα.',
     'over_email_send_rate_limit' || 'over_request_rate_limit' => 'Έγιναν πολλές προσπάθειες. Ξαναδοκιμάστε σε λίγο.',
+    'same_password' => 'Ο νέος κωδικός είναι ίδιος με τον τωρινό.',
+    'username_taken' => 'Αυτό το username το έχει ήδη άλλος.',
     'bad_code' => 'Ο κωδικός πρόσκλησης δεν ισχύει. Ζητήστε νέον από τον διαχειριστή.',
     'already_member' => 'Είστε ήδη σε μια ομάδα.',
     'too_many_invites' => 'Υπάρχουν ήδη 10 ανοιχτές προσκλήσεις. Ακυρώστε κάποια πρώτα.',
