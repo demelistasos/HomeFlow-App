@@ -183,6 +183,8 @@ class _FamilyPanelState extends State<FamilyPanel> {
     final n = sync.status == SyncStatus.ok ? 0 : sync.waiting, t = sync.lastOk;
     final waits = n == 0 ? '' : n == 1 ? ' Μία αλλαγή περιμένει να σταλεί.' : ' $n αλλαγές περιμένουν να σταλούν.';
     final text = switch (sync.status) {
+      SyncStatus.off when sync.startsAlone => 'Ξεκινάει μόνος του, μόλις ο διαχειριστής ανεβάσει τα οικονομικά της ομάδας. Δεν χρειάζεται να πατήσετε κάτι.',
+      SyncStatus.off when !(cloud.me?.admin ?? false) => 'Αυτή η συσκευή έχει ήδη στοιχεία ή τον σταματήσατε, γι’ αυτό δεν ξεκινάει μόνος του. Με την «Έναρξη» θα δείτε πρώτα τι θα γίνει με όσα έχει.',
       SyncStatus.off => 'Ξεκινήστε τον για να φαίνονται τα ίδια οικονομικά σε όλες τις συσκευές της ομάδας.',
       SyncStatus.ok => 'Όλα είναι ενημερωμένα${t == null ? '' : ' (${pad(t.hour)}:${pad(t.minute)})'}.',
       SyncStatus.working => 'Γίνεται συγχρονισμός…',
@@ -197,7 +199,8 @@ class _FamilyPanelState extends State<FamilyPanel> {
         Text(text, style: TextStyle(color: sync.status == SyncStatus.manyDeletes ? c.exp : c.ink3)),
         const SizedBox(height: 12),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          if (!sync.on) FilledButton(onPressed: busy ? null : () => _startSync(sync), child: Text(busy ? 'Λίγο ακόμα…' : 'Έναρξη σε αυτή τη συσκευή'))
+          if (sync.startsAlone) const SizedBox()
+          else if (!sync.on) FilledButton(onPressed: busy ? null : () => _startSync(sync), child: Text(busy ? 'Λίγο ακόμα…' : 'Έναρξη σε αυτή τη συσκευή'))
           else if (sync.status == SyncStatus.manyDeletes) ...[
             FilledButton(onPressed: busy ? null : () => _do(() async { await sync.undoDeletes(); return null; }), child: const Text('Όχι, να ξανάρθουν')),
             OutlinedButton(onPressed: busy ? null : () => _do(() async { await sync.confirmDeletes(); return null; }), child: const Text('Ναι, να σβηστούν')),

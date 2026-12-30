@@ -98,6 +98,19 @@ Records recordsOf(J data) {
   return out;
 }
 
+/// Καινούργιο αρχείο που δεν έχει πειράξει κανείς. Οι κατηγορίες παίρνουν κάθε φορά άλλα id, γι' αυτό συγκρίνονται χωρίς αυτά.
+bool isUntouched(J data) {
+  String shape(J d) {
+    final s = (d['settings'] as Map?) ?? const {};
+    return canon({
+      ...{for (final e in recordsOf(d).entries) if (!e.key.startsWith('categories/') && !e.key.startsWith('settings/')) e.key: e.value},
+      'categories': [for (final c in listOf(d['categories'])) {...c}..remove('id')],
+      'settings': [s['persons'], s['methods']],
+    });
+  }
+  return shape(data) == shape(normalize(defaultData()));
+}
+
 /// Τι άλλαξε από τη μία στιγμή στην άλλη
 List<Change> changesBetween(Records a, Records b) => [
       for (final e in b.entries) if (a[e.key] != e.value) Change(e.key, a[e.key], e.value),
