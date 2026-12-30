@@ -1,0 +1,261 @@
+// NIKOnomy · «Από Excel»: διαλέγετε το αρχείο, βλέπετε τι λείπει από την εφαρμογή, και μετά «Πέρασμα».
+import 'dart:isolate';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+
+import '../app/errors.dart';
+import '../app/state.dart';
+import '../core/format.dart';
+import '../data/db.dart';
+import '../data/excel_import.dart';
+import '../data/excel_read.dart';
+import '../data/tx.dart';
+import 'bank_dialog.dart';
+import 'forms.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+Future<void> importExcel(BuildContext context, AppState app) async {
+  try {
+    final f = await FilePicker.pickFile(dialogTitle: 'Διαλέξτε το αρχείο Excel', type: FileType.custom, allowedExtensions: ['xls', 'xlsx']);
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    List<XlTable>? tables;
+    String? password;
+    while (tables == null) {
+      try {
+        final p = password;
+        tables = await Isolate.run(() => findTables(readExcel(bytes, password: p)));
+      } on ExcelError catch (e) {
+        if (!e.password || !context.mounted) rethrow;
+        password = await askFilePassword(context, e.message, 'Γράψτε τον κωδικό του αρχείου. Δεν αποθηκεύεται.');
+        if (password == null) return;
+      }
+    }
+    if (tables.isEmpty) throw const ExcelError('Δεν βρέθηκε πίνακας με μήνες. Χρειάζεται μία γραμμή για κάθε κατηγορία και μία στήλη για κάθε μήνα, από Ιανουάριο έως Δεκέμβριο.');
+    if (context.mounted) await showExcelImport(context, app, tables);
+  } catch (e, s) {
+    if (e is! ExcelError) logError(e, s);
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context, animationStyle: motionStyle(context),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Το Excel δεν πέρασε'),
+        content: Text(e is ExcelError ? e.message : 'Κάτι πήγε στραβά και το αρχείο δεν διαβάστηκε. Δεν πέρασε τίποτα.'),
+        actions: [FilledButton(autofocus: true, onPressed: () => Navigator.pop(ctx), child: const Text('Εντάξει'))],
+      ),
+    );
+  }
+}
+
+Future<void> showExcelImport(BuildContext context, AppState app, List<XlTable> tables) => showHfDialog<void>(context, (_) => ExcelImportView(app: app, tables: tables), maxWidth: 820);
+
+class ExcelImportView extends StatefulWidget {
+  const ExcelImportView({super.key, required this.app, required this.tables});
+  final AppState app;
+  final List<XlTable> tables;
+  @override
+  State<ExcelImportView> createState() => _ExcelImportViewState();
+}
+
+class _ExcelImportViewState extends State<ExcelImportView> {
+  AppState get app => widget.app;
+  Db get db => app.db!;
+  late ExcelImport imp = ExcelImport(db, widget.tables.first);
+  XlLine? _shown;
+  bool _touched = false;
+
+  void _do(VoidCallback fn) => setState(() { fn(); _touched = true; });
+
+  Future<void> _apply() async {
+    final open = imp.open.length;
+    if (open > 0 && !await confirmBox(context, open == 1 ? 'Μένει 1 γραμμή χωρίς κατηγορία' : 'Μένουν $open γραμμές χωρίς κατηγορία', body: 'Αυτές δεν θα περάσουν τώρα. Όποτε θέλετε, ανοίξτε ξανά το ίδιο αρχείο: όσα πέρασαν δεν θα μπουν δύο φορές.', ok: 'Πέρασμα των υπολοίπων')) return;
+    if (!mounted) return;
+    final r = imp.apply();
+    app.changed();
+    Navigator.pop(context);
+    app.toast(r.count == 1 ? 'Πέρασε 1 ποσό από το Excel.' : 'Πέρασαν ${r.count} ποσά από το Excel.', undo: () { r.undo(); app.changed(); });
+  }
+
+  Future<void> _close() async {
+    if (_touched && !await confirmBox(context, 'Να κλείσει χωρίς πέρασμα;', body: 'Οι επιλογές που κάνατε δεν θα κρατηθούν.', ok: 'Κλείσιμο')) return;
+    if (mounted) Navigator.pop(context);
+  }
+
+  Future<void> _pick(XlLine l) async {
+    final id = await showHfDialog<String>(context, (ctx) => PickerBox(
+      title: 'Σε ποια κατηγορία πάει το «${l.row.label}»;',
+      children: [
+        CatGrid(cats: db.formCats(l.row.type, l.cat == newCat ? '' : l.cat), sel: l.cat, color: l.row.income ? ctx.hf.inc : ctx.hf.exp, onSelect: (v) => Navigator.pop(ctx, v)),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          smallBtn(ctx, '+ Νέα κατηγορία «${imp.newCatOf(l.row).$1}»', () => Navigator.pop(ctx, newCat)),
+          smallBtn(ctx, 'Να μην περάσει', () => Navigator.pop(ctx, '#skip')),
+        ]),
+      ],
+    ));
+    if (id == null || !mounted) return;
+    _do(() => id == '#skip' ? l.skip = true : imp.setCat(l, id));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    final open = imp.open.toList();
+    final pass = [for (final l in imp.lines) if (l.ready && l.items.any((i) => i.can)) l];
+    final done = [for (final l in imp.lines) if (l.ready && !l.items.any((i) => i.can)) l];
+    final skip = [for (final l in imp.lines) if (l.skip) l];
+    final n = imp.count;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (did, _) { if (!did) _close(); },
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Container(
+          color: c.brandSoft,
+          padding: const EdgeInsets.fromLTRB(20, 12, 10, 12),
+          child: Row(children: [
+            Expanded(child: Text('Από Excel', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: c.ink))),
+            IconButton(tooltip: 'Κλείσιμο', onPressed: _close, icon: const Icon(Icons.close_rounded)),
+          ]),
+        ),
+        Flexible(
+          child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 20), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _summary(context),
+            if (open.isNotEmpty) ...[
+              _title(context, open.length == 1 ? 'Θέλει κατηγορία 1 γραμμή' : 'Θέλουν κατηγορία ${open.length} γραμμές'),
+              for (final l in open) _question(context, l),
+            ],
+            if (pass.isNotEmpty) ...[
+              _title(context, 'Λείπουν από την εφαρμογή'),
+              fHint(context, 'Πατήστε μια γραμμή για να δείτε τους μήνες της ή να αλλάξετε κατηγορία.'),
+              const SizedBox(height: 6),
+              for (final l in pass) _line(context, l),
+            ],
+            if (done.isNotEmpty) ...[
+              _title(context, 'Υπάρχουν ήδη (${done.length})'),
+              for (final l in done) _line(context, l),
+            ],
+            if (skip.isNotEmpty) ...[
+              _title(context, 'Δεν θα περάσουν (${skip.length})'),
+              for (final l in skip) _line(context, l),
+            ],
+          ])),
+        ),
+        Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+          child: Row(children: [
+            Expanded(child: Text([
+              if (imp.total(income: false) > 0) 'Έξοδα ${eur(imp.total(income: false))}',
+              if (imp.total(income: true) > 0) 'Έσοδα ${eur(imp.total(income: true))}',
+              if (n == 0) 'Δεν είναι επιλεγμένο κανένα ποσό',
+            ].join(' · '), style: TextStyle(color: c.ink3))),
+            const SizedBox(width: 10),
+            FilledButton(onPressed: n == 0 ? null : _apply, child: Text(n == 1 ? 'Πέρασμα 1 ποσού' : 'Πέρασμα $n ποσών')),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _title(BuildContext context, String t) => Padding(padding: const EdgeInsets.only(top: 22, bottom: 8), child: Text(t, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: context.hf.ink)));
+
+  Widget _summary(BuildContext context) {
+    final c = context.hf, t = imp.table;
+    final same = imp.lines.expand((l) => l.items).where((i) => i.state == XlState.same).length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('«${t.sheet}» · ${t.year}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+      if (widget.tables.length > 1) ...[
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final x in widget.tables) HfChip('${x.sheet} · γραμμή ${x.rows.first.row}', sel: x == t, small: true, onTap: () => setState(() { imp = ExcelImport(db, x); _shown = null; _touched = false; })),
+        ]),
+      ],
+      const SizedBox(height: 8),
+      Text('Διαβάστηκαν ${t.rows.length} γραμμές. ${same == 0 ? 'Κανένα ποσό δεν υπάρχει ήδη στην εφαρμογή.' : same == 1 ? '1 ποσό υπάρχει ήδη και δεν θα ξαναμπεί.' : '$same ποσά υπάρχουν ήδη και δεν θα ξαναμπούν.'}', style: TextStyle(color: c.ink2, fontSize: 16)),
+      for (final (m, total, rows) in t.mismatches)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('⚠ ${months[m - 1]}: το σύνολο εξόδων στο Excel γράφει ${eur(total)}, αλλά οι γραμμές του βγάζουν ${eur(rows)}. Περνάνε οι γραμμές.', style: TextStyle(color: c.ink2)),
+        ),
+    ]);
+  }
+
+  Widget _question(BuildContext context, XlLine l) {
+    final c = context.hf;
+    return Container(
+      key: ValueKey(l.row.row),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: c.paper2, borderRadius: BorderRadius.circular(18), border: Border.all(color: c.line2)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(l.row.label, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800))),
+          Text('${l.row.income ? '+' : '−'} ${eur(l.row.cells.fold<double>(0, (a, x) => a + x.amount))}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: l.row.income ? c.inc : c.exp)),
+        ]),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final x in db.formCats(l.row.type, '').take(4)) HfChip('${x['icon']} ${x['name']}', sel: false, onTap: () => _do(() => imp.setCat(l, strOf(x['id'])))),
+          HfChip('+ Νέα: ${imp.newCatOf(l.row).$1}', sel: false, onTap: () => _do(() => imp.setCat(l, newCat))),
+          HfChip('Άλλο…', sel: false, onTap: () => _pick(l)),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _line(BuildContext context, XlLine l) {
+    final c = context.hf, on = l.chosen.toList(), open = _shown == l;
+    final icon = l.skip ? '✕' : l.cat == newCat ? (imp.newCatOf(l.row).$2 ?? '📦') : db.catIcon(l.cat);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => setState(() => _shown = open ? null : l),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: Row(children: [
+            SizedBox(width: 34, child: Text(icon, style: const TextStyle(fontSize: 20))),
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(l.row.label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              Text(l.skip ? 'Δεν τη θέλετε' : [imp.catLabel(l), if (l.person.isNotEmpty) l.person, if (l.items.any((i) => i.can)) '${on.length} από ${l.items.length} μήνες'].join(' · '), style: TextStyle(color: c.ink3, fontSize: 14)),
+            ])),
+            if (on.isNotEmpty) Text('${l.row.income ? '+' : '−'} ${eur(on.fold<double>(0, (a, i) => a + i.add))}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: l.row.income ? c.inc : c.exp)),
+            Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: c.ink3),
+          ]),
+        ),
+      ),
+      if (open) Padding(
+        padding: const EdgeInsets.only(left: 38, bottom: 10),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          HfChip(l.skip ? 'Διαλέξτε κατηγορία' : 'Αλλαγή κατηγορίας', sel: false, small: true, onTap: () => _pick(l)),
+          if (!l.skip) for (final i in l.items) _month(context, l, i),
+        ]),
+      ),
+      Divider(height: 1, color: c.line),
+    ]);
+  }
+
+  Widget _month(BuildContext context, XlLine l, XlItem i) {
+    final c = context.hf;
+    final what = switch (i.state) {
+      XlState.same => 'υπάρχει ήδη',
+      XlState.less => 'η εφαρμογή έχει ${eur(i.have)}, λείπουν ${eur(i.add)}',
+      XlState.more => 'η εφαρμογή έχει περισσότερα: ${eur(i.have)}',
+      XlState.negative => 'αρνητικό ποσό, δεν περνάει',
+      XlState.fresh => i.why,
+    };
+    return CheckboxListTile(
+      value: i.on,
+      onChanged: i.can ? (v) => _do(() => i.choice = v == true) : null,
+      controlAffinity: ListTileControlAffinity.leading,
+      contentPadding: EdgeInsets.zero,
+      dense: true,
+      title: Text('${months[i.cell.month - 1]} · ${eur(i.cell.amount)}', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: i.can ? c.ink : c.ink3)),
+      subtitle: what.isEmpty && i.cell.note.isEmpty && !i.cell.asText ? null : Text([
+        if (what.isNotEmpty) what,
+        if (i.cell.asText) 'στο Excel είναι γραμμένο χωρίς «=»',
+        if (i.cell.note.isNotEmpty) i.cell.note,
+      ].join('\n'), style: TextStyle(color: c.ink3, fontSize: 13.5)),
+    );
+  }
+}

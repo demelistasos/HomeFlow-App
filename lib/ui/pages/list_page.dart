@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import '../bank_dialog.dart';
+import '../excel_dialog.dart';
 import '../exports.dart';
 
 import '../../app/state.dart';
@@ -91,6 +92,7 @@ class _ListPageState extends State<ListPage> {
         const Text('Κινήσεις', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
         Wrap(spacing: 8, runSpacing: 8, children: [
           smallBtn(context, '⬇ Από PDF τράπεζας', () => importBankPdf(context, app), primary: true),
+          smallBtn(context, '⬇ Από Excel', () => importExcel(context, app)),
           smallBtn(context, '📄 Μόνο αυτές οι κινήσεις', () => exportTx(app, rows, 'Κινήσεις ${f.month != 0 ? '${months[f.month - 1]} ' : ''}${f.year != 0 ? f.year : ''}', 'NIKOnomy-κινήσεις-$ym.xlsx')),
           smallBtn(context, '📊 Excel', () => exportSummary(app)),
         ]),
