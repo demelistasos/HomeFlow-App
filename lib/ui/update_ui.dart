@@ -113,7 +113,7 @@ class UpdateBar extends StatelessWidget {
   }
 }
 
-/// 5 γρήγορα πατήματα στον αριθμό έκδοσης ανοίγουν ή κλείνουν την «Οικογένεια», όσο δοκιμάζεται.
+/// 5 γρήγορα πατήματα στον αριθμό έκδοσης ανοίγουν ή κλείνουν τα «Μέλη», όσο δοκιμάζεται.
 class FamilySwitch extends StatefulWidget {
   const FamilySwitch({super.key, required this.app, required this.child});
   final AppState app;

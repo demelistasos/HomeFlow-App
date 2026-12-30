@@ -44,7 +44,7 @@ const pages = [
   PageInfo('history', 'Ιστορικό', Icons.show_chart_rounded, 4),
   PageInfo('settings', 'Ρυθμίσεις', Icons.tune_rounded, 1),
 ];
-/// Μπαίνει στο μενού μόνο όσο η συσκευή συγχρονίζεται με την οικογένεια
+/// Μπαίνει στο μενού μόνο όσο η συσκευή συγχρονίζεται με την ομάδα
 const activityPage = PageInfo('activity', 'Δραστηριότητα', Icons.manage_history_rounded, 1);
 
 /// Παράθυρα που ανοίγει η οθόνη (φόρμα κίνησης, υπενθύμιση, αναζήτηση)
@@ -65,7 +65,7 @@ class AppState extends ChangeNotifier {
   /// Αλλάζει όταν ανοίγουν άλλα στοιχεία: μαζί φεύγει κάθε παράθυρο που έδειχνε τα προηγούμενα
   GlobalKey<NavigatorState> navKey = GlobalKey<NavigatorState>();
   UiHooks? hooks;
-  /// Λογαριασμός και οικογένεια (null: δεν έχει ενεργοποιηθεί σε αυτή την έκδοση)
+  /// Λογαριασμός και ομάδα (null: δεν έχει ενεργοποιηθεί σε αυτή την έκδοση)
   Cloud? get cloud => _cloud;
   Cloud? _cloud;
   set cloud(Cloud? c) { _cloud?.removeListener(follow); _cloud = c?..addListener(follow); follow(); }
@@ -338,7 +338,7 @@ class AppState extends ChangeNotifier {
   }
 
   /// Εκκαθάριση: η συσκευή αδειάζει και ξαναφαίνεται η πρώτη οθόνη. Πρώτα κρατιέται αντίγραφο, και χωρίς αυτό δεν σβήνεται τίποτα.
-  /// Αφορά μόνο αυτή τη συσκευή: τα δεδομένα της οικογένειας στη βάση δεν αλλάζουν. Επιστρέφει μήνυμα λάθους ή null.
+  /// Αφορά μόνο αυτή τη συσκευή: τα δεδομένα της ομάδας στη βάση δεν αλλάζουν. Επιστρέφει μήνυμα λάθους ή null.
   Future<String?> resetAll() async {
     if (db == null) return null;
     await persist();
@@ -349,7 +349,7 @@ class AppState extends ChangeNotifier {
       debugPrint('reset: $e');
       return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
     }
-    sync?.stop(); // πριν αδειάσει κάτι, αλλιώς θα έμοιαζε με διαγραφή για όλη την οικογένεια
+    sync?.stop(); // πριν αδειάσει κάτι, αλλιώς θα έμοιαζε με διαγραφή για όλη την ομάδα
     final old = db;
     db = null; // από εδώ και πέρα καμία αποθήκευση δεν ξαναγράφει τα παλιά
     try {
@@ -394,7 +394,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> replaceData(Map<String, dynamic> raw, String name) async {
-    sync?.stop(note: true); // αλλιώς θα άλλαζαν τα δεδομένα όλης της οικογένειας
+    sync?.stop(note: true); // αλλιώς θα άλλαζαν τα δεδομένα όλης της ομάδας
     if (db != null) { storage.keepBeforeReplace(); } else { storage.keepDamaged(); }
     final d = Db(normalize(raw));
     d.generateRecurring();
@@ -476,9 +476,9 @@ class AppState extends ChangeNotifier {
   void monthNext() { month++; if (month > 12) { month = 1; year++; } notifyListeners(); }
   void monthToday() { year = now.year; month = now.month; notifyListeners(); }
 
-  // ---------- οικογένεια ----------
+  // ---------- ομάδα ----------
   static const _familyKey = 'family';
-  /// Αν έχει λογαριασμούς αυτή η συσκευή (σύνδεση στο άνοιγμα και «Οικογένεια»): με --dart-define=CLOUD=true,
+  /// Αν έχει λογαριασμούς αυτή η συσκευή (σύνδεση στο άνοιγμα και «Μέλη»): με --dart-define=CLOUD=true,
   /// ή με 5 πατήματα στον αριθμό έκδοσης, που τους ανοίγουν και τους κλείνουν παντού.
   bool get familyOn => storage.cfg(_familyKey) as bool? ?? cloudEnabled;
 
@@ -494,7 +494,7 @@ class AppState extends ChangeNotifier {
       // αλλιώς όποιος κρατάει τη συσκευή θα άνοιγε τα στοιχεία του χωρίς κωδικό
       toast('Για να κλείσουν, συνδεθείτε με τον λογαριασμό που έχει τα στοιχεία αυτής της συσκευής.');
     } else if ((sync?.on ?? false) && cloud!.hasSession) {
-      toast('Διακόψτε πρώτα τον συγχρονισμό, από την καρτέλα «Οικογένεια».');
+      toast('Διακόψτε πρώτα τον συγχρονισμό, από την καρτέλα «Μέλη».');
     } else {
       storage.setCfg(_familyKey, false);
       final c = cloud, s = sync;
@@ -510,7 +510,7 @@ class AppState extends ChangeNotifier {
   // ---------- πρόσωπα ----------
   /// Όσα έγραψε ο χρήστης στη λίστα (χωρίς τα μέλη με λογαριασμό)
   List<String> get savedPersons => [for (final p in (db?.settings['persons'] as List?) ?? const []) strOf(p)];
-  /// Μέλος της οικογένειας → το όνομά του στις κινήσεις
+  /// Μέλος της ομάδας → το όνομά του στις κινήσεις
   Map<String, String> get memberPersons {
     final c = cloud;
     return c == null ? const {} : memberNames(c.people.names, savedPersons, {for (final e in ((db?.settings['memberPersons'] as Map?) ?? const {}).entries) '${e.key}': strOf(e.value)});
@@ -522,7 +522,7 @@ class AppState extends ChangeNotifier {
   List<String> get persons => allPersons(memberPersons, savedPersons);
   /// Εγώ, όπως φαίνομαι στις κινήσεις ('' χωρίς λογαριασμό)
   String get myPerson => memberPersons[cloud?.people.me] ?? '';
-  /// Στην οικογένεια κάθε μέλος περνάει τα δικά του, και μόνο ο διαχειριστής διαλέγει «Ποιος». Χωρίς λογαριασμό διαλέγει όποιος την έχει.
+  /// Στην ομάδα κάθε μέλος περνάει τα δικά του, και μόνο ο διαχειριστής διαλέγει «Ποιος». Χωρίς λογαριασμό διαλέγει όποιος την έχει.
   bool get picksPerson => myPerson.isEmpty || cloud!.people.admin;
 
   /// Το όνομα στον χαιρετισμό: ό,τι έγραψε ο χρήστης, αλλιώς το δικό μου, αλλιώς το πρώτο πρόσωπο

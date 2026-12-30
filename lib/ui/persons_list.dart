@@ -3,6 +3,23 @@ import 'package:flutter/material.dart';
 
 import '../app/state.dart';
 import '../data/tx.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+/// Η καρτέλα «Μέλη» όσο δεν υπάρχει ομάδα: μόνο ονόματα
+class PersonsPanel extends StatelessWidget {
+  const PersonsPanel({super.key, required this.app});
+  final AppState app;
+  @override
+  Widget build(BuildContext context) => Panel(
+        title: '👥 Ονόματα στις κινήσεις',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Οι επιλογές στο «Ποιος» κάθε κίνησης.', style: TextStyle(color: context.hf.ink3)),
+          const SizedBox(height: 12),
+          PersonsList(app: app),
+        ]),
+      );
+}
 
 class PersonsList extends StatefulWidget {
   const PersonsList({super.key, required this.app, this.canEdit = true});

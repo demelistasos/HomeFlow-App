@@ -1,5 +1,5 @@
-// NIKOnomy · Λογαριασμός και οικογένεια (Supabase)
-// Σύνδεση, δημιουργία οικογένειας, προσκλήσεις, μέλη. Οι κανόνες για το ποιος βλέπει τι
+// NIKOnomy · Λογαριασμός και ομάδα (Supabase)
+// Σύνδεση, δημιουργία ομάδας, προσκλήσεις, μέλη. Οι κανόνες για το ποιος βλέπει τι
 // είναι στη βάση (supabase/migrations), όχι εδώ: η εφαρμογή απλώς ρωτάει.
 import 'dart:async';
 import 'dart:convert';
@@ -67,7 +67,7 @@ class Cloud extends ChangeNotifier {
   String? familyId, familyName;
   List<Member> members = [];
   List<Invite> invites = [];
-  /// Έχει διαβαστεί η οικογένεια (αλλιώς δεν ξέρουμε αν υπάρχει)
+  /// Έχει διαβαστεί η ομάδα (αλλιώς δεν ξέρουμε αν υπάρχει)
   bool loaded = false;
   /// Ο λογαριασμός φτιάχτηκε και περιμένει το πάτημα στο email
   bool waitsForEmail = false;
@@ -135,7 +135,7 @@ class Cloud extends ChangeNotifier {
 
   Future<String?> signOut() => _try(() async { await _db.auth.signOut(scope: SignOutScope.local); return null; });
 
-  // ---------- οικογένεια ----------
+  // ---------- ομάδα ----------
   Future<void> load() async {
     final h = await _db.from('households').select('id, name').maybeSingle();
     if (h == null) { _clear(); loaded = true; return; }
@@ -247,7 +247,7 @@ String cloudError(Object e) {
     'email_address_not_authorized' => 'Δεν μπορεί να σταλεί email σε αυτή τη διεύθυνση ακόμα.',
     'over_email_send_rate_limit' || 'over_request_rate_limit' => 'Έγιναν πολλές προσπάθειες. Ξαναδοκιμάστε σε λίγο.',
     'bad_code' => 'Ο κωδικός πρόσκλησης δεν ισχύει. Ζητήστε νέον από τον διαχειριστή.',
-    'already_member' => 'Είστε ήδη σε μια οικογένεια.',
+    'already_member' => 'Είστε ήδη σε μια ομάδα.',
     'too_many_invites' => 'Υπάρχουν ήδη 10 ανοιχτές προσκλήσεις. Ακυρώστε κάποια πρώτα.',
     _ => 'Κάτι δεν πήγε καλά. Ξαναδοκιμάστε σε λίγο.',
   };

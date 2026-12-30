@@ -1,4 +1,4 @@
-// HomeFlow · Ρυθμίσεις (εμφάνιση και πρόσωπα, PIN, κατηγορίες, τα δεδομένα μου, έκδοση)
+// HomeFlow · Ρυθμίσεις (εμφάνιση, PIN, μέλη, κατηγορίες, τα δεδομένα μου, έκδοση)
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -34,8 +34,8 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final cloud = app.cloud;
     final items = [
-      const TabItem('general', 'Εμφάνιση & πρόσωπα', icon: '🎨'),
-      if (cloud != null) const TabItem('family', 'Οικογένεια', icon: '👪'),
+      const TabItem('general', 'Εμφάνιση', icon: '🎨'),
+      const TabItem('family', 'Μέλη', icon: '👥'),
       const TabItem('exp', 'Κατηγορίες εξόδων', icon: '📂'),
       const TabItem('inc', 'Κατηγορίες εσόδων', icon: '💶'),
       const TabItem('data', 'Τα δεδομένα μου', icon: '💾'),
@@ -49,7 +49,7 @@ class SettingsPage extends StatelessWidget {
       ...switch (cur) {
         'data' => _data(context),
         'version' => _version(context),
-        'family' => [FamilyPanel(app: app, cloud: cloud!)],
+        'family' => [if (cloud != null) FamilyPanel(app: app, cloud: cloud) else PersonsPanel(app: app)],
         'exp' => [CategoriesPanel(app: app, type: 'expense')],
         'inc' => [CategoriesPanel(app: app, type: 'income')],
         _ => _general(context),
@@ -111,15 +111,6 @@ class SettingsPage extends StatelessWidget {
               app.toast(v.trim().isNotEmpty ? 'Προσφώνηση: «${v.trim()}».' : 'Χαιρετισμός χωρίς όνομα.');
             },
           ),
-        ]),
-      ),
-      Panel(
-        title: '👪 Πρόσωπα',
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(app.memberPersons.isEmpty ? 'Οι επιλογές στο «Ποιος» κάθε κίνησης.' : 'Τα πρόσωπα και οι λογαριασμοί της οικογένειας είναι μαζί, σε μία λίστα.', style: TextStyle(color: c.ink3)),
-          const SizedBox(height: 12),
-          if (app.memberPersons.isNotEmpty) OutlinedButton(onPressed: () => app.setTab('settings', 'family'), child: const Text('Άνοιγμα της λίστας'))
-          else PersonsList(app: app),
         ]),
       ),
       Panel(
@@ -538,7 +529,7 @@ class SettingsPage extends StatelessWidget {
                 line('<b>Αδειάζουν:</b> ${n == 1 ? 'η 1 κίνηση' : 'οι $n κινήσεις'}, οι κατηγορίες, όλες οι ενότητες${hasPin ? ', οι ρυθμίσεις και το PIN' : ' και οι ρυθμίσεις'}.'),
                 line('<b>Μένουν:</b> αντίγραφο με όσα έχετε τώρα, τα παλιότερα αντίγραφα, τα συνημμένα και οι μηνιαίες συνόψεις. Αν αλλάξετε γνώμη, τα ξαναφέρνετε από την πρώτη οθόνη ή από τις Ρυθμίσεις.'),
                 if (app.sync?.on ?? false)
-                  line('<b>Η οικογένεια δεν επηρεάζεται.</b> Αδειάζει μόνο αυτή η συσκευή και σταματάει εδώ ο συγχρονισμός. Οι άλλες συσκευές συνεχίζουν κανονικά.'),
+                  line('<b>Η ομάδα δεν επηρεάζεται.</b> Αδειάζει μόνο αυτή η συσκευή και σταματάει εδώ ο συγχρονισμός. Οι άλλες συσκευές συνεχίζουν κανονικά.'),
                 if (hasPin) const SizedBox(height: 8),
                 if (hasPin)
                   TextField(controller: ctl, autofocus: true, obscureText: true, maxLength: 4, keyboardType: TextInputType.number, onSubmitted: (_) => ok(),
