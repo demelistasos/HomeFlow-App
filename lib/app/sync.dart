@@ -72,6 +72,7 @@ class Sync extends ChangeNotifier {
   _Saved? _st;
   Records? _base;
   bool _busy = false, _again = false, _allowDeletes = false, _disposed = false;
+  Future<void> _current = Future.value();
   Timer? _tick, _soon;
   File get _file => File('${app.storage.configDir}${Platform.pathSeparator}sync.json');
 
@@ -152,12 +153,13 @@ class Sync extends ChangeNotifier {
   }
 
   // ---------- πολλές διαγραφές μαζί ----------
-  Future<void> confirmDeletes() { _allowDeletes = true; return run(); }
+  Future<void> confirmDeletes() { _allowDeletes = true; return now(); }
   Future<void> undoDeletes() async {
-    if (_st == null || _busy) return;
+    await _idle();
+    if (_st == null) return;
     if (!_absorb(const [], refused: {for (final c in _pending()) if (c.after == null) c.key: null})) return;
     await _saveAll();
-    await run();
+    await now();
   }
 
   // ---------- τα νέα για τον admin ----------
@@ -295,10 +297,19 @@ class Sync extends ChangeNotifier {
   }
 
   // ---------- ο κύκλος: παίρνω, στέλνω, ξαναπαίρνω ----------
+  /// Συγχρονισμός που ζήτησε ο χρήστης: αν τρέχει ήδη ένας, τον περιμένει και ξεκινάει καινούργιο.
+  Future<void> now() async { await _idle(); await run(); }
+
+  Future<void> _idle() async { while (_busy) { await _current; } }
+
   Future<void> run() async {
     if (_disposed || !on || app.db == null) return;
     if (_busy) { _again = true; return; }
     _busy = true;
+    await (_current = _run());
+  }
+
+  Future<void> _run() async {
     _again = false;
     _soon?.cancel();
     final st = _st!;

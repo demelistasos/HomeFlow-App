@@ -267,4 +267,64 @@ void main() {
     expect(find.text('Οικογένεια'), findsNothing);
     expect(find.text('Μέγεθος γραμμάτων'), findsOneWidget);
   });
+
+  testWidgets('πρόσωπα: ένα ένα χωρίς κόμματα, και «Ποιος» μόνο για τον διαχειριστή', (t) async {
+    final (app, fake) = await open(t, const Size(400, 1000), cloud: false);
+    Future<void> tap(Finder f) async { await Scrollable.ensureVisible(t.element(f), alignment: 0.5); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
+    app.savePersons(['Νίκος']);
+    app.go('settings', tab: 'general');
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.widgetWithText(TextField, 'Νέο όνομα'), 200, scrollable: find.byType(Scrollable).first);
+    await t.enterText(find.widgetWithText(TextField, 'Νέο όνομα'), 'Ελένη');
+    await tap(find.text('Προσθήκη'));
+    await shot(t, 'persons-settings');
+    expect(app.savedPersons, ['Νίκος', 'Ελένη']);
+    await tap(find.byTooltip('Αφαίρεση: Νίκος'));
+    expect(app.savedPersons, ['Ελένη']);
+    app.hooks!.openTx('expense');
+    await t.pumpAndSettle();
+    expect(find.descendant(of: find.byType(TxForm), matching: find.textContaining('Ποιος')), findsOneWidget); // χωρίς λογαριασμούς διαλέγει όποιος την έχει
+    app.navKey.currentState!.pop();
+    await t.pumpAndSettle();
+
+    // μέλος που δεν είναι διαχειριστής: στο όνομά του, χωρίς επιλογή
+    fake.on = true;
+    fake.members = [const Member(userId: 'u2', name: 'Μπαμπάς', admin: true, seesAll: true), Member(userId: fake.userId!, name: 'Μαρία', admin: false, seesAll: true)];
+    app.cloud = fake;
+    expect((app.picksPerson, app.myPerson), (false, 'Μαρία'));
+    app.hooks!.openTx('expense');
+    await t.pumpAndSettle();
+    expect(find.descendant(of: find.byType(TxForm), matching: find.textContaining('Ποιος')), findsNothing);
+    expect(t.widget<TxForm>(find.byType(TxForm)).draft.person, 'Μαρία');
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('5 πατήματα στον αριθμό έκδοσης ανοίγουν και κλείνουν την «Οικογένεια» σε αυτή τη συσκευή', (t) async {
+    final (app, _) = await open(t, const Size(1280, 860), cloud: false);
+    Future<void> taps(int n) async {
+      app.go('settings', tab: 'version');
+      await t.pumpAndSettle();
+      for (var i = 0; i < n; i++) { await t.tap(find.textContaining('NIKOnomy έκδοση')); }
+      await t.pump(const Duration(milliseconds: 500));
+    }
+    await taps(4);
+    expect(app.familyOn, isFalse);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
+    await taps(5);
+    expect(app.familyOn, isTrue);
+    expect(app.sync!.on, isFalse); // δεν ξεκινάει συγχρονισμό
+    expect(File('${app.storage.configDir}/config.json').readAsStringSync(), contains('"family": true')); // μένει και μετά από επανεκκίνηση
+    app.go('settings', tab: 'family');
+    await t.pumpAndSettle();
+    expect(find.text('Δημιουργία λογαριασμού'), findsOneWidget);
+    await taps(5);
+    expect((app.familyOn, app.cloud, app.sync), (false, null, null));
+    expect(find.text('Οικογένεια'), findsNothing);
+    // το κλείσιμο της σύνδεσης περνάει και από αληθινό isolate
+    for (var i = 0; i < 5; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(seconds: 1));
+    }
+    expect(t.takeException(), isNull);
+  });
 }

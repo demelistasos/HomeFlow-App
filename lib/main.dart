@@ -31,7 +31,7 @@ Future<void> main(List<String> args) async {
   final storage = await Storage.open();
   installErrorLog(storage.configDir);
   final app = AppState(storage);
-  if (cloudEnabled) app.cloud = Cloud(storage);
+  if (app.familyOn) app.cloud = Cloud(storage);
   await app.init();
   if (app.cloud case final cloud?) (app.sync = Sync(app, cloud)).start();
   runApp(HomeFlowApp(app: app, opening: true));

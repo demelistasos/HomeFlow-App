@@ -15,6 +15,7 @@ import '../../data/reminders.dart';
 import '../../data/storage.dart';
 import '../forms3.dart';
 import '../notice_panel.dart';
+import '../persons_list.dart';
 import '../theme.dart';
 import '../exports.dart';
 import '../files.dart';
@@ -115,17 +116,10 @@ class SettingsPage extends StatelessWidget {
       Panel(
         title: '👪 Πρόσωπα',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(app.memberPersons.isEmpty ? 'Οι επιλογές στο πεδίο «Για ποιον» της καταχώρησης. Χωρίστε με κόμμα.' : 'Τα πρόσωπα και οι λογαριασμοί της οικογένειας είναι μαζί, σε μία λίστα.', style: TextStyle(color: c.ink3)),
-          const SizedBox(height: 8),
+          Text(app.memberPersons.isEmpty ? 'Οι επιλογές στο «Ποιος» κάθε κίνησης.' : 'Τα πρόσωπα και οι λογαριασμοί της οικογένειας είναι μαζί, σε μία λίστα.', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 12),
           if (app.memberPersons.isNotEmpty) OutlinedButton(onPressed: () => app.setTab('settings', 'family'), child: const Text('Άνοιγμα της λίστας'))
-          else SaveField(
-            value: [for (final p in (app.db!.settings['persons'] as List?) ?? const []) strOf(p)].join(', '),
-            onSave: (v) {
-              app.db!.settings['persons'] = v.split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
-              app.changed();
-              app.toast('Τα πρόσωπα αποθηκεύτηκαν.');
-            },
-          ),
+          else PersonsList(app: app),
         ]),
       ),
       Panel(

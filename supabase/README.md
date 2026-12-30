@@ -11,7 +11,7 @@ supabase test db
 CLOUD_LOCAL_KEY=<PUBLISHABLE_KEY> flutter test test/cloud_local_test.dart
 ```
 
-Η εφαρμογή δείχνει τους λογαριασμούς μόνο με `flutter run --dart-define=CLOUD=true`, μέχρι να δοκιμαστούν με το κανονικό project.
+Οι λογαριασμοί είναι κλειστοί, όσο δοκιμάζονται. Ανοίγουν σε μία συσκευή με 5 γρήγορα πατήματα στον αριθμό έκδοσης (Ρυθμίσεις → Έκδοση), ή σε όλο το build με `--dart-define=CLOUD=true`.
 
 ## Συγχρονισμός (`lib/app/sync.dart`)
 

@@ -401,6 +401,34 @@ class AppState extends ChangeNotifier {
   void monthNext() { month++; if (month > 12) { month = 1; year++; } notifyListeners(); }
   void monthToday() { year = now.year; month = now.month; notifyListeners(); }
 
+  // ---------- οικογένεια ----------
+  static const _familyKey = 'family';
+  /// Αν φαίνεται η «Οικογένεια» σε αυτή τη συσκευή: με --dart-define=CLOUD=true, ή με 5 πατήματα στον αριθμό έκδοσης
+  bool get familyOn => cloudEnabled || storage.cfg(_familyKey) == true;
+
+  /// Ανοίγει ή κλείνει την «Οικογένεια». Δεν ανεβάζει τίποτα: ο συγχρονισμός ξεκινάει μόνο από το κουμπί του.
+  void switchFamily() {
+    if (cloud == null) {
+      storage.setCfg(_familyKey, true);
+      final c = cloud = Cloud(storage);
+      (sync = Sync(this, c)).start();
+      toast('Η «Οικογένεια» άνοιξε στις Ρυθμίσεις.');
+    } else if (cloudEnabled) {
+      toast('Σε αυτή την έκδοση η «Οικογένεια» είναι πάντα ανοιχτή.');
+    } else if (sync?.on ?? false) {
+      toast('Διακόψτε πρώτα τον συγχρονισμό, από την καρτέλα «Οικογένεια».');
+    } else {
+      storage.setCfg(_familyKey, null);
+      final c = cloud, s = sync;
+      cloud = null;
+      sync = null;
+      // αφού φύγει η καρτέλα που τα ακούει
+      WidgetsBinding.instance.addPostFrameCallback((_) { s?.dispose(); c?.dispose(); });
+      toast('Η «Οικογένεια» έκλεισε σε αυτή τη συσκευή.');
+    }
+    notifyListeners();
+  }
+
   // ---------- πρόσωπα ----------
   /// Όσα έγραψε ο χρήστης στη λίστα (χωρίς τα μέλη με λογαριασμό)
   List<String> get savedPersons => [for (final p in (db?.settings['persons'] as List?) ?? const []) strOf(p)];
@@ -409,10 +437,13 @@ class AppState extends ChangeNotifier {
     final c = cloud;
     return c == null ? const {} : memberNames(c.people.names, savedPersons, {for (final e in ((db?.settings['memberPersons'] as Map?) ?? const {}).entries) '${e.key}': strOf(e.value)});
   }
-  /// Για ποιον μπορεί να είναι μια κίνηση
+  void savePersons(List<String> l) { db!.settings['persons'] = l; changed(); }
+  /// Οι επιλογές στο «Ποιος» μιας κίνησης
   List<String> get persons => allPersons(memberPersons, savedPersons);
   /// Εγώ, όπως φαίνομαι στις κινήσεις ('' χωρίς λογαριασμό)
   String get myPerson => memberPersons[cloud?.people.me] ?? '';
+  /// Στην οικογένεια κάθε μέλος περνάει τα δικά του, και μόνο ο διαχειριστής διαλέγει «Ποιος». Χωρίς λογαριασμό διαλέγει όποιος την έχει.
+  bool get picksPerson => myPerson.isEmpty || cloud!.people.admin;
 
   /// Το όνομα στον χαιρετισμό: ό,τι έγραψε ο χρήστης, αλλιώς το δικό μου, αλλιώς το πρώτο πρόσωπο
   String get callMe {
