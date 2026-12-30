@@ -69,13 +69,13 @@ class Cloud extends ChangeNotifier {
 
   static const _namesKey = 'familyNames';
   /// Ποιος είμαι και τα ονόματα των μελών. Χωρίς ίντερνετ, όπως ήταν την τελευταία φορά.
-  ({String? me, Map<String, String> names}) get people {
-    if (members.isNotEmpty) return (me: userId, names: {for (final m in members) m.userId: m.name});
+  ({String? me, bool admin, Map<String, String> names}) get people {
+    if (members.isNotEmpty) return (me: userId, admin: me?.admin ?? false, names: {for (final m in members) m.userId: m.name});
     final c = storage.cfg(_namesKey);
-    return c is! Map || !hasSession ? (me: null, names: const {}) : (me: c['me'] as String?, names: (c['names'] as Map).cast<String, String>());
+    return c is! Map || !hasSession ? (me: null, admin: false, names: const {}) : (me: c['me'] as String?, admin: c['admin'] == true, names: (c['names'] as Map).cast<String, String>());
   }
   void _keepNames() {
-    final p = people, now = members.isEmpty ? null : {'me': p.me, 'names': p.names};
+    final p = people, now = members.isEmpty ? null : {'me': p.me, 'admin': p.admin, 'names': p.names};
     if (jsonEncode(storage.cfg(_namesKey)) != jsonEncode(now)) storage.setCfg(_namesKey, now);
   }
 

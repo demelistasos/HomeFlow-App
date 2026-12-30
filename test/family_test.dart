@@ -268,6 +268,37 @@ void main() {
     expect(find.text('Μέγεθος γραμμάτων'), findsOneWidget);
   });
 
+  testWidgets('πρόσωπα: ένα ένα χωρίς κόμματα, και «Ποιος» μόνο για τον διαχειριστή', (t) async {
+    final (app, fake) = await open(t, const Size(400, 1000), cloud: false);
+    Future<void> tap(Finder f) async { await Scrollable.ensureVisible(t.element(f), alignment: 0.5); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
+    app.savePersons(['Νίκος']);
+    app.go('settings', tab: 'general');
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.widgetWithText(TextField, 'Νέο όνομα'), 200, scrollable: find.byType(Scrollable).first);
+    await t.enterText(find.widgetWithText(TextField, 'Νέο όνομα'), 'Ελένη');
+    await tap(find.text('Προσθήκη'));
+    await shot(t, 'persons-settings');
+    expect(app.savedPersons, ['Νίκος', 'Ελένη']);
+    await tap(find.byTooltip('Αφαίρεση: Νίκος'));
+    expect(app.savedPersons, ['Ελένη']);
+    app.hooks!.openTx('expense');
+    await t.pumpAndSettle();
+    expect(find.descendant(of: find.byType(TxForm), matching: find.textContaining('Ποιος')), findsOneWidget); // χωρίς λογαριασμούς διαλέγει όποιος την έχει
+    app.navKey.currentState!.pop();
+    await t.pumpAndSettle();
+
+    // μέλος που δεν είναι διαχειριστής: στο όνομά του, χωρίς επιλογή
+    fake.on = true;
+    fake.members = [const Member(userId: 'u2', name: 'Μπαμπάς', admin: true, seesAll: true), Member(userId: fake.userId!, name: 'Μαρία', admin: false, seesAll: true)];
+    app.cloud = fake;
+    expect((app.picksPerson, app.myPerson), (false, 'Μαρία'));
+    app.hooks!.openTx('expense');
+    await t.pumpAndSettle();
+    expect(find.descendant(of: find.byType(TxForm), matching: find.textContaining('Ποιος')), findsNothing);
+    expect(t.widget<TxForm>(find.byType(TxForm)).draft.person, 'Μαρία');
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('5 πατήματα στον αριθμό έκδοσης ανοίγουν και κλείνουν την «Οικογένεια» σε αυτή τη συσκευή', (t) async {
     final (app, _) = await open(t, const Size(1280, 860), cloud: false);
     Future<void> taps(int n) async {

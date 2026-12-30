@@ -437,10 +437,13 @@ class AppState extends ChangeNotifier {
     final c = cloud;
     return c == null ? const {} : memberNames(c.people.names, savedPersons, {for (final e in ((db?.settings['memberPersons'] as Map?) ?? const {}).entries) '${e.key}': strOf(e.value)});
   }
-  /// Για ποιον μπορεί να είναι μια κίνηση
+  void savePersons(List<String> l) { db!.settings['persons'] = l; changed(); }
+  /// Οι επιλογές στο «Ποιος» μιας κίνησης
   List<String> get persons => allPersons(memberPersons, savedPersons);
   /// Εγώ, όπως φαίνομαι στις κινήσεις ('' χωρίς λογαριασμό)
   String get myPerson => memberPersons[cloud?.people.me] ?? '';
+  /// Στην οικογένεια κάθε μέλος περνάει τα δικά του, και μόνο ο διαχειριστής διαλέγει «Ποιος». Χωρίς λογαριασμό διαλέγει όποιος την έχει.
+  bool get picksPerson => myPerson.isEmpty || cloud!.people.admin;
 
   /// Το όνομα στον χαιρετισμό: ό,τι έγραψε ο χρήστης, αλλιώς το δικό μου, αλλιώς το πρώτο πρόσωπο
   String get callMe {

@@ -182,7 +182,7 @@ class YearPage extends StatelessWidget {
     return Panel(
       title: '👪 Ανά πρόσωπο $year',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Από το πεδίο «Για ποιον» κάθε κίνησης. Όσες δεν έχουν πρόσωπο εμφανίζονται ως «Κοινά».', style: TextStyle(color: c.ink3, fontSize: 14)),
+        Text('Από το πεδίο «Ποιος» κάθε κίνησης. Όσες δεν έχουν πρόσωπο εμφανίζονται ως «Κοινά».', style: TextStyle(color: c.ink3, fontSize: 14)),
         const SizedBox(height: 8),
         HfTable(
           headers: const ['Πρόσωπο', 'Έσοδα', 'Έξοδα', 'Διαφορά', 'Κύρια κατηγορία εξόδων'],

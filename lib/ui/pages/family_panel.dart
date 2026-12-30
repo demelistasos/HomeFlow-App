@@ -6,7 +6,7 @@ import '../../app/cloud.dart';
 import '../../app/state.dart';
 import '../../app/sync.dart';
 import '../../core/format.dart';
-import '../../data/tx.dart';
+import '../persons_list.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -22,7 +22,7 @@ class FamilyPanel extends StatefulWidget {
 
 class _FamilyPanelState extends State<FamilyPanel> {
   Cloud get cloud => widget.cloud;
-  final email = TextEditingController(), pass = TextEditingController(), myName = TextEditingController(), family = TextEditingController(), person = TextEditingController(), code = TextEditingController();
+  final email = TextEditingController(), pass = TextEditingController(), myName = TextEditingController(), family = TextEditingController(), code = TextEditingController();
   bool newAccount = true, joining = false, inviteAll = false, busy = false;
   String? msg, lastCode;
 
@@ -34,7 +34,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
 
   @override
   void dispose() {
-    for (final c in [email, pass, myName, family, person, code]) { c.dispose(); }
+    for (final c in [email, pass, myName, family, code]) { c.dispose(); }
     super.dispose();
   }
 
@@ -225,15 +225,6 @@ class _FamilyPanelState extends State<FamilyPanel> {
 
   // ---------- πρόσωπα: με λογαριασμό και χωρίς ----------
   AppState get app => widget.app;
-  void _savePersons(List<String> l) { app.db!.settings['persons'] = l; app.changed(); setState(() {}); }
-
-  void _addPerson() {
-    final n = person.text.trim().replaceAll(',', ' ');
-    if (n.isEmpty) return;
-    if (app.persons.any((p) => normS(p) == normS(n))) { app.toast('Το όνομα «$n» υπάρχει ήδη.'); return; }
-    person.clear();
-    _savePersons([...app.savedPersons, n]);
-  }
 
   /// Με ποιο όνομα φαίνεται το μέλος στις κινήσεις
   Future<void> _pickName(Member m) async {
@@ -255,7 +246,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
     if (!await _ask('Αφαίρεση μέλους', 'Ο λογαριασμός «${m.name}» δεν θα βλέπει πια την οικογένεια. Όσα έχει περάσει μένουν, και το όνομα μένει στα πρόσωπα χωρίς λογαριασμό.', 'Αφαίρεση')) return;
     final name = app.memberPersons[m.userId] ?? m.name;
     if (!await _do(() => cloud.remove(m)) || app.savedPersons.contains(name)) return;
-    _savePersons([...app.savedPersons, name]);
+    app.savePersons([...app.savedPersons, name]);
   }
 
   Widget _members(Hf c) {
@@ -264,7 +255,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
     return Panel(
       title: '👪 ${cloud.familyName}',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('Αυτά τα ονόματα διαλέγετε στο «Για ποιον» κάθε κίνησης. Σε νέο έσοδο ή έξοδο μπαίνει μόνο του το δικό σας.', style: TextStyle(color: c.ink3)),
+        Text(iAmAdmin ? 'Κάθε μέλος περνάει τα δικά του έσοδα και έξοδα. Εσείς μπορείτε να διαλέξετε και άλλον στο «Ποιος».' : 'Ό,τι περνάτε γράφεται στο όνομά σας. Άλλο όνομα στο «Ποιος» βάζει μόνο ο διαχειριστής.', style: TextStyle(color: c.ink3)),
         const SizedBox(height: 8),
         _message(c),
         for (final m in cloud.members)
@@ -301,22 +292,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
           const SizedBox(height: 4),
           Text('Π.χ. παιδιά ή παππούδες, για έσοδα και έξοδα που τους αφορούν.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final p in others)
-              Chip(label: Text(p), deleteButtonTooltipMessage: 'Αφαίρεση: $p', onDeleted: !iAmAdmin ? null : () {
-                final was = app.savedPersons;
-                _savePersons([for (final x in was) if (x != p) x]);
-                app.toast('Το όνομα «$p» βγήκε από τις επιλογές. Όσες κινήσεις το έχουν μένουν όπως είναι.', undo: () => _savePersons(was));
-              }),
-          ]),
-        ],
-        if (iAmAdmin) ...[
-          const SizedBox(height: 10),
-          _box(Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Expanded(child: _field(person, 'Νέο όνομα', max: 40, onDone: _addPerson)),
-            const SizedBox(width: 8),
-            Padding(padding: const EdgeInsets.only(top: 6), child: OutlinedButton(onPressed: _addPerson, child: const Text('Προσθήκη'))),
-          ])),
+          PersonsList(app: app, canEdit: iAmAdmin),
         ],
       ]),
     );
