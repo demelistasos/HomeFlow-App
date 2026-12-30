@@ -153,34 +153,118 @@ class CatGrid extends StatelessWidget {
   }
 }
 
-/// Επιλογή λογαριασμού (accPicker)
-class AccPicker extends StatelessWidget {
+/// Επιλογή λογαριασμού: όλοι φαίνονται αμέσως αν είναι λίγοι, αλλιώς τα μετρητά και όσοι χρησιμοποιούνται πιο συχνά.
+class AccPicker extends StatefulWidget {
   const AccPicker({super.key, required this.db, required this.type, required this.sel, required this.onSelect});
   final Db db;
   final String type, sel;
   final ValueChanged<String> onSelect;
   @override
+  State<AccPicker> createState() => _AccPickerState();
+}
+
+class _AccPickerState extends State<AccPicker> {
+  bool all = false;
+  @override
   Widget build(BuildContext context) {
-    final all = db.payAccounts();
-    if (all.isEmpty) return const SizedBox.shrink();
+    final db = widget.db, sel = widget.sel, isExp = widget.type == 'expense';
+    final accs = db.payAccounts();
+    if (accs.isEmpty) return const SizedBox.shrink();
     final top = db.topAccounts(sel);
+    final rest = accs.where((a) => !top.contains(a)).toList();
     final cur = db.accById(sel);
-    final others = all.where((a) => !top.contains(a)).toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _label(context, type == 'expense' ? '💳 Λογαριασμός πληρωμής' : '🏦 Λογαριασμός είσπραξης'),
+      _label(context, isExp ? '💳 Από ποιον λογαριασμό;' : '🏦 Σε ποιον λογαριασμό;'),
+      LayoutBuilder(builder: (ctx, bc) {
+        final cols = bc.maxWidth >= 560 ? 3 : bc.maxWidth >= 300 ? 2 : 1;
+        final w = (bc.maxWidth - (cols - 1) * 8) / cols;
+        return Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final a in [...top, if (all) ...rest])
+            SizedBox(width: w, child: AccTile(acc: a, sel: a['id'] == sel, color: isExp ? context.hf.exp : context.hf.inc, onTap: () => widget.onSelect(strOf(a['id'])))),
+        ]);
+      }),
+      const SizedBox(height: 8),
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        HfChip('Χωρίς λογαριασμό', sel: sel.isEmpty, onTap: () => onSelect('')),
-        for (final a in top) HfChip(db.accLabel(a), sel: a['id'] == sel, onTap: () => onSelect(strOf(a['id']))),
-        if (others.isNotEmpty)
-          PopupMenuButton<String>(
-            tooltip: 'Άλλος λογαριασμός',
-            onSelected: onSelect,
-            itemBuilder: (_) => [for (final a in others) PopupMenuItem(value: strOf(a['id']), child: Text('${db.accLabel(a)}${truthy(a['owner']) ? ' (${a['owner']})' : ''}'))],
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: Text(top.isEmpty ? 'Διαλέξτε λογαριασμό… ▾' : 'Άλλος λογαριασμός… ▾', style: TextStyle(color: context.hf.brand, fontWeight: FontWeight.w700))),
-          ),
+        HfChip('Χωρίς λογαριασμό', small: true, sel: sel.isEmpty, onTap: () => widget.onSelect('')),
+        if (rest.isNotEmpty) TextButton(onPressed: () => setState(() => all = !all), child: Text(all ? '▴ Μόνο οι συχνοί' : '＋ Άλλοι λογαριασμοί (${rest.length})')),
       ]),
       if (cur != null) _hint(context, 'Τρέχον υπόλοιπο: ${eur(db.accBalanceAt(cur)?.balance ?? 0)}'),
     ]);
+  }
+}
+
+/// Χρώμα για το σήμα του λογαριασμού: των γνωστών τραπεζών μοιάζει με το δικό τους, αλλιώς σταθερό ανά όνομα
+Color accColor(J a) {
+  if (a['kind'] == 'cash') return const Color(0xFF15803D);
+  final n = normS('${a['bank']} ${a['name']}');
+  for (final (k, v) in const [
+    ('εθνικ', 0xFF00747A), ('nbg', 0xFF00747A), ('πειραι', 0xFFB45309), ('piraeus', 0xFFB45309), ('alpha', 0xFF11366B), ('αλφα', 0xFF11366B),
+    ('eurobank', 0xFFC8102E), ('revolut', 0xFF1F2937), ('n26', 0xFF0F766E), ('paypal', 0xFF1D4ED8), ('viva', 0xFF1E40AF), ('wise', 0xFF3F6212),
+  ]) {
+    if (n.contains(k)) return Color(v);
+  }
+  final own = normS(truthy(a['bank']) ? a['bank'] : a['name']);
+  return const [Color(0xFF4F46E5), Color(0xFF0E7490), Color(0xFFBE185D), Color(0xFF7C3AED), Color(0xFFC2410C), Color(0xFF475569)][own.runes.fold<int>(0, (h, r) => (h * 31 + r) % 9973) % 6];
+}
+
+/// Ένας λογαριασμός στη φόρμα: χρωματιστό σήμα, όνομα, τράπεζα και κάτοχος
+class AccTile extends StatelessWidget {
+  const AccTile({super.key, required this.acc, required this.sel, required this.color, required this.onTap});
+  final J acc;
+  final bool sel;
+  final Color color;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    final bank = strOf(acc['bank']), name = strOf(acc['name']);
+    final title = name.isNotEmpty ? name : bank;
+    final sub = [if (name.isNotEmpty && bank.isNotEmpty) bank, if (truthy(acc['owner'])) strOf(acc['owner'])].join(' · ');
+    final mark = bank.isNotEmpty ? bank : name;
+    return Semantics(
+      button: true,
+      selected: sel,
+      child: Material(
+        color: sel ? color.withValues(alpha: c.dark ? .32 : .14) : c.soft,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: sel ? color : c.line2, width: sel ? 2 : 1)),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 60),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+              child: Row(children: [
+                ExcludeSemantics(
+                  child: Stack(clipBehavior: Clip.none, children: [
+                    Container(
+                      width: 34, height: 34, alignment: Alignment.center,
+                      decoration: BoxDecoration(color: accColor(acc), borderRadius: BorderRadius.circular(11)),
+                      child: acc['kind'] == 'cash' || mark.isEmpty
+                          ? const Icon(Icons.payments_rounded, size: 20, color: Colors.white)
+                          : Text(mark.characters.first.toUpperCase(), textScaler: TextScaler.noScaling, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
+                    ),
+                    // το ✓ πάνω στο σήμα, για να μη στενεύει το όνομα
+                    if (sel)
+                      Positioned(
+                        right: -6, bottom: -6,
+                        child: Container(decoration: BoxDecoration(color: c.paper.withValues(alpha: 1), shape: BoxShape.circle), child: Icon(Icons.check_circle_rounded, size: 19, color: color)),
+                      ),
+                  ]),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: 1.2, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: c.ink)),
+                    if (sub.isNotEmpty) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: sel ? c.ink2 : c.ink3)),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
@@ -464,6 +548,8 @@ class _TxFormState extends State<TxForm> {
         ]),
         _hint(context, 'Αν αφορά δύο μήνες, εξοφλούνται και οι δύο. Αν περιλαμβάνει και ποσό για παλιά οφειλή, διαλέξτε το πρώτο.'),
       ],
+      // ---------- λογαριασμός: ψηλά, γιατί χρειάζεται σχεδόν σε κάθε κίνηση ----------
+      AccPicker(db: db, type: f.type, sel: f.accountId, onSelect: (v) => setState(() { _setAcc(v); f.accTouched = true; })),
       // ---------- σημείωση ----------
       const SizedBox(height: 16),
       TextField(
@@ -478,7 +564,7 @@ class _TxFormState extends State<TxForm> {
             for (final n in notes.take(4)) HfChip(n, small: true, sel: n == noteCtl.text.trim(), onTap: () => setState(() => noteCtl.text = noteCtl.text.trim() == n ? '' : n)),
           ]),
         ),
-      // ---------- πότε, λογαριασμός, ποιος, πώς, έγγραφο: πάντα φανερά (όχι πίσω από «Αλλαγή») ----------
+      // ---------- πότε, ποιος, πώς, έγγραφο: πάντα φανερά (όχι πίσω από «Αλλαγή») ----------
       ...[
         _label(context, '📅 Ημερομηνία'),
         Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -490,7 +576,6 @@ class _TxFormState extends State<TxForm> {
           }),
         ]),
         if (!f.dayKnown) _hint(context, 'Από το Excel: ξέρουμε μόνο τον μήνα (${months[int.parse(f.date.substring(5, 7)) - 1]}).'),
-        AccPicker(db: db, type: f.type, sel: f.accountId, onSelect: (v) => setState(() { _setAcc(v); f.accTouched = true; })),
         if (persons.isNotEmpty) ...[
           _label(context, '👤 Ποιος'),
           Wrap(spacing: 8, runSpacing: 8, children: [for (final p in ['', ...persons]) HfChip(p.isEmpty ? 'Κοινό' : p, sel: f.person == p, onTap: () => setState(() => f.person = p))]),

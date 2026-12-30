@@ -40,6 +40,7 @@ void main() {
 
   void addAcc(AppState app, String id, String kind, String name) => app.db!.accounts.add({
         'id': id, 'bank': '', 'name': name, 'owner': '', 'currency': 'EUR', 'kind': kind, 'archived': false, 'order': 0, 'history': <dynamic>[], 'moves': <dynamic>[]});
+  bool accSel(WidgetTester t, String name) => t.widget<AccTile>(find.widgetWithText(AccTile, name)).sel;
   bool sel(WidgetTester t, String label, int i) => t.widgetList<HfChip>(find.widgetWithText(HfChip, label)).elementAt(i).sel;
 
   testWidgets('όλες οι σελίδες ανοίγουν αμέσως μετά το «από την αρχή»', (t) async {
@@ -66,9 +67,10 @@ void main() {
     await t.pump(const Duration(seconds: 1));
 
     Future<void> tap(String s) async {
-      await t.ensureVisible(find.widgetWithText(HfChip, s));
+      final w = find.byWidgetPredicate((x) => x is HfChip && x.label == s || x is AccTile && x.acc['name'] == s);
+      await t.ensureVisible(w);
       await t.pump();
-      await t.tap(find.widgetWithText(HfChip, s));
+      await t.tap(w);
       await t.pump();
     }
     await tap('Πορτοφόλι');
@@ -76,9 +78,9 @@ void main() {
     await tap('Τρεχούμενος');
     expect(sel(t, 'Μετρητά', 0), isFalse);
     await tap('Μετρητά');
-    expect(sel(t, 'Πορτοφόλι', 0), isTrue);
+    expect(accSel(t, 'Πορτοφόλι'), isTrue);
     await tap('Κάρτα');
-    expect(sel(t, 'Πορτοφόλι', 0), isFalse);
+    expect(accSel(t, 'Πορτοφόλι'), isFalse);
     expect(sel(t, 'Χωρίς λογαριασμό', 0), isTrue);
     await tap('Τρεχούμενος');
     expect(sel(t, 'Κάρτα', 0), isTrue, reason: 'ο άλλος τρόπος πληρωμής δεν πειράζεται');

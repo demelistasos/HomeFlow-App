@@ -4,6 +4,7 @@ import '../core/format.dart';
 import 'db.dart';
 import 'help.dart';
 import 'model.dart';
+import 'phase4.dart' show stableSorted;
 
 const accKindsPay = ['current', 'cash', 'deposit', 'other'];
 
@@ -166,22 +167,27 @@ extension TxLogic on Db {
 
   List<J> payAccounts() => accounts.where((a) => a['archived'] != true && a['currency'] == 'EUR' && accKindsPay.contains(a['kind'])).toList();
 
+  /// Πόσες φορές χρησιμοποιήθηκε κάθε λογαριασμός τον τελευταίο χρόνο
   Map<String, int> accUsage() {
+    final since = shiftDay(todayStr(), -365);
     final u = <String, int>{};
-    for (final t in transactions) { if (truthy(t['accountId'])) u[strOf(t['accountId'])] = (u[strOf(t['accountId'])] ?? 0) + 1; }
+    for (final t in transactions) {
+      if (truthy(t['accountId']) && !lt(strOf(t['date']), since)) u[strOf(t['accountId'])] = (u[strOf(t['accountId'])] ?? 0) + 1;
+    }
     return u;
   }
 
-  /// Οι λογαριασμοί που φαίνονται πρώτοι στη φόρμα: τα μετρητά και οι 5 πιο συχνοί
-  List<J> topAccounts(String? sel) {
-    final all = payAccounts();
-    final u = accUsage();
-    final cash = all.where((a) => a['kind'] == 'cash').toList();
-    final sorted = [...all]..sort((x, y) {
-        final d = (u[y['id']] ?? 0) - (u[x['id']] ?? 0);
-        return d != 0 ? d : numOf(x['order']).compareTo(numOf(y['order']));
-      });
-    final top = [...cash.take(1), ...sorted.where((a) => (u[a['id']] ?? 0) > 0 && (cash.isEmpty || a != cash.first)).take(5)];
+  /// Οι λογαριασμοί που φαίνονται αμέσως στη φόρμα. Ως [max]: όλοι, με τη σειρά του χρήστη.
+  /// Περισσότεροι: τα μετρητά και οι πιο συχνοί του τελευταίου χρόνου. Τα μετρητά πάντα πρώτα, και ο επιλεγμένος πάντα μέσα.
+  List<J> topAccounts(String? sel, [int max = 6]) {
+    final all = stableSorted(payAccounts(), (x, y) => numOf(x['order']).compareTo(numOf(y['order'])));
+    final cash = all.where((a) => a['kind'] == 'cash').take(1).toList();
+    var rest = all.where((a) => !cash.contains(a)).toList();
+    if (all.length > max) {
+      final u = accUsage();
+      rest = stableSorted(rest, (x, y) => (u[y['id']] ?? 0) - (u[x['id']] ?? 0)).take(max - cash.length).toList();
+    }
+    final top = [...cash, ...rest];
     final cur = accById(sel);
     if (cur != null && !top.contains(cur)) top.add(cur);
     return top;
