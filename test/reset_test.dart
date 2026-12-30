@@ -11,6 +11,7 @@ import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/main.dart';
 import 'package:homeflow/ui/pages/settings_page.dart';
 import 'package:homeflow/ui/pages/start_screens.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   setUpAll(() async {
@@ -68,7 +69,7 @@ void main() {
     expect(app.db, isNull);
     expect(File(s.dataFile).existsSync(), isFalse);
     expect(s.listResets(), isEmpty);
-    expect([for (final f in Directory(s.dataDir).listSync(recursive: true).whereType<File>()) f.path.split('/').last]..sort(), ['άλλο.txt', 'δικό μου.txt']..sort());
+    expect([for (final f in Directory(s.dataDir).listSync(recursive: true).whereType<File>()) p.basename(f.path)]..sort(), ['άλλο.txt', 'δικό μου.txt']..sort());
     expect((mine.existsSync(), other.existsSync()), (true, true));
     await app.startFresh();
     expect(app.db!.transactions, isEmpty);
