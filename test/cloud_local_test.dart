@@ -93,6 +93,25 @@ void main() {
     await a3.restore();
     expect(a3.hasSession, isFalse);
     a3.dispose();
+    // διαγραφή: μόνο με τον κωδικό, ο admin πρώτα την ομάδα
+    expect(await b.join((await a.invite(seesAll: true)).code!, 'Μαμά'), isNull);
+    expect(await b.deleteAccount('lathos-kodikos'), contains('δεν είναι σωστός'));
+    expect(await b.deleteFamily('Allos-12345678'), isNotNull);
+    expect(await a.deleteAccount('Dokimi-12345'), contains('πρώτα την ομάδα'));
+    expect(await b.deleteAccount('Allos-12345678'), isNull);
+    expect(await b.signOut(), isNull);
+    expect((b.signedIn, b.hasSession), (false, false));
+    expect(await b.signIn('mum$run@example.com', 'Allos-12345678'), contains('δεν είναι σωστά'));
+    expect(await b.signIn('mama.$run', 'Allos-12345678'), contains('δεν είναι σωστά'));
+    await a.refresh();
+    expect(a.members.map((m) => m.name), ['Μπαμπάς']);
+    expect(await a.deleteFamily('Dokimi-12345'), isNull);
+    expect((a.familyId, a.loaded, a.signedIn), (null, true, true));
+    expect(await a.createFamily('Νέα', 'Μπαμπάς'), isNull);
+    expect(await a.deleteFamily('Dokimi-12345'), isNull);
+    expect(await a.deleteAccount('Dokimi-12345'), isNull);
+    expect(await a.signOut(), isNull);
+    expect(await b.signUp('mum$run@example.com', '', 'Dokimi-12345'), isNull); // το email ελευθερώθηκε
     for (final c in [a, a2, b]) { c.dispose(); }
   });
 

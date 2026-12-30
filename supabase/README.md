@@ -3,6 +3,7 @@
 - `migrations/`: πίνακες και κανόνες. Περνούν στο project NIKOnomy με τη σειρά τους (ποια έχουν περάσει: `supabase migration list`).
 - `tests/access_test.sql`: ποιος βλέπει και αλλάζει τι.
 - `functions/login/`: σύνδεση με username. Μόνο αυτή ξέρει ποιο email έχει ένα username, και ανεβαίνει με `verify_jwt = false`. Δοκιμές: `node --test supabase/functions/login/handler_test.ts`.
+- Διαγραφή: `delete_account` (ο καθένας τον δικό του, όσα πέρασε μένουν στην ομάδα) και `delete_household` (μόνο ο admin, σβήνει οριστικά ομάδα, εγγραφές και ιστορικό). Θέλουν σύνδεση με κωδικό τα τελευταία 5 λεπτά.
 
 Τοπικά, με Docker και [Supabase CLI](https://supabase.com/docs/guides/local-development):
 

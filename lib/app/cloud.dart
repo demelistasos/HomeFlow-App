@@ -147,16 +147,36 @@ class Cloud extends ChangeNotifier {
 
   Future<String?> setUsername(String name) => _try(() async { username = '${await _db.rpc<dynamic>('set_username', params: {'p_name': name})}'; return null; });
 
+  Future<bool> _checkPassword(String password) async {
+    try {
+      await _db.auth.signInWithPassword(email: email!, password: password);
+      return true;
+    } on AuthException catch (e) {
+      if (e.code == 'invalid_credentials') return false;
+      rethrow;
+    }
+  }
+
   /// Ζητάει πρώτα τον τωρινό: ένα ξεκλείδωτο κινητό δεν φτάνει για να αλλάξει ο κωδικός. Οι άλλες συσκευές αποσυνδέονται.
   Future<String?> changePassword(String now, String next) => _try(() async {
-        try {
-          await _db.auth.signInWithPassword(email: email!, password: now);
-        } on AuthException catch (e) {
-          if (e.code == 'invalid_credentials') return 'Ο τωρινός κωδικός δεν είναι σωστός.';
-          rethrow;
-        }
+        if (!await _checkPassword(now)) return 'Ο τωρινός κωδικός δεν είναι σωστός.';
         await _db.auth.updateUser(UserAttributes(password: next));
         await _db.auth.signOut(scope: SignOutScope.others);
+        return null;
+      });
+
+  /// Διαγράφει τον λογαριασμό από τη βάση. Δεν αναιρείται. Η αποσύνδεση γίνεται μετά, από το AppState.deleteAccount.
+  Future<String?> deleteAccount(String password) => _try(() async {
+        if (!await _checkPassword(password)) return 'Ο κωδικός δεν είναι σωστός.';
+        await _db.rpc<dynamic>('delete_account');
+        return null;
+      });
+
+  /// Μόνο ο admin: σβήνει από τη βάση την ομάδα και ό,τι έχει ανέβει. Δεν αναιρείται. Οι συσκευές κρατούν όσα έχουν.
+  Future<String?> deleteFamily(String password) => _try(() async {
+        if (!await _checkPassword(password)) return 'Ο κωδικός δεν είναι σωστός.';
+        await _db.rpc<dynamic>('delete_household');
+        await load();
         return null;
       });
 
@@ -297,6 +317,7 @@ String cloudError(Object e) {
     'same_password' => 'Ο νέος κωδικός είναι ίδιος με τον τωρινό.',
     'username_taken' => 'Αυτό το username το έχει ήδη άλλος.',
     'bad_code' => 'Ο κωδικός πρόσκλησης δεν ισχύει. Ζητήστε νέον από τον διαχειριστή.',
+    'delete_group_first' => 'Είστε διαχειριστής ομάδας. Διαγράψτε πρώτα την ομάδα.',
     'already_member' => 'Είστε ήδη σε μια ομάδα.',
     'too_many_invites' => 'Υπάρχουν ήδη 10 ανοιχτές προσκλήσεις. Ακυρώστε κάποια πρώτα.',
     _ => 'Κάτι δεν πήγε καλά. Ξαναδοκιμάστε σε λίγο.',

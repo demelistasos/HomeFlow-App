@@ -9,7 +9,9 @@ import '../../core/credentials.dart';
 import '../../core/format.dart';
 import '../../data/db.dart';
 import '../../data/phase4.dart';
+import '../../data/storage.dart';
 import '../../data/tx.dart';
+import '../exports.dart';
 import '../persons_list.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -136,6 +138,52 @@ class _FamilyPanelState extends State<FamilyPanel> {
     if (ok ?? false) app.toast('Ο κωδικός άλλαξε. Οι άλλες συσκευές σας θα ζητήσουν ξανά σύνδεση.');
   }
 
+  Future<void> _deleteAccount() async {
+    final own = app.storage.profile != null, group = cloud.familyId != null;
+    await showDialog<bool>(
+      context: context, animationStyle: motionStyle(context),
+      builder: (_) => _DeleteDialog(
+        title: 'Διαγραφή λογαριασμού',
+        lines: [
+          'Σβήνονται το email, το username και ο κωδικός σας. <b>Δεν αναιρείται.</b>',
+          if (group) 'Όσα έχετε περάσει <b>μένουν στην ομάδα</b>, με το όνομά σας στη «Δραστηριότητα».',
+          if (own) 'Σβήνονται και όσα έχει αυτή η συσκευή για τον λογαριασμό σας. Αν θέλετε να τα κρατήσετε, ακυρώστε και πατήστε πρώτα «Αποθήκευση αντιγράφου» (Ρυθμίσεις → Τα δεδομένα μου).',
+          if (!own) 'Όσα έχει αυτή η συσκευή μένουν. Για να τα ξανανοίξετε θα χρειαστεί νέος λογαριασμός.${isDesktop ? ' Αντίγραφα σε cloud ή USB μένουν ό,τι κι αν διαλέξετε.' : ''}',
+        ],
+        wipe: own ? null : 'Να σβηστούν οριστικά και όσα έχει αυτή η συσκευή, με τα αντίγραφα και τα συνημμένα',
+        ok: 'Διαγραφή λογαριασμού',
+        run: (password, wipe) => app.deleteAccount(password, wipe: wipe),
+      ),
+    );
+  }
+
+  Future<void> _deleteFamily() async {
+    final sync = app.sync, name = cloud.familyName ?? '', others = cloud.members.length - 1;
+    final here = sync != null && sync.on && sync.status == SyncStatus.ok;
+    final done = await showDialog<bool>(
+      context: context, animationStyle: motionStyle(context),
+      builder: (_) => _DeleteDialog(
+        title: 'Διαγραφή ομάδας',
+        lines: [
+          'Σβήνονται από τον διακομιστή <b>όλα τα οικονομικά της ομάδας</b>, η «Δραστηριότητα» και οι προσκλήσεις. <b>Δεν αναιρείται.</b>',
+          if (others > 0) '${others == 1 ? 'Το άλλο μέλος χάνει' : 'Τα άλλα $others μέλη χάνουν'} την πρόσβαση. Ό,τι έχει ήδη κατέβει στις συσκευές τους μένει εκεί.',
+          here
+              ? 'Σε αυτή τη συσκευή τα οικονομικά μένουν όπως τα βλέπετε. Για σιγουριά κρατήστε πρώτα και ένα αντίγραφο.'
+              : '<b>Προσοχή:</b> αυτή η συσκευή δεν είναι συγχρονισμένη, άρα μπορεί να μην έχει όσα ανέβηκαν. Συγχρονίστε πρώτα, αν θέλετε να τα κρατήσετε.',
+        ],
+        copy: () => exportCopy(app),
+        name: name,
+        ok: 'Διαγραφή ομάδας',
+        run: (password, _) async {
+          final err = await cloud.deleteFamily(password);
+          if (err == null) app.sync?.stop();
+          return err;
+        },
+      ),
+    );
+    if (done ?? false) app.toast('Η ομάδα διαγράφηκε.');
+  }
+
   Widget _account(Hf c) => Panel(
         title: 'Ο λογαριασμός μου',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -146,6 +194,12 @@ class _FamilyPanelState extends State<FamilyPanel> {
             OutlinedButton(onPressed: busy ? null : _rename, child: const Text('Αλλαγή username')),
             OutlinedButton(onPressed: busy ? null : _password, child: const Text('Αλλαγή κωδικού')),
           ]),
+          const SizedBox(height: 14),
+          if (cloud.me?.admin ?? false) ...[
+            TextButton(onPressed: busy ? null : _deleteFamily, style: TextButton.styleFrom(foregroundColor: c.exp), child: const Text('Διαγραφή ομάδας και όλων των δεδομένων…')),
+            Text('Για να διαγράψετε και τον λογαριασμό σας, διαγράψτε πρώτα την ομάδα.', style: TextStyle(color: c.ink3)),
+          ] else if (cloud.loaded)
+            TextButton(onPressed: busy ? null : _deleteAccount, style: TextButton.styleFrom(foregroundColor: c.exp), child: const Text('Διαγραφή λογαριασμού…')),
         ]),
       );
 
@@ -546,4 +600,72 @@ class _PasswordDialogState extends State<_PasswordDialog> {
           FilledButton(onPressed: busy ? null : _ok, child: Text(busy ? 'Λίγο ακόμα…' : 'Αποθήκευση')),
         ],
       );
+}
+
+/// Διαγραφή που δεν αναιρείται: εξήγηση, κωδικός και, για την ομάδα, το όνομά της
+class _DeleteDialog extends StatefulWidget {
+  const _DeleteDialog({required this.title, required this.lines, required this.ok, required this.run, this.name, this.wipe, this.copy});
+  final String title, ok;
+  final List<String> lines;
+  final String? name, wipe;
+  final VoidCallback? copy;
+  final Future<String?> Function(String password, bool wipe) run;
+  @override
+  State<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends State<_DeleteDialog> {
+  final password = TextEditingController(), name = TextEditingController();
+  bool busy = false, wipe = false;
+  String? error;
+  @override
+  void dispose() { password.dispose(); name.dispose(); super.dispose(); }
+
+  Future<void> _ok() async {
+    if (busy) return;
+    final e = widget.name != null && name.text.trim() != widget.name!.trim() ? 'Γράψτε το όνομα της ομάδας όπως φαίνεται.' : password.text.isEmpty ? 'Γράψτε τον κωδικό σας.' : null;
+    if (e != null) { setState(() => error = e); return; }
+    setState(() { busy = true; error = null; });
+    final r = await widget.run(password.text, wipe);
+    if (!mounted) return;
+    if (r == null) { Navigator.pop(context, true); return; }
+    setState(() { busy = false; error = r; });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    return PopScope(
+      canPop: !busy,
+      child: AlertDialog(
+        title: Text(widget.title),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final l in widget.lines) Padding(padding: const EdgeInsets.only(bottom: 10), child: BoldText(l)),
+              if (widget.copy case final copy?) Align(alignment: Alignment.centerLeft, child: OutlinedButton(onPressed: busy ? null : copy, child: const GText('💾 Αποθήκευση αντιγράφου…'))),
+              if (widget.wipe case final text?)
+                CheckboxListTile(
+                  value: wipe, onChanged: busy ? null : (v) => setState(() => wipe = v ?? false), contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading, title: Text(text),
+                ),
+              const SizedBox(height: 10),
+              if (widget.name case final n?)
+                Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(controller: name, autocorrect: false, decoration: InputDecoration(labelText: 'Γράψτε το όνομα της ομάδας', hintText: n))),
+              TextField(
+                controller: password, obscureText: true, enableSuggestions: false, autocorrect: false, maxLength: 72, autofillHints: const [AutofillHints.password],
+                decoration: const InputDecoration(labelText: 'Ο κωδικός σας', counterText: ''), onSubmitted: (_) => _ok(),
+              ),
+              if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700))),
+            ]),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Ακύρωση')),
+          FilledButton(onPressed: busy ? null : _ok, style: FilledButton.styleFrom(backgroundColor: c.exp), child: Text(busy ? 'Λίγο ακόμα…' : widget.ok)),
+        ],
+      ),
+    );
+  }
 }
