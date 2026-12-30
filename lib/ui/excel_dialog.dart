@@ -10,6 +10,7 @@ import '../core/format.dart';
 import '../data/db.dart';
 import '../data/excel_import.dart';
 import '../data/excel_read.dart';
+import '../data/excel_table.dart';
 import '../data/tx.dart';
 import 'bank_dialog.dart';
 import 'forms.dart';
@@ -33,7 +34,7 @@ Future<void> importExcel(BuildContext context, AppState app) async {
         if (password == null) return;
       }
     }
-    if (tables.isEmpty) throw const ExcelError('Δεν βρέθηκε πίνακας με μήνες. Χρειάζεται μία γραμμή για κάθε κατηγορία και μία στήλη για κάθε μήνα, από Ιανουάριο έως Δεκέμβριο.');
+    if (tables.isEmpty) throw const ExcelError('Δεν βρέθηκε κανένα ποσό σε αυτό το αρχείο.');
     if (context.mounted) await showExcelImport(context, app, tables);
   } catch (e, s) {
     if (e is! ExcelError) logError(e, s);
@@ -64,6 +65,7 @@ class _ExcelImportViewState extends State<ExcelImportView> {
   Db get db => app.db!;
   late ExcelImport imp = ExcelImport(db, widget.tables.first);
   XlLine? _shown;
+  late bool _columns = widget.tables.first.rows.isEmpty;
   bool _touched = false;
 
   void _do(VoidCallback fn) => setState(() { fn(); _touched = true; });
@@ -83,9 +85,27 @@ class _ExcelImportViewState extends State<ExcelImportView> {
     if (mounted) Navigator.pop(context);
   }
 
+  void _use(XlTable t) => setState(() { imp = ExcelImport(db, t); _shown = null; _touched = false; });
+  void _spec(XlSpec x) => _use(readList(imp.table.sheet, x));
+
+  Future<void> _pickTable() async {
+    final i = await showHfDialog<int>(context, (ctx) => PickerBox(
+      title: 'Από ποιο φύλλο;',
+      children: [
+        for (final (k, x) in widget.tables.indexed)
+          RowItem(
+            icon: '📄', title: Text(x.sheet.name),
+            sub: [x.spec == null ? 'πίνακας με μήνες' : 'λίστα', x.rows.take(3).map((r) => r.label).where((l) => l.isNotEmpty).join(', ')].where((s) => s.isNotEmpty).join(' · '),
+            onTap: () => Navigator.pop(ctx, k),
+          ),
+      ],
+    ), maxWidth: 560);
+    if (i != null && mounted) { _use(widget.tables[i]); _columns = imp.table.rows.isEmpty; }
+  }
+
   Future<void> _pick(XlLine l) async {
     final id = await showHfDialog<String>(context, (ctx) => PickerBox(
-      title: 'Σε ποια κατηγορία πάει το «${l.row.label}»;',
+      title: 'Σε ποια κατηγορία ${l.row.label.isEmpty ? 'πάνε' : 'πάει το «${l.row.label}»'};',
       children: [
         CatGrid(cats: db.formCats(l.row.type, l.cat == newCat ? '' : l.cat), sel: l.cat, color: l.row.income ? ctx.hf.inc : ctx.hf.exp, onSelect: (v) => Navigator.pop(ctx, v)),
         const SizedBox(height: 12),
@@ -124,11 +144,12 @@ class _ExcelImportViewState extends State<ExcelImportView> {
             _summary(context),
             if (open.isNotEmpty) ...[
               _title(context, open.length == 1 ? 'Θέλει κατηγορία 1 γραμμή' : 'Θέλουν κατηγορία ${open.length} γραμμές'),
+              if (open.length > 2) _forAll(context, open),
               for (final l in open) _question(context, l),
             ],
             if (pass.isNotEmpty) ...[
               _title(context, 'Λείπουν από την εφαρμογή'),
-              fHint(context, 'Πατήστε μια γραμμή για να δείτε τους μήνες της ή να αλλάξετε κατηγορία.'),
+              fHint(context, 'Πατήστε μια γραμμή για να δείτε τα ποσά της ή να αλλάξετε κατηγορία.'),
               const SizedBox(height: 6),
               for (final l in pass) _line(context, l),
             ],
@@ -163,17 +184,23 @@ class _ExcelImportViewState extends State<ExcelImportView> {
 
   Widget _summary(BuildContext context) {
     final c = context.hf, t = imp.table;
+    final n = t.rows.fold(0, (a, r) => a + r.cells.length);
     final same = imp.lines.expand((l) => l.items).where((i) => i.state == XlState.same).length;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('«${t.sheet}» · ${t.year}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+      Text('«${t.sheet.name}»${t.spec == null ? ' · ${t.year}' : ''}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
       if (widget.tables.length > 1) ...[
         const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final x in widget.tables) HfChip('${x.sheet} · γραμμή ${x.rows.first.row}', sel: x == t, small: true, onTap: () => setState(() { imp = ExcelImport(db, x); _shown = null; _touched = false; })),
-        ]),
+        smallBtn(context, 'Άλλο φύλλο…', _pickTable),
       ],
+      if (t.spec case final x?) _list(context, t, x),
       const SizedBox(height: 8),
-      Text('Διαβάστηκαν ${t.rows.length} γραμμές. ${same == 0 ? 'Κανένα ποσό δεν υπάρχει ήδη στην εφαρμογή.' : same == 1 ? '1 ποσό υπάρχει ήδη και δεν θα ξαναμπεί.' : '$same ποσά υπάρχουν ήδη και δεν θα ξαναμπούν.'}', style: TextStyle(color: c.ink2, fontSize: 16)),
+      if (n == 0) Text('Δεν διαβάστηκε κανένα ποσό. Δείξτε παραπάνω ποια στήλη είναι τι.', style: TextStyle(color: c.ink2, fontSize: 16))
+      else Text('${n == 1 ? 'Διαβάστηκε 1 ποσό' : 'Διαβάστηκαν $n ποσά'}. ${same == 0 ? 'Κανένα ποσό δεν υπάρχει ήδη στην εφαρμογή.' : same == 1 ? '1 ποσό υπάρχει ήδη και δεν θα ξαναμπεί.' : '$same ποσά υπάρχουν ήδη και δεν θα ξαναμπούν.'}', style: TextStyle(color: c.ink2, fontSize: 16)),
+      if (t.skipped > 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('⚠ ${t.skipped == 1 ? '1 γραμμή έχει ποσό χωρίς ημερομηνία και δεν περνάει' : '${t.skipped} γραμμές έχουν ποσό χωρίς ημερομηνία και δεν περνάνε'}.', style: TextStyle(color: c.ink2)),
+        ),
       for (final (m, total, rows) in t.mismatches)
         Padding(
           padding: const EdgeInsets.only(top: 6),
@@ -182,16 +209,77 @@ class _ExcelImportViewState extends State<ExcelImportView> {
     ]);
   }
 
+  /// Μόνο σε λίστα: τι είναι τα ποσά, ποιου μήνα, και ποια στήλη είναι τι
+  Widget _list(BuildContext context, XlTable t, XlSpec x) {
+    final s = t.sheet;
+    Widget dd<T>(T value, List<(T, String)> items, ValueChanged<T> on) => DropdownButton<T>(
+          value: value, isExpanded: true,
+          items: [for (final (v, l) in items) DropdownMenuItem(value: v, child: Text(l, overflow: TextOverflow.ellipsis))],
+          onChanged: (v) { if (v != null) on(v); },
+        );
+    // «B: Ποσό», με ό,τι γράφει πρώτα η στήλη
+    String col(int c) {
+      final from = x.first > 0 ? x.first - 1 : 0;
+      final v = [for (var r = from; r < s.rows && r < from + 20; r++) s.text(r, c)].where((v) => v.isNotEmpty).firstOrNull ?? '';
+      return '${c < 26 ? '' : String.fromCharCode(64 + c ~/ 26)}${String.fromCharCode(65 + c % 26)}${v.isEmpty ? '' : ': $v'}';
+    }
+    final y = int.parse(x.ym.substring(0, 4)), m = int.parse(x.ym.substring(5, 7));
+    Widget field(String label, Widget child) => Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Row(children: [SizedBox(width: 130, child: Text(label, style: TextStyle(color: context.hf.ink2))), Expanded(child: child)]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        if (x.needsKind) for (final (k, l) in const [(XlKind.expense, 'Είναι έξοδα'), (XlKind.income, 'Είναι έσοδα'), (XlKind.signed, 'Με «−» τα έξοδα')])
+          HfChip(l, sel: x.kind == k, small: true, onTap: () => _spec(x.copy(kind: k))),
+        HfChip('Στήλες', sel: _columns, small: true, onTap: () => setState(() => _columns = !_columns)),
+      ]),
+      if (!x.cols.containsKey(XlRole.date)) ...[
+        const SizedBox(height: 8),
+        field('Ποιος μήνας;', Row(children: [
+          Expanded(child: dd<int>(m, [for (var i = 1; i <= 12; i++) (i, months[i - 1])], (v) => _spec(x.copy(ym: ymOf(y, v))))),
+          const SizedBox(width: 10),
+          Expanded(child: dd<int>(y, [for (var i = y > now.year ? y : now.year + 1; i >= (y < now.year - 15 ? y : now.year - 15); i--) (i, '$i')], (v) => _spec(x.copy(ym: ymOf(v, m))))),
+        ])),
+      ],
+      if (_columns) ...[
+        const SizedBox(height: 8),
+        for (final k in XlRole.values)
+          field(k.label, dd<int>(x.cols[k] ?? -1, [(-1, '—'), for (var c = 0; c < s.cols; c++) (c, col(c))], (v) => _spec(x.copy(cols: {
+            // μία στήλη είναι ένα πράγμα
+            for (final e in x.cols.entries) if (e.key != k && e.value != v) e.key: e.value,
+            if (v >= 0) k: v,
+          })))),
+      ],
+    ]);
+  }
+
+  /// Πολλές γραμμές χωρίς κατηγορία: όλες με ένα πάτημα
+  Widget _forAll(BuildContext context, List<XlLine> open) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final income in [false, true])
+            if (open.any((l) => l.row.income == income)) ...[
+              if (db.formCats(income ? 'income' : 'expense', '').where((c) => foldGreek(strOf(c['name'])) == (income ? 'ΑΛΛΑ ΕΣΟΔΑ' : 'ΔΙΑΦΟΡΑ')).firstOrNull case final x?)
+                smallBtn(context, 'Όλα τα ${income ? 'έσοδα' : 'έξοδα'} στην κατηγορία «${x['name']}»', () => _do(() => imp.setAll(strOf(x['id']), income: income))),
+              smallBtn(context, 'Νέα κατηγορία για κάθε ${income ? 'έσοδο' : 'έξοδο'}', () => _do(() => imp.setAll(newCat, income: income))),
+            ],
+        ]),
+      );
+
+  static String _label(XlLine l) => l.row.label.isEmpty ? 'Χωρίς περιγραφή' : l.row.label;
+
   Widget _question(BuildContext context, XlLine l) {
     final c = context.hf;
     return Container(
-      key: ValueKey(l.row.row),
+      key: ValueKey('${l.row.type}|${l.row.label}'),
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(color: c.paper2, borderRadius: BorderRadius.circular(18), border: Border.all(color: c.line2)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Expanded(child: Text(l.row.label, style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800))),
+          Expanded(child: Text(_label(l), style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800))),
           Text('${l.row.income ? '+' : '−'} ${eur(l.row.cells.fold<double>(0, (a, x) => a + x.amount))}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: l.row.income ? c.inc : c.exp)),
         ]),
         const SizedBox(height: 10),
@@ -216,8 +304,8 @@ class _ExcelImportViewState extends State<ExcelImportView> {
           child: Row(children: [
             SizedBox(width: 34, child: Text(icon, style: const TextStyle(fontSize: 20))),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(l.row.label, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-              Text(l.skip ? 'Δεν τη θέλετε' : [imp.catLabel(l), if (l.person.isNotEmpty) l.person, if (l.items.any((i) => i.can)) '${on.length} από ${l.items.length} μήνες'].join(' · '), style: TextStyle(color: c.ink3, fontSize: 14)),
+              Text(_label(l), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+              Text(l.skip ? 'Δεν τη θέλετε' : [imp.catLabel(l), if (l.person.isNotEmpty) l.person, if (l.items.any((i) => i.can)) '${on.length} από ${l.items.length} ποσά'].join(' · '), style: TextStyle(color: c.ink3, fontSize: 14)),
             ])),
             if (on.isNotEmpty) Text('${l.row.income ? '+' : '−'} ${eur(on.fold<double>(0, (a, i) => a + i.add))}', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: l.row.income ? c.inc : c.exp)),
             Icon(open ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: c.ink3),
@@ -228,14 +316,14 @@ class _ExcelImportViewState extends State<ExcelImportView> {
         padding: const EdgeInsets.only(left: 38, bottom: 10),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           HfChip(l.skip ? 'Διαλέξτε κατηγορία' : 'Αλλαγή κατηγορίας', sel: false, small: true, onTap: () => _pick(l)),
-          if (!l.skip) for (final i in l.items) _month(context, l, i),
+          if (!l.skip) for (final i in l.items) _item(context, l, i),
         ]),
       ),
       Divider(height: 1, color: c.line),
     ]);
   }
 
-  Widget _month(BuildContext context, XlLine l, XlItem i) {
+  Widget _item(BuildContext context, XlLine l, XlItem i) {
     final c = context.hf;
     final what = switch (i.state) {
       XlState.same => 'υπάρχει ήδη',
@@ -250,11 +338,12 @@ class _ExcelImportViewState extends State<ExcelImportView> {
       controlAffinity: ListTileControlAffinity.leading,
       contentPadding: EdgeInsets.zero,
       dense: true,
-      title: Text('${months[i.cell.month - 1]} · ${eur(i.cell.amount)}', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: i.can ? c.ink : c.ink3)),
-      subtitle: what.isEmpty && i.cell.note.isEmpty && !i.cell.asText ? null : Text([
+      title: Text('${i.cell.dayKnown ? shortDate(i.cell.date) : i.cell.ym.startsWith('${now.year}') || imp.table.spec == null ? months[i.cell.month - 1] : ymLabel(i.cell.ym)} · ${eur(i.cell.amount)}', style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: i.can ? c.ink : c.ink3)),
+      subtitle: what.isEmpty && i.cell.note.isEmpty && i.cell.person.isEmpty && !i.cell.asText ? null : Text([
         if (what.isNotEmpty) what,
         if (i.cell.asText) 'στο Excel είναι γραμμένο χωρίς «=»',
         if (i.cell.note.isNotEmpty) i.cell.note,
+        if (i.cell.person.isNotEmpty) i.cell.person,
       ].join('\n'), style: TextStyle(color: c.ink3, fontSize: 13.5)),
     );
   }

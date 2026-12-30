@@ -26,6 +26,16 @@ class XlSheet {
   final cells = <(int, int), Object>{};
   final notes = <(int, int), String>{};
   int rows = 0, cols = 0;
+  /// Οι ημερομηνίες μετράνε από το 1904 (παλιό Excel για Mac)
+  bool date1904 = false;
+
+  /// Οι γραμμές γίνονται στήλες
+  XlSheet flipped() {
+    final s = XlSheet(name)..date1904 = date1904;
+    for (final e in cells.entries) { s.put(e.key.$2, e.key.$1, e.value); }
+    for (final e in notes.entries) { s.notes[(e.key.$2, e.key.$1)] = e.value; }
+    return s;
+  }
 
   void put(int r, int c, Object v) {
     cells[(r, c)] = v;
@@ -77,12 +87,13 @@ List<XlSheet> _xlsx(Uint8List b) {
   final sst = doc('xl/sharedStrings.xml');
   final strings = [if (sst != null) for (final e in all(sst, 'si')) text(e)];
   final links = rels('xl/workbook.xml');
+  final d1904 = all(book, 'workbookPr').any((e) => const {'1', 'true'}.contains(attr(e, 'date1904')));
   final out = <XlSheet>[];
   for (final e in all(book, 'sheet')) {
     final path = links[e.attributes.where((a) => a.name.local == 'id').firstOrNull?.value]?.$2;
     final d = path == null ? null : doc(path);
     if (d == null) continue;
-    final s = XlSheet(attr(e, 'name') ?? '');
+    final s = XlSheet(attr(e, 'name') ?? '')..date1904 = d1904;
     for (final c in all(d, 'c')) {
       final at = _cellRef(attr(c, 'r') ?? '');
       if (at == null) continue;
@@ -212,7 +223,8 @@ class _Xls {
         _starts[s] = at[r.u32(0)]!;
       }
     }
-    for (final s in out) { _sheet(s, _starts[s]!, strings); }
+    final d1904 = recs.any((r) => r.id == 0x22 && r.data.length >= 2 && r.u16(0) == 1);
+    for (final s in out) { s.date1904 = d1904; _sheet(s, _starts[s]!, strings); }
     return out;
   }
 
