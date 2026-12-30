@@ -20,7 +20,7 @@ Future<void> importBankPdf(BuildContext context, AppState app) async {
   try {
     final f = await FilePicker.pickFile(dialogTitle: 'Διαλέξτε το PDF της τράπεζας', type: FileType.custom, allowedExtensions: ['pdf']);
     if (f == null) return;
-    final lines = await pdfLines(await f.readAsBytes(), askPassword: () => context.mounted ? _askPassword(context) : Future.value());
+    final lines = await pdfLines(await f.readAsBytes(), askPassword: () => context.mounted ? askFilePassword(context, 'Το PDF έχει κωδικό', 'Γράψτε τον κωδικό που δίνει η τράπεζα για να ανοίγει το PDF. Δεν αποθηκεύεται.') : Future.value());
     if (lines == null || !context.mounted) return;
     final st = parseStatement(lines);
     await showBankImport(context, app, BankImport(app.db!, st));
@@ -37,14 +37,14 @@ Future<void> _message(BuildContext context, String text) => showDialog<void>(
       builder: (ctx) => AlertDialog(title: const Text('Το PDF δεν πέρασε'), content: Text(text), actions: [FilledButton(autofocus: true, onPressed: () => Navigator.pop(ctx), child: const Text('Εντάξει'))]),
     );
 
-Future<String?> _askPassword(BuildContext context) {
+Future<String?> askFilePassword(BuildContext context, String title, String body) {
   var text = '';
   return showDialog<String>(
     context: context, animationStyle: motionStyle(context),
     builder: (ctx) => AlertDialog(
-      title: const Text('Το PDF έχει κωδικό'),
+      title: Text(title),
       content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const Text('Γράψτε τον κωδικό που δίνει η τράπεζα για να ανοίγει το PDF. Δεν αποθηκεύεται.'),
+        Text(body),
         const SizedBox(height: 12),
         TextField(autofocus: true, obscureText: true, onChanged: (v) => text = v, onSubmitted: (v) => Navigator.pop(ctx, v)),
       ]),
@@ -93,7 +93,7 @@ class _BankImportViewState extends State<BankImportView> {
 
   // ======================= επιλογές =======================
   Future<void> _pickCategory(BankItem i) async {
-    final id = await showHfDialog<String>(context, (ctx) => _Picker(
+    final id = await showHfDialog<String>(context, (ctx) => PickerBox(
       title: '${i.note} · ${eur(i.row.amount)}',
       children: [
         CatGrid(cats: db.formCats(i.row.type, i.cat), sel: i.cat, color: i.row.income ? ctx.hf.inc : ctx.hf.exp, onSelect: (v) => Navigator.pop(ctx, v)),
@@ -115,7 +115,7 @@ class _BankImportViewState extends State<BankImportView> {
 
   Future<void> _pickTransfer(BankItem i) async {
     final accs = db.payAccounts().where((a) => a['id'] != imp.acc).toList();
-    final id = await showHfDialog<String>(context, (ctx) => _Picker(
+    final id = await showHfDialog<String>(context, (ctx) => PickerBox(
       title: i.row.income ? 'Από ποιον λογαριασμό ήρθαν;' : 'Σε ποιον λογαριασμό πήγαν;',
       children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -139,7 +139,7 @@ class _BankImportViewState extends State<BankImportView> {
   /// Για ποιο έξοδο ήταν η επιστροφή
   Future<void> _pickExpense(BankItem i) async {
     final all = imp.refundTargets(i);
-    final r = await showHfDialog<int>(context, (ctx) => _Picker(
+    final r = await showHfDialog<int>(context, (ctx) => PickerBox(
       title: 'Για ποιο έξοδο ήταν τα ${eur(i.row.amount)};',
       children: [
         if (all.isEmpty) const EmptyNote('Δεν βρέθηκε έξοδο των τελευταίων 60 ημερών με τόσο ποσό.'),
@@ -392,8 +392,8 @@ class _BankImportViewState extends State<BankImportView> {
 }
 
 /// Παράθυρο με μία επιλογή
-class _Picker extends StatelessWidget {
-  const _Picker({required this.title, required this.children});
+class PickerBox extends StatelessWidget {
+  const PickerBox({super.key, required this.title, required this.children});
   final String title;
   final List<Widget> children;
   @override
