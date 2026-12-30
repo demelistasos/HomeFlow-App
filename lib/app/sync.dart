@@ -74,20 +74,38 @@ class Sync extends ChangeNotifier {
   bool _busy = false, _again = false, _allowDeletes = false, _disposed = false;
   Future<void> _current = Future.value();
   Timer? _tick, _soon;
-  File get _file => File('${app.storage.configDir}${Platform.pathSeparator}sync.json');
+  File get _file => app.storage.syncFile;
 
   @override
   void dispose() { _disposed = true; _tick?.cancel(); _soon?.cancel(); cloud.removeListener(_cloudChanged); super.dispose(); }
 
   // ---------- άνοιγμα ----------
   Future<void> start({bool timers = true}) async {
-    try {
-      if (_file.existsSync()) _st = _Saved.of((jsonDecode(_file.readAsStringSync()) as Map).cast<String, dynamic>());
-    } catch (e) { debugPrint('sync: $e'); /* χαλασμένο είδωλο: ξεκινάει ξανά ο χρήστης, δεν μαντεύουμε */ }
-    if (on) status = SyncStatus.working;
+    _read();
     if (timers) _tick = Timer.periodic(every, (_) => run());
     await cloud.restore();
     await run();
+  }
+
+  /// Κλείνουν τα στοιχεία αυτού του λογαριασμού. Ο συγχρονισμός τους μένει γραμμένος για όταν ξανανοίξουν.
+  void close() {
+    _st = null;
+    _base = null;
+    _news = [];
+    _last = null;
+    lastOk = null;
+    _allowDeletes = false;
+    _soon?.cancel();
+    _set(SyncStatus.off);
+  }
+
+  Future<void> reopen() async { close(); _read(); await _idle(); await run(); }
+
+  void _read() {
+    try {
+      if (_file.existsSync()) _st = _Saved.of((jsonDecode(_file.readAsStringSync()) as Map).cast<String, dynamic>());
+    } catch (e) { debugPrint('sync: $e'); /* χαλασμένο είδωλο: ξεκινάει ξανά ο χρήστης, δεν μαντεύουμε */ }
+    if (on) _set(SyncStatus.working);
   }
 
   /// Μετά από κάθε αποθήκευση στη συσκευή

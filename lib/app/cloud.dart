@@ -68,6 +68,11 @@ class Cloud extends ChangeNotifier {
   bool get signedIn => _db.auth.currentSession != null;
   /// Έχει γίνει σύνδεση, αλλά χωρίς ίντερνετ μπορεί να μην έχει ανανεωθεί ακόμα
   bool get hasSession => signedIn || storage.cfg(_cfgKey) is String;
+  /// Ο λογαριασμός που θυμάται η συσκευή, και χωρίς ίντερνετ
+  String? get sessionUser {
+    if (userId case final u?) return u;
+    try { return ((jsonDecode(storage.cfg(_cfgKey) as String) as Map)['user'] as Map)['id'] as String?; } catch (_) { return null; }
+  }
   Member? get me => members.where((m) => m.userId == userId).firstOrNull;
 
   static const _namesKey = 'familyNames';

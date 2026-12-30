@@ -369,7 +369,7 @@ class SettingsPage extends StatelessWidget {
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (Platform.isWindows || Platform.isMacOS) OutlinedButton(onPressed: () => st.openFolder(st.dataDir), child: const GText('📂 Άνοιγμα φακέλου')),
-            if (isDesktop) OutlinedButton(onPressed: () => _changeFolder(context), child: const Text('Αλλαγή φακέλου…')),
+            if (isDesktop && st.profile == null) OutlinedButton(onPressed: () => _changeFolder(context), child: const Text('Αλλαγή φακέλου…')),
             OutlinedButton(onPressed: () => _export(context), child: const GText('💾 Αποθήκευση αντιγράφου…')),
             OutlinedButton(onPressed: () => _import(context), child: const GText('📂 Άνοιγμα αρχείου NIKOnomy…')),
             OutlinedButton(onPressed: () => exportTx(app, app.db!.transactions, 'Όλες οι κινήσεις', 'NIKOnomy-όλες-οι-κινήσεις.xlsx'), child: const GText('📊 Όλες οι κινήσεις για Excel')),
@@ -377,7 +377,7 @@ class SettingsPage extends StatelessWidget {
           if (truthy(s['importNote'])) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Εισαγωγή από ${truthy(s['importedFrom']) ? strOf(s['importedFrom']) : 'Excel'}. ${strOf(s['importNote'])}', style: TextStyle(color: c.ink3))),
         ]),
       ),
-      if (isDesktop)
+      if (isDesktop && st.profile == null)
         Panel(
           title: '🛟 Δεύτερο αντίγραφο',
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -16,6 +16,7 @@ import '../data/tx.dart';
 import '../data/persons.dart';
 import 'cloud.dart';
 import 'notify.dart';
+import 'profile.dart';
 import 'sync.dart';
 import 'updater.dart';
 
@@ -61,10 +62,13 @@ class AppState extends ChangeNotifier {
   AppState(this.storage);
   final Storage storage;
   final messenger = GlobalKey<ScaffoldMessengerState>();
-  final navKey = GlobalKey<NavigatorState>();
+  /// Αλλάζει όταν ανοίγουν άλλα στοιχεία: μαζί φεύγει κάθε παράθυρο που έδειχνε τα προηγούμενα
+  GlobalKey<NavigatorState> navKey = GlobalKey<NavigatorState>();
   UiHooks? hooks;
   /// Λογαριασμός και οικογένεια (null: δεν έχει ενεργοποιηθεί σε αυτή την έκδοση)
-  Cloud? cloud;
+  Cloud? get cloud => _cloud;
+  Cloud? _cloud;
+  set cloud(Cloud? c) { _cloud?.removeListener(follow); _cloud = c?..addListener(follow); follow(); }
   Sync? sync;
   final listFilter = ListFilter();
 
@@ -86,16 +90,15 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     for (final t in _timers) { t.cancel(); }
+    _cloud?.removeListener(follow);
     super.dispose();
   }
 
   // ---------- εκκίνηση ----------
   Future<void> init({bool timers = true}) async {
-    _load();
-    if (db != null && db!.generateRecurring() > 0) await persist();
-    backup = storage.backupStatus();
-    if (db?.settings['pin'] != null) locked = true;
+    await _follow();
     ready = true;
+    follow(); // ό,τι άλλαξε στο μεταξύ
     notifyListeners();
     if (!timers) return;
     scheduleNotices();
@@ -111,6 +114,85 @@ class AppState extends ChangeNotifier {
     // Κλείσιμο μήνα: λίγο μετά το άνοιγμα, και κάθε ώρα (αν άλλαξε ο μήνας)
     _timers.add(Timer(const Duration(seconds: 2), () => hooks?.checkMonthClose()));
     _timers.add(Timer.periodic(const Duration(hours: 1), (_) => hooks?.checkMonthClose()));
+  }
+
+  // ---------- ποιανού τα στοιχεία είναι ανοιχτά ----------
+  /// Ο λογαριασμός που έχει ανοιχτά τα στοιχεία του ('' χωρίς λογαριασμούς, null: κανένας)
+  String? _openFor;
+  Future<void>? _following;
+  /// Ανοιχτά τα στοιχεία του συνδεδεμένου, και κανενός άλλου
+  bool get opened => _openFor != null && _openFor == (_cloud == null ? '' : _cloud!.sessionUser);
+  /// Συσκευή με στοιχεία που δεν ξέρουμε σε ποιον ανήκουν
+  bool get asksWhose => !opened && _cloud?.sessionUser != null && whoseData(storage, _cloud!, _cloud!.sessionUser!) == Whose.ask;
+
+  /// Κάθε φορά που αλλάζει κάτι στη σύνδεση. Ένα ένα, ώστε να μην μπλεχτούν δύο αλλαγές.
+  Future<void> follow() => !ready ? Future.value() : _queueFollow();
+  Future<void> _queueFollow([Whose? answer]) {
+    final before = _following;
+    late final Future<void> job;
+    Future<void> go() async {
+      if (before != null) await before;
+      try { await _follow(answer); } catch (e) { debugPrint('profile: $e'); }
+    }
+    job = go().whenComplete(() { if (identical(_following, job)) _following = null; });
+    return _following = job;
+  }
+
+  Future<void> _follow([Whose? answer]) async {
+    final c = _cloud, me = c == null ? '' : c.sessionUser;
+    if (me != null && me == _openFor) return;
+    final w = me == null ? null : c == null ? Whose.device : answer ?? whoseData(storage, c, me);
+    if (me == null || w == Whose.unknown || w == Whose.ask) {
+      if (_openFor != null || db != null) await _close();
+      notifyListeners();
+      return;
+    }
+    if (w == Whose.device && c != null) storage.owner = me;
+    final profile = w == Whose.device ? null : me;
+    if (db != null && storage.profile == profile && _openFor == '') { _openFor = me; notifyListeners(); return; } // μόλις άνοιξαν οι λογαριασμοί
+    if (_openFor != null || db != null) await _close();
+    await storage.openProfile(profile);
+    _load();
+    _openFor = me;
+    if (db != null && db!.generateRecurring() > 0) { final saved = persist(); if (!ready) await saved; }
+    backup = storage.backupStatus();
+    locked = pinCfg != null;
+    // μπαίνει πρώτη φορά σε συσκευή άλλου: κατευθείαν σε άδεια, δικά του στοιχεία
+    if (db == null && loadError == null && profile != null && storage.listResets().isEmpty) {
+      final saved = startFresh();
+      if (!ready) await saved;
+      if (storage.hasDeviceData) toast('Όσα είχε ήδη αυτή η συσκευή ανήκουν σε άλλον και δεν φαίνονται εδώ.');
+    }
+    notifyListeners();
+    scheduleNotices();
+    sync?.reopen();
+  }
+
+  /// Η απάντηση στο «είναι δικά σας όσα έχει η συσκευή;»
+  Future<void> claimDevice(bool mine) => _queueFollow(mine ? Whose.device : Whose.own);
+
+  Future<void> _close() async {
+    sync?.close();
+    _openFor = null;
+    db = null; // από εδώ και πέρα καμία αποθήκευση δεν γράφει τα προηγούμενα
+    navKey = GlobalKey<NavigatorState>();
+    messenger.currentState?.clearSnackBars();
+    Notifier.instance.clear();
+    _blank();
+    notifyListeners();
+    await storage.openProfile(storage.profile); // να γραφτούν όσα περιμένουν
+  }
+
+  /// Οι οθόνες όπως στο πρώτο άνοιγμα
+  void _blank() {
+    loadError = null;
+    locked = false;
+    page = 'home';
+    tabs.clear();
+    tenantId = personId = carId = powerId = null;
+    year = declYear = taxYear = yearView = now.year;
+    month = now.month;
+    listFilter..clear()..year = now.year;
   }
 
   void _load() {
@@ -279,14 +361,7 @@ class AppState extends ChangeNotifier {
       return 'Δεν άδειασε, γιατί το αρχείο δεδομένων είναι ανοιχτό σε άλλο πρόγραμμα. Ξαναδοκιμάστε σε λίγο.';
     }
     Notifier.instance.clear();
-    loadError = null;
-    locked = false;
-    page = 'home';
-    tabs.clear();
-    tenantId = personId = carId = powerId = null;
-    year = declYear = taxYear = yearView = now.year;
-    month = now.month;
-    listFilter..clear()..year = now.year;
+    _blank();
     backup = storage.backupStatus();
     notifyListeners();
     return null;
@@ -411,9 +486,13 @@ class AppState extends ChangeNotifier {
   void switchFamily() {
     if (cloud == null) {
       storage.setCfg(_familyKey, true);
-      final c = cloud = Cloud(storage);
+      final c = Cloud(storage);
+      cloud = c;
       (sync = Sync(this, c)).start();
       toast('Οι λογαριασμοί άνοιξαν σε αυτή τη συσκευή.');
+    } else if (storage.owner != null && storage.owner != cloud!.sessionUser) {
+      // αλλιώς όποιος κρατάει τη συσκευή θα άνοιγε τα στοιχεία του χωρίς κωδικό
+      toast('Για να κλείσουν, συνδεθείτε με τον λογαριασμό που έχει τα στοιχεία αυτής της συσκευής.');
     } else if ((sync?.on ?? false) && cloud!.hasSession) {
       toast('Διακόψτε πρώτα τον συγχρονισμό, από την καρτέλα «Οικογένεια».');
     } else {

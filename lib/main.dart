@@ -135,13 +135,15 @@ class _Gate extends StatelessWidget {
         builder: (context, _) {
           final cloud = app.cloud;
           // χωρίς ίντερνετ αρκεί η σύνδεση που θυμάται η συσκευή
-          final login = app.ready && cloud != null && !cloud.hasSession, shut = login || (app.db != null && app.locked);
+          final login = app.ready && cloud != null && cloud.sessionUser == null;
+          // ποτέ τα στοιχεία άλλου λογαριασμού, ούτε για μια στιγμή
+          final wait = app.ready && !login && !app.opened, shut = login || wait || (app.db != null && app.locked);
           return Stack(fit: StackFit.expand, children: [
             Offstage(offstage: shut, child: ExcludeFocus(excluding: shut, child: TickerMode(enabled: !shut, child: child))),
             if (shut)
               HeroControllerScope.none(
-                key: ValueKey(login),
-                child: Navigator(onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => login ? LoginScreen(app: app, cloud: cloud) : LockScreen(app: app))),
+                key: ValueKey((login, wait)),
+                child: Navigator(onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => login ? LoginScreen(app: app, cloud: cloud) : wait ? (cloud == null ? const Scaffold() : OpeningProfile(app: app, cloud: cloud)) : LockScreen(app: app))),
               ),
           ]);
         },
