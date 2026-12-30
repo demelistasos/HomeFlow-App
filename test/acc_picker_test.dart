@@ -1,6 +1,7 @@
 // Επιλογή λογαριασμού στη φόρμα κίνησης: τι φαίνεται αμέσως, με λίγους και με πολλούς λογαριασμούς.
 import 'dart:io';
 
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeflow/app/state.dart';
@@ -10,6 +11,7 @@ import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/data/tx.dart';
 import 'package:homeflow/main.dart';
 import 'package:homeflow/ui/forms.dart';
+import 'package:homeflow/ui/theme.dart';
 
 J acc(String id, String name, int order, {String bank = 'Τράπεζα', String kind = 'current', String cur = 'EUR'}) => {
       'id': id, 'bank': bank, 'name': name, 'owner': '', 'currency': cur, 'kind': kind, 'archived': false, 'order': order, 'history': <dynamic>[], 'moves': <dynamic>[]};
@@ -75,5 +77,16 @@ void main() {
     await t.pump();
     expect(t.widget<AccTile>(find.widgetWithText(AccTile, 'Λογαριασμός με μεγάλο όνομα 7')).sel, isTrue, reason: 'ο επιλεγμένος μένει στην οθόνη');
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('μέλος που δεν βλέπει όλα: ο λογαριασμός επιλέγεται χωρίς να φαίνεται υπόλοιπο', (t) async {
+    final db = Db(normalize(defaultData()));
+    db.accounts.addAll([acc('a', 'Κανονικός', 0), acc('b', 'Χαρτζιλίκι', 1)..['limited'] = true]);
+    Future<void> show(String sel) => t.pumpWidget(MaterialApp(theme: buildTheme(Hf.light), home: Scaffold(body: AccPicker(db: db, type: 'expense', sel: sel, onSelect: (_) {}))));
+    await show('a');
+    expect(find.textContaining('υπόλοιπο'), findsOneWidget);
+    await show('b');
+    expect(find.byType(AccTile), findsNWidgets(2));
+    expect(find.textContaining('υπόλοιπο'), findsNothing);
   });
 }
