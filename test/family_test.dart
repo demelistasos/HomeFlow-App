@@ -143,9 +143,9 @@ void main() {
       await t.pumpAndSettle();
 
       await t.enterText(find.widgetWithText(TextField, 'Το όνομά σας'), 'Μπαμπάς');
-      await t.enterText(find.widgetWithText(TextField, 'Όνομα οικογένειας'), 'Η οικογένειά μας');
+      await t.enterText(find.widgetWithText(TextField, 'Όνομα ομάδας'), 'Η οικογένειά μας');
       await shot(t, '$n-2');
-      await tap(find.text('Δημιουργία οικογένειας'));
+      await tap(find.text('Δημιουργία ομάδας'));
       expect(find.text('Μπαμπάς (εσείς)'), findsOneWidget);
       expect(find.text('Μαρία'), findsOneWidget);
 
@@ -184,7 +184,7 @@ void main() {
       await tap(find.byTooltip('Επιλογές για Μαρία'));
       await tap(find.widgetWithText(CheckedPopupMenuItem<String>, 'Βλέπει όλα'));
       await tap(find.byTooltip('Επιλογές για Μαρία'));
-      await tap(find.text('Αφαίρεση από την οικογένεια'));
+      await tap(find.text('Αφαίρεση από την ομάδα'));
       expect(cloud.log, isNot(contains('remove Μαρία'))); // ρωτάει πρώτα
       expect(find.textContaining('στις κινήσεις'), findsNothing);
       await tap(find.text('Αφαίρεση'));
@@ -208,7 +208,7 @@ void main() {
 
       // ρωτάει πριν φύγει οτιδήποτε
       await tap(find.text('Έναρξη σε αυτή τη συσκευή'));
-      expect(find.text('Ανέβασμα στην οικογένεια'), findsOneWidget);
+      expect(find.text('Ανέβασμα στην ομάδα'), findsOneWidget);
       if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-4.png'));
       await tap(find.text('Ακύρωση'));
       expect(cloud.sent, isEmpty);
@@ -245,7 +245,7 @@ void main() {
       expect(sync.news, hasLength(3));
       app.go('home');
       await settle();
-      expect(find.text('3 νέα από την οικογένεια'), findsOneWidget);
+      expect(find.text('3 νέα από την ομάδα'), findsOneWidget);
       expect(find.widgetWithText(SnackBar, 'Δείτε το'), findsOneWidget);
       if (size.width > 900) expect(t.getTopLeft(find.textContaining('νέα στα οικονομικά')).dx, greaterThan(size.width / 2));
       if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-6b.png'));
@@ -262,7 +262,7 @@ void main() {
       expect(find.textContaining('Εσείς:'), findsNothing);
       app.go('home');
       await settle();
-      expect(find.textContaining('από την οικογένεια'), findsNothing);
+      expect(find.textContaining('από την ομάδα'), findsNothing);
       app.go('settings', tab: 'family');
       await settle();
       if (shots != null) await expectLater(find.byType(HomeFlowApp), matchesGoldenFile('$shots/$n-8.png'));
@@ -332,8 +332,9 @@ void main() {
 
   testWidgets('χωρίς ενεργοποίηση δεν φαίνεται πουθενά', (t) async {
     await open(t, const Size(400, 1000), cloud: false);
-    expect(find.text('Οικογένεια'), findsNothing);
-    expect(find.text('Μέγεθος γραμμάτων'), findsOneWidget);
+    expect(find.byTooltip('Το προφίλ μου'), findsNothing);
+    expect(find.text('Συγχρονισμός'), findsNothing);
+    expect(find.widgetWithText(TextField, 'Νέο όνομα'), findsOneWidget); // μόνο τα ονόματα για το «Ποιος»
   });
 
   testWidgets('πρόσωπα: ένα ένα χωρίς κόμματα, και «Ποιος» μόνο για τον διαχειριστή', (t) async {
@@ -341,6 +342,9 @@ void main() {
     Future<void> tap(Finder f) async { await Scrollable.ensureVisible(t.element(f), alignment: 0.5); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
     app.savePersons(['Νίκος']);
     app.go('settings', tab: 'general');
+    await t.pumpAndSettle();
+    expect(find.textContaining('Πρόσωπα'), findsNothing);
+    app.go('settings', tab: 'family');
     await t.pumpAndSettle();
     await t.scrollUntilVisible(find.widgetWithText(TextField, 'Νέο όνομα'), 200, scrollable: find.byType(Scrollable).first);
     await t.enterText(find.widgetWithText(TextField, 'Νέο όνομα'), 'Ελένη');
@@ -394,7 +398,24 @@ void main() {
     await t.pumpAndSettle();
     expect((app.page, find.byType(Shell).evaluate().length), ('settings', 1));
 
-    await t.runAsync(fake.signOut);
+    // το προφίλ πάνω δεξιά: ρυθμίσεις και αποσύνδεση
+    app.go('home');
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Το προφίλ μου'));
+    await t.pumpAndSettle();
+    await shot(t, 'mobile-profile');
+    await t.tap(find.text('Ρυθμίσεις').last);
+    await t.pumpAndSettle();
+    expect(app.page, 'settings');
+    t.view.physicalSize = const Size(2560, 1720);
+    app.go('money');
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Το προφίλ μου'));
+    await t.pumpAndSettle();
+    await shot(t, 'desktop-profile');
+    await t.tap(find.text('Αποσύνδεση'));
+    await t.pump();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.byType(Shell), findsNothing);
@@ -410,7 +431,7 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('5 πατήματα στον αριθμό έκδοσης ανοίγουν και κλείνουν την «Οικογένεια» σε αυτή τη συσκευή', (t) async {
+  testWidgets('5 πατήματα στον αριθμό έκδοσης ανοίγουν και κλείνουν τα «Μέλη» σε αυτή τη συσκευή', (t) async {
     final (app, _) = await open(t, const Size(1280, 860), cloud: false, owner: null);
     Future<void> taps(int n) async {
       app.go('settings', tab: 'version');

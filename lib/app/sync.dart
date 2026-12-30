@@ -1,4 +1,4 @@
-// NIKOnomy · Συγχρονισμός: τα ίδια οικονομικά σε όλες τις συσκευές της οικογένειας
+// NIKOnomy · Συγχρονισμός: τα ίδια οικονομικά σε όλες τις συσκευές της ομάδας
 //
 // Η εφαρμογή γράφει πάντα πρώτα στο αρχείο της συσκευής. Εδώ κρατάμε χωριστά ένα «είδωλο»: τι είχε η βάση
 // την τελευταία φορά που μιλήσαμε. Ό,τι διαφέρει το αρχείο από το είδωλο είναι δικές μας αλλαγές που περιμένουν,
@@ -121,7 +121,7 @@ class Sync extends ChangeNotifier {
   void _set(SyncStatus s) { if (_disposed || status == s) return; status = s; notifyListeners(); }
 
   // ---------- έναρξη σε αυτή τη συσκευή ----------
-  /// Τι έχει ήδη η οικογένεια στη βάση. Πετάει λάθος χωρίς ίντερνετ.
+  /// Τι έχει ήδη η ομάδα στη βάση. Πετάει λάθος χωρίς ίντερνετ.
   Future<List<CloudRecord>> look() => cloud.pull(cloud.familyId!, 0);
 
   String get _scope => cloud.me?.scope ?? '';
@@ -133,13 +133,13 @@ class Sync extends ChangeNotifier {
     await run();
   }
 
-  /// Η συσκευή δείχνει πια τα οικονομικά της οικογένειας. Όσα είχε μένουν σε αντίγραφο.
+  /// Η συσκευή δείχνει πια τα οικονομικά της ομάδας. Όσα είχε μένουν σε αντίγραφο.
   Future<void> startFrom(List<CloudRecord> rows) async {
     await app.persist();
     final st = _Saved(family: cloud.familyId!, user: cloud.userId!, scope: _scope, before: app.storage.keepBeforeSync());
     _take(rows, st.mirror, st.dead);
     st.cursor = rows.last.rev;
-    // Οι κατηγορίες έρχονται από την οικογένεια: να μη φτιαχτεί εδώ δεύτερη για το χωράφι
+    // Οι κατηγορίες έρχονται από την ομάδα: να μη φτιαχτεί εδώ δεύτερη για το χωράφι
     final d = _build(st.mirror, {...app.db!.settings, 'basicCats': true});
     app.db = Db({'app': 'HomeFlow', 'version': 1, ...d});
     _use(st);
@@ -160,7 +160,7 @@ class Sync extends ChangeNotifier {
     try { if (_file.existsSync()) _file.deleteSync(); } catch (e) { debugPrint('sync: $e'); }
     _set(SyncStatus.off);
     app.refresh();
-    if (note) app.toast('Ο συγχρονισμός με την οικογένεια σταμάτησε σε αυτή τη συσκευή.');
+    if (note) app.toast('Ο συγχρονισμός με την ομάδα σταμάτησε σε αυτή τη συσκευή.');
   }
 
   /// Σταματάει και ξαναφέρνει όσα είχε η συσκευή πριν
@@ -227,7 +227,7 @@ class Sync extends ChangeNotifier {
     final ids = {for (final a in fresh) a.id}, shown = [for (final a in news) if (ids.contains(a.id)) a];
     if (shown.isEmpty) return;
     final t = describe(shown.first, app.db!)!, who = {for (final a in shown) a.user};
-    app.toast(shown.length == 1 ? '${who.first}: ${t.what}. ${t.detail}' : '${who.join(', ')}: ${shown.length} νέα στα οικονομικά της οικογένειας', wait: true, open: () => app.go(activityPage.key));
+    app.toast(shown.length == 1 ? '${who.first}: ${t.what}. ${t.detail}' : '${who.join(', ')}: ${shown.length} νέα στα οικονομικά της ομάδας', wait: true, open: () => app.go(activityPage.key));
   }
 
   // ---------- δεδομένα ↔ είδωλο ----------

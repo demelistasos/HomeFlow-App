@@ -1,4 +1,4 @@
-// NIKOnomy · Ρυθμίσεις → Οικογένεια: λογαριασμός, μέλη, προσκλήσεις
+// NIKOnomy · Ρυθμίσεις → Ομάδα: λογαριασμός, μέλη, προσκλήσεις
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -59,11 +59,11 @@ class _FamilyPanelState extends State<FamilyPanel> {
         ]),
       ) ?? false;
 
-  Widget _field(TextEditingController ctl, String label, {bool hide = false, TextInputType? type, List<String>? auto, int max = 60, VoidCallback? onDone}) => Padding(
+  Widget _field(TextEditingController ctl, String label, {bool hide = false, TextInputType? type, List<String>? auto, int max = 60, String? hint, VoidCallback? onDone}) => Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: TextField(
           controller: ctl, obscureText: hide, keyboardType: type, autofillHints: auto, maxLength: max, enableSuggestions: !hide, autocorrect: false,
-          decoration: InputDecoration(labelText: label, counterText: ''),
+          decoration: InputDecoration(labelText: label, hintText: hint, counterText: ''),
           onSubmitted: (_) => onDone?.call(),
         ),
       );
@@ -85,12 +85,12 @@ class _FamilyPanelState extends State<FamilyPanel> {
           final c = context.hf;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (!cloud.signedIn || !cloud.loaded) _loading(c)
-            else if (cloud.familyId == null) _start(c)
+            else if (cloud.familyId == null) ...[_start(c), PersonsPanel(app: app)]
             else ...[
               if (widget.app.sync case final sync?) ...[_sync(c, sync), if (sync.on) _activity(c, sync)],
               _members(c), if (cloud.me?.admin ?? false) _invites(c),
             ],
-            if (cloud.hasSession) _signedIn(c),
+            if (cloud.me case final me? when !me.admin) _leave(me),
           ]);
         },
       );
@@ -98,32 +98,32 @@ class _FamilyPanelState extends State<FamilyPanel> {
   Widget _box(Widget child) => Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: child));
 
   Widget _loading(Hf c) => Panel(
-        title: '👪 Οικογένεια',
+        title: '👥 Ομάδα',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _message(c),
-          Text('Δεν έχουν έρθει ακόμα τα στοιχεία της οικογένειας.', style: TextStyle(color: c.ink3)),
+          Text('Δεν έχουν έρθει ακόμα τα στοιχεία της ομάδας.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 10),
           OutlinedButton(onPressed: busy ? null : () => _do(cloud.refresh), child: Text(busy ? 'Λίγο ακόμα…' : 'Δοκιμή ξανά')),
         ]),
       );
 
-  // ---------- νέα οικογένεια ή κωδικός ----------
+  // ---------- νέα ομάδα ή κωδικός ----------
   Widget _start(Hf c) {
     void go() {
       if (myName.text.trim().isEmpty) { setState(() => msg = 'Γράψτε το όνομά σας.'); return; }
-      if ((joining ? code : family).text.trim().isEmpty) { setState(() => msg = joining ? 'Γράψτε τον κωδικό πρόσκλησης.' : 'Γράψτε ένα όνομα για την οικογένεια.'); return; }
+      if ((joining ? code : family).text.trim().isEmpty) { setState(() => msg = joining ? 'Γράψτε τον κωδικό πρόσκλησης.' : 'Γράψτε ένα όνομα για την ομάδα.'); return; }
       _do(() => joining ? cloud.join(code.text, myName.text) : cloud.createFamily(family.text, myName.text));
     }
     return Panel(
-      title: '👪 Οικογένεια',
+      title: '👥 Ομάδα',
       child: _box(Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _two('Νέα οικογένεια', 'Έχω κωδικό πρόσκλησης', !joining, (v) => setState(() { joining = !v; msg = null; })),
-        Text(joining ? 'Τον κωδικό τον δίνει ο διαχειριστής της οικογένειας.' : 'Θα είστε ο διαχειριστής: βλέπετε όλα, προσκαλείτε μέλη και ορίζετε τι βλέπει το καθένα.', style: TextStyle(color: c.ink3)),
+        _two('Νέα ομάδα', 'Έχω κωδικό πρόσκλησης', !joining, (v) => setState(() { joining = !v; msg = null; })),
+        Text(joining ? 'Τον κωδικό τον δίνει ο διαχειριστής της ομάδας.' : 'Θα είστε ο διαχειριστής: βλέπετε όλα, προσκαλείτε μέλη και ορίζετε τι βλέπει το καθένα.', style: TextStyle(color: c.ink3)),
         const SizedBox(height: 12),
         _field(myName, 'Το όνομά σας', max: 40),
-        if (joining) _field(code, 'Κωδικός πρόσκλησης', max: 20, onDone: go) else _field(family, 'Όνομα οικογένειας', onDone: go),
+        if (joining) _field(code, 'Κωδικός πρόσκλησης', max: 20, onDone: go) else _field(family, 'Όνομα ομάδας', hint: 'π.χ. Οικογένεια Παπαδοπούλου, Συγκάτοικοι', onDone: go),
         _message(c),
-        FilledButton(onPressed: busy ? null : go, child: Text(busy ? 'Λίγο ακόμα…' : joining ? 'Είσοδος στην οικογένεια' : 'Δημιουργία οικογένειας')),
+        FilledButton(onPressed: busy ? null : go, child: Text(busy ? 'Λίγο ακόμα…' : joining ? 'Είσοδος στην ομάδα' : 'Δημιουργία ομάδας')),
       ])),
     );
   }
@@ -137,10 +137,10 @@ class _FamilyPanelState extends State<FamilyPanel> {
         if (!mounted) return null;
         final mine = _count(widget.app.db!.transactions.length);
         if (rows.any((r) => !r.deleted)) {
-          if (await _ask('Τα οικονομικά της οικογένειας', 'Σε αυτή τη συσκευή θα φαίνονται πια τα οικονομικά της οικογένειας.\n\nΌσα έχει τώρα η συσκευή ($mine) δεν ανεβαίνουν. Μένουν σε αντίγραφο και μπορείτε να τα ξαναφέρετε.', 'Συνέχεια')) await sync.startFrom(rows);
+          if (await _ask('Τα οικονομικά της ομάδας', 'Σε αυτή τη συσκευή θα φαίνονται πια τα οικονομικά της ομάδας.\n\nΌσα έχει τώρα η συσκευή ($mine) δεν ανεβαίνουν. Μένουν σε αντίγραφο και μπορείτε να τα ξαναφέρετε.', 'Συνέχεια')) await sync.startFrom(rows);
         } else if (!(cloud.me?.admin ?? false)) {
           return 'Ο διαχειριστής δεν έχει ξεκινήσει ακόμα τον συγχρονισμό. Ξαναδοκιμάστε μόλις τον ξεκινήσει.';
-        } else if (await _ask('Ανέβασμα στην οικογένεια', 'Τα οικονομικά αυτής της συσκευής ($mine) θα γίνουν τα κοινά της οικογένειας. Θα αποθηκευτούν και στον διακομιστή, και κάθε μέλος θα βλέπει όσα ορίζετε.\n\nΤα συνημμένα αρχεία μένουν μόνο σε αυτή τη συσκευή.', 'Ανέβασμα')) {
+        } else if (await _ask('Ανέβασμα στην ομάδα', 'Τα οικονομικά αυτής της συσκευής ($mine) θα γίνουν τα κοινά της ομάδας. Θα αποθηκευτούν και στον διακομιστή, και κάθε μέλος θα βλέπει όσα ορίζετε.\n\nΤα συνημμένα αρχεία μένουν μόνο σε αυτή τη συσκευή.', 'Ανέβασμα')) {
           await sync.startUpload();
         }
         return null;
@@ -167,13 +167,13 @@ class _FamilyPanelState extends State<FamilyPanel> {
     final n = sync.status == SyncStatus.ok ? 0 : sync.waiting, t = sync.lastOk;
     final waits = n == 0 ? '' : n == 1 ? ' Μία αλλαγή περιμένει να σταλεί.' : ' $n αλλαγές περιμένουν να σταλούν.';
     final text = switch (sync.status) {
-      SyncStatus.off => 'Ξεκινήστε τον για να φαίνονται τα ίδια οικονομικά σε όλες τις συσκευές της οικογένειας.',
+      SyncStatus.off => 'Ξεκινήστε τον για να φαίνονται τα ίδια οικονομικά σε όλες τις συσκευές της ομάδας.',
       SyncStatus.ok => 'Όλα είναι ενημερωμένα${t == null ? '' : ' (${pad(t.hour)}:${pad(t.minute)})'}.',
       SyncStatus.working => 'Γίνεται συγχρονισμός…',
       SyncStatus.offline => 'Δεν υπάρχει ίντερνετ. Συνεχίστε κανονικά, θα συγχρονιστεί μόνο του.$waits',
       SyncStatus.error => 'Δεν ολοκληρώθηκε. Θα ξαναδοκιμάσει μόνο του.$waits',
       SyncStatus.signedOut => 'Η συσκευή συγχρονιζόταν με άλλον λογαριασμό. Διακόψτε τον συγχρονισμό για να ξεκινήσετε με αυτόν.',
-      SyncStatus.manyDeletes => 'Από αυτή τη συσκευή λείπουν ${sync.deletes} εγγραφές. Να σβηστούν για όλη την οικογένεια;',
+      SyncStatus.manyDeletes => 'Από αυτή τη συσκευή λείπουν ${sync.deletes} εγγραφές. Να σβηστούν για όλη την ομάδα;',
     };
     return Panel(
       title: 'Συγχρονισμός',
@@ -273,7 +273,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
   }
 
   Future<void> _removeMember(Member m) async {
-    if (!await _ask('Αφαίρεση μέλους', 'Ο λογαριασμός «${m.name}» δεν θα βλέπει πια την οικογένεια. Όσα έχει περάσει μένουν, και το όνομα μένει στα πρόσωπα χωρίς λογαριασμό.', 'Αφαίρεση')) return;
+    if (!await _ask('Αφαίρεση μέλους', 'Ο λογαριασμός «${m.name}» δεν θα βλέπει πια την ομάδα. Όσα έχει περάσει μένουν, και το όνομα μένει στα πρόσωπα χωρίς λογαριασμό.', 'Αφαίρεση')) return;
     final name = app.memberPersons[m.userId] ?? m.name;
     if (!await _do(() => cloud.remove(m)) || app.savedPersons.contains(name)) return;
     app.savePersons([...app.savedPersons, name]);
@@ -283,7 +283,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
     final iAmAdmin = cloud.me?.admin ?? false, names = app.memberPersons;
     final others = [for (final p in app.savedPersons) if (!names.containsValue(p)) p];
     return Panel(
-      title: '👪 ${cloud.familyName}',
+      title: '👥 ${cloud.familyName}',
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(iAmAdmin ? 'Κάθε μέλος περνάει τα δικά του έσοδα και έξοδα. Εσείς μπορείτε να διαλέξετε και άλλον στο «Ποιος».' : 'Ό,τι περνάτε γράφεται στο όνομά σας. Άλλο όνομα στο «Ποιος» βάζει μόνο ο διαχειριστής.', style: TextStyle(color: c.ink3)),
         const SizedBox(height: 8),
@@ -313,7 +313,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
                       const PopupMenuDivider(),
                     ],
                     if (app.savedPersons.isNotEmpty) const PopupMenuItem(value: 'name', child: Text('Όνομα στις κινήσεις…')),
-                    if (!m.admin) const PopupMenuItem(value: 'remove', child: Text('Αφαίρεση από την οικογένεια')),
+                    if (!m.admin) const PopupMenuItem(value: 'remove', child: Text('Αφαίρεση από την ομάδα')),
                   ],
                 ),
             ]),
@@ -364,21 +364,13 @@ class _FamilyPanelState extends State<FamilyPanel> {
         ]),
       );
 
-  // ---------- ο λογαριασμός μου ----------
-  Widget _signedIn(Hf c) {
-    final me = cloud.me;
-    return Panel(
-      child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        Text('Συνδεδεμένος λογαριασμός: ${cloud.email ?? ''}', style: TextStyle(color: c.ink3)),
-        OutlinedButton(onPressed: busy ? null : () => _do(cloud.signOut), child: const Text('Αποσύνδεση')),
-        if (me != null && !me.admin)
-          TextButton(
-            onPressed: busy ? null : () async {
-              if (await _ask('Αποχώρηση', 'Δεν θα βλέπετε πια την οικογένεια. Όσα έχετε περάσει μένουν σε αυτήν.', 'Αποχώρηση')) await _do(() => cloud.remove(me));
-            },
-            child: const Text('Αποχώρηση από την οικογένεια'),
-          ),
-      ]),
-    );
-  }
+  Widget _leave(Member me) => Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: busy ? null : () async {
+            if (await _ask('Αποχώρηση', 'Δεν θα βλέπετε πια την ομάδα. Όσα έχετε περάσει μένουν σε αυτήν.', 'Αποχώρηση')) await _do(() => cloud.remove(me));
+          },
+          child: const Text('Αποχώρηση από την ομάδα'),
+        ),
+      );
 }

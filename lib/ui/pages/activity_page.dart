@@ -27,7 +27,7 @@ class NewsStrip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: RowItem(
         icon: t.icon,
-        title: Text(news.length == 1 ? '${a.user}: ${t.what}' : '${news.length} νέα από την οικογένεια', style: const TextStyle(fontWeight: FontWeight.w700)),
+        title: Text(news.length == 1 ? '${a.user}: ${t.what}' : '${news.length} νέα από την ομάδα', style: const TextStyle(fontWeight: FontWeight.w700)),
         sub: news.length == 1 ? t.detail : 'Τελευταίο, ${a.user}: ${t.what}',
         onTap: () => app.go(activityPage.key),
         actions: [smallBtn(context, 'Δείτε τα', () => app.go(activityPage.key), primary: true)],
