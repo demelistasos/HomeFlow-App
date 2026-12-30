@@ -35,22 +35,24 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
             final shown = rows.take(limit).toList();
             final st = db.accInvestStats(a);
             final pts = db.accChartPts(a);
+            final part = db.isLimited(a);
             final inv = const ['stocks', 'funds'].contains(a['kind']);
             return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const SizedBox(height: 8),
               Wrap(spacing: 16, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
                 Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text('Τρέχον υπόλοιπο', style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600)),
-                  Text(lb != null ? money(lb.bal, cur) : '—', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()])),
+                  Text(part ? 'Όσα σας αφορούν' : 'Τρέχον υπόλοιπο', style: TextStyle(color: c.ink2, fontWeight: FontWeight.w600)),
+                  Text(lb == null ? '—' : part ? _signed(db.seenSum(a), cur) : money(lb.bal, cur), style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, fontFeatures: [FontFeature.tabularFigures()])),
                 ]),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   smallBtn(ctx, '＋ Κατάθεση', () => openAccMove(ctx, app, a, 'in'), primary: true, color: c.inc),
                   smallBtn(ctx, '− Ανάληψη', () => openAccMove(ctx, app, a, 'out'), primary: true, color: c.exp),
                   smallBtn(ctx, '⇄ Μεταφορά', () => openAccMove(ctx, app, a, 'transfer')),
                   if (a['kind'] == 'current' && cur == 'EUR' && db.cashAccounts().isNotEmpty) smallBtn(ctx, '🏧 ATM', () => accAtm(ctx, app, a)),
-                  smallBtn(ctx, '✎ Νέο υπόλοιπο', () => openBal(ctx, app, a)),
+                  if (!part) smallBtn(ctx, '✎ Νέο υπόλοιπο', () => openBal(ctx, app, a)),
                 ]),
               ]),
+              if (part) fHint(ctx, 'Βλέπετε μόνο τις δικές σας κινήσεις και τα λεφτά που σας έβαλαν. Δεν είναι το υπόλοιπο του λογαριασμού.'),
               if (inv && st != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 14),
@@ -60,7 +62,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                     _kpi(ctx, st.gain >= 0 ? 'Κέρδος' : 'Ζημιά', '${_signed(st.gain, cur)} (${st.gain >= 0 ? '+' : '−'}${pctStr(st.pct.abs())}%)', color: st.gain >= 0 ? c.inc : c.exp),
                   ]),
                 ),
-              if (pts.isNotEmpty)
+              if (pts.isNotEmpty && !part)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: AreaChart(
@@ -78,7 +80,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                 const EmptyNote('Δεν υπάρχουν ακόμα κινήσεις.')
               else ...[
                 HfTable(
-                  headers: const ['Ημερομηνία', 'Περιγραφή', 'Ποσό', 'Υπόλοιπο', ''],
+                  headers: ['Ημερομηνία', 'Περιγραφή', 'Ποσό', part ? '' : 'Υπόλοιπο', ''],
                   right: const {2, 3},
                   minWidth: 560,
                   rows: [
@@ -95,8 +97,8 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                               Text(shortDate(r.date)),
                               Text('${r.tx != null ? '${db.catIcon(r.tx!['categoryId'] as String?)} ' : r.kind == 'transfer' ? '⇄ ' : ''}${r.text.isNotEmpty ? r.text : r.amount > 0 ? 'Κατάθεση' : 'Ανάληψη'}'),
                               Text(_signed(r.amount, cur), style: TextStyle(color: r.amount < 0 ? c.exp : c.inc, fontWeight: FontWeight.w700)),
-                              Text(r.started ? money(r.bal, cur) : ''),
-                              r.move != null
+                              Text(r.started && !part ? money(r.bal, cur) : ''),
+                              r.move != null && !(part && truthy(r.move!['person']))
                                   ? IconButton(tooltip: 'Διαγραφή', icon: const Icon(Icons.delete_outline_rounded, size: 20), onPressed: () => _delMove(ctx, app, a, r.move!))
                                   : const SizedBox.shrink(),
                             ],
@@ -110,7 +112,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                 ),
                 if (rows.length > shown.length) Padding(padding: const EdgeInsets.only(top: 10), child: Align(alignment: Alignment.centerLeft, child: smallBtn(ctx, 'Παλαιότερα (${rows.length - shown.length})', () => set(() => limit += 200)))),
               ],
-              fHint(ctx, 'Όταν γράφετε ένα έξοδο ή έσοδο, διαλέξτε λογαριασμό και το υπόλοιπο ενημερώνεται αυτόματα. Αν το βιβλιάριο δείχνει άλλο ποσό, πατήστε «✎ Νέο υπόλοιπο»: στο εξής οι υπολογισμοί ξεκινούν από αυτό.'),
+              if (!part) fHint(ctx, 'Όταν γράφετε ένα έξοδο ή έσοδο, διαλέξτε λογαριασμό και το υπόλοιπο ενημερώνεται αυτόματα. Αν το βιβλιάριο δείχνει άλλο ποσό, πατήστε «✎ Νέο υπόλοιπο»: στο εξής οι υπολογισμοί ξεκινούν από αυτό.'),
             ]);
           },
         ),
@@ -144,6 +146,12 @@ Future<void> openAccMove(BuildContext context, AppState app, J a, String k, {Str
   final amount = TextEditingController(), note = TextEditingController(text: text);
   final cur = strOf(a['currency']);
   final others = db.accounts.where((x) => x['archived'] != true && x['id'] != a['id'] && x['currency'] == cur).toList();
+  String? picked;
+  // αν ο λογαριασμός είναι ανοιχτός σε ένα μόνο μέλος, τα λεφτά είναι μάλλον για εκείνο
+  String who() {
+    final l = app.limitedIn(d.k == 'in' ? d.id : d.to);
+    return picked != null && (picked!.isEmpty || l.contains(picked)) ? picked! : l.length == 1 ? l.single : '';
+  }
   const kk = {'in': ('Κατάθεση', '＋'), 'out': ('Ανάληψη', '−'), 'transfer': ('Μεταφορά', '⇄')};
   return _show(
     context,
@@ -170,6 +178,14 @@ Future<void> openAccMove(BuildContext context, AppState app, J a, String k, {Str
               onChanged: (v) => set(() => d.to = v ?? ''),
             ),
           ],
+          if (d.k != 'out' && app.limitedIn(d.k == 'in' ? d.id : d.to).isNotEmpty) ...[
+            fLabel(ctx, 'Για ποιον είναι τα λεφτά'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final p in app.limitedIn(d.k == 'in' ? d.id : d.to)) HfChip(p, sel: who() == p, onTap: () => set(() => picked = p)),
+              HfChip('Για κανέναν', sel: who().isEmpty, onTap: () => set(() => picked = '')),
+            ]),
+            fHint(ctx, who().isEmpty ? 'Δεν θα το δει κανένα από τα μέλη που βλέπουν μόνο ό,τι τα αφορά.' : 'Θα δει το ποσό, όχι από ποιον λογαριασμό ήρθε.'),
+          ],
           _row([
             _field(ctx, 'Ημερομηνία', _dayBtn(ctx, d.date, (v) => set(() => d.date = v))),
             _field(ctx, 'Σημείωση (προαιρετικά)', _tf(note, hint: d.k == 'in' ? 'π.χ. κατάθεση μετρητών' : d.k == 'out' ? 'π.χ. ανάληψη από ATM' : 'π.χ. για την προθεσμιακή', width: 300), width: 300),
@@ -179,6 +195,7 @@ Future<void> openAccMove(BuildContext context, AppState app, J a, String k, {Str
         onSave: () {
           d
             ..amountStr = amount.text
+            ..person = d.k == 'out' ? '' : who()
             ..text = note.text.trim();
           final r = db.saveAccMove(d);
           if (r.error != null) return r.error;

@@ -11,6 +11,8 @@ import 'package:homeflow/app/sync.dart';
 import 'package:homeflow/data/changes.dart';
 import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/storage.dart';
+import 'package:homeflow/data/model.dart';
+import 'package:homeflow/data/phase4.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -144,6 +146,45 @@ void main() {
     expect((await ca.activity(ca.familyId!, after: all.last.id, user: cb.userId)).every((x) => x.user == 'Μαμά' && x.id > all.last.id), isTrue);
     expect((await cc.activity(cc.familyId!)).map((x) => x.key).toSet(), {'transactions/kid1'});
     expect(sa.news.map((x) => x.key), containsAll(['transactions/mum1', 'transactions/kid1', 'transactions/${due['id']}']));
+
+    // ο admin ανοίγει στο παιδί έναν λογαριασμό: μόνο όσα το αφορούν, χωρίς υπόλοιπο
+    final acc = a.db!.openAccounts.firstWhere((x) => x['currency'] == 'EUR'), id = '${acc['id']}';
+    final kid = ca.members.firstWhere((m) => m.name == 'Παιδί');
+    expect(await ca.setAccounts(kid, [id], 'Παιδί'), isNull);
+    expect(await cb.setAccounts(kid, [id], 'Παιδί'), isNotNull); // μόνο ο admin
+    expect(a.db!.saveAccMove(AccMoveDraft(id, 'in')..amountStr = '50'..person = 'Παιδί').error, isNull);
+    expect(a.db!.saveAccMove(AccMoveDraft(id, 'in')..amountStr = '900').error, isNull);
+    for (final (k, who) in [('for-kid', 'Παιδί'), ('for-dad', 'Μπαμπάς')]) {
+      a.db!.transactions.add({'id': k, 'type': 'expense', 'amount': 8, 'date': '2026-12-11', 'categoryId': a.db!.categories.first['id'], 'accountId': id, 'person': who});
+    }
+    await a.persist();
+    await sa.now();
+    await sc.now();
+    expect((sc.status, sc.waiting), (SyncStatus.ok, 0));
+    final seen = c.db!.accounts.single;
+    expect((seen['id'], seen['limited'], (seen['moves'] as List).length, ((seen['history'] as List?) ?? const []).length), (id, true, 1, 0));
+    expect((c.db!.lastBal(seen), c.db!.seenSum(seen)), (null, 42));
+    expect(c.db!.transactions.map((t) => t['id']).toSet(), {'kid1', 'for-kid'});
+    final file = File(c.storage.dataFile).readAsStringSync() + File(c.storage.syncFile.path).readAsStringSync();
+    for (final other in a.db!.accounts) { if (other['id'] != id) expect(file, isNot(contains('"${other['id']}"'))); }
+    expect(file, isNot(contains('for-dad')));
+    expect(file, isNot(contains('900')));
+    // το παιδί περνάει δική του κίνηση στον λογαριασμό, και ο admin γράφει αλλού μία που ήταν δική του
+    expect(c.db!.saveAccMove(AccMoveDraft(id, 'out')..amountStr = '5').error, isNull);
+    await c.persist();
+    await sc.now();
+    tx(a, 'for-kid')!['person'] = 'Μπαμπάς';
+    await a.persist();
+    await sa.now();
+    await sc.now();
+    expect(tx(c, 'for-kid'), isNull);
+    expect(c.db!.seenSum(c.db!.accounts.single), 45);
+    // κλείνει η πρόσβαση
+    expect(await ca.setAccounts(kid, [], 'Παιδί'), isNull);
+    await sc.now();
+    expect(c.db!.accounts, isEmpty);
+    await sb.now();
+    expect(diff(a, b), isEmpty);
 
     // λιγότερα δικαιώματα: φεύγουν από τη συσκευή, μένουν στη βάση
     final n = (await sa.look()).length;

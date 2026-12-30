@@ -188,7 +188,7 @@ class _AccPickerState extends State<AccPicker> {
         HfChip('Χωρίς λογαριασμό', small: true, sel: sel.isEmpty, onTap: () => widget.onSelect('')),
         if (rest.isNotEmpty) TextButton(onPressed: () => setState(() => all = !all), child: Text(all ? '▴ Μόνο οι συχνοί' : '＋ Άλλοι λογαριασμοί (${rest.length})')),
       ]),
-      if (cur != null) _hint(context, 'Τρέχον υπόλοιπο: ${eur(db.accBalanceAt(cur)?.balance ?? 0)}'),
+      if (cur != null && !db.isLimited(cur)) _hint(context, 'Τρέχον υπόλοιπο: ${eur(db.accBalanceAt(cur)?.balance ?? 0)}'),
     ]);
   }
 }

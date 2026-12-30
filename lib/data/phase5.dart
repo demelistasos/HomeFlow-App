@@ -369,7 +369,7 @@ extension Phase5 on Db {
         for (final a in accs) {
           for (final r in accTimeline(a)) {
             rows.add([accLabel(a), xd(r.date), r.snap != null ? '📌 Καταχώρηση υπολοίπου' : (r.text.isNotEmpty ? r.text : (r.amount > 0 ? 'Κατάθεση' : 'Ανάληψη')),
-              r.snap != null ? null : XC(r.amount, r.amount < 0 ? 'moneyR' : 'moneyG'), XC(r.bal, 'money')]);
+              r.snap != null ? null : XC(r.amount, r.amount < 0 ? 'moneyR' : 'moneyG'), isLimited(a) ? null : XC(r.bal, 'money')]);
           }
         }
         sheets.add(XSheet('Κινήσεις λογαριασμών', rows, [28, 12, 40, 14, 15], freeze: 4, key: 'accmoves'));

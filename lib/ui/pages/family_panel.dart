@@ -6,6 +6,9 @@ import '../../app/cloud.dart';
 import '../../app/state.dart';
 import '../../app/sync.dart';
 import '../../core/format.dart';
+import '../../data/db.dart';
+import '../../data/phase4.dart';
+import '../../data/tx.dart';
 import '../persons_list.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -217,7 +220,56 @@ class _FamilyPanelState extends State<FamilyPanel> {
     if (v == null) return;
     app.db!.settings['memberPersons'] = {...(app.db!.settings['memberPersons'] as Map?) ?? const {}, m.userId: v};
     app.changed();
+    // με αυτό το όνομα ξεχωρίζει η βάση ποιες κινήσεις το αφορούν
+    if (!m.admin && (m.accounts.isNotEmpty || m.person.isNotEmpty)) await _do(() => cloud.setAccounts(m, m.accounts, v));
     if (mounted) setState(() {});
+  }
+
+  /// Τι βλέπει το μέλος, με ονόματα λογαριασμών
+  String _seesText(Member m) {
+    if (m.full || m.accounts.isEmpty) return _sees(m.seesAll);
+    final db = app.db!, l = [for (final id in m.accounts) if (db.accById(id) case final a?) db.accLabel(a)];
+    return 'Βλέπει μόνο ό,τι το αφορά${l.isEmpty ? '' : ', και στους λογαριασμούς: ${l.join(', ')}'}';
+  }
+
+  Future<void> _pickAccounts(Member m) async {
+    final db = app.db!, sel = {...m.accounts}, name = app.memberPersons[m.userId] ?? m.name;
+    final list = db.openAccounts;
+    final ok = await showDialog<bool>(
+      context: context, animationStyle: motionStyle(context),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) => AlertDialog(
+          title: Text('Ποιους λογαριασμούς βλέπει: ${m.name}'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('Σε όσους διαλέξετε βλέπει μόνο τις κινήσεις που έχουν στο «Ποιος» το όνομα «$name» και τα λεφτά που του βάζετε. '
+                    'Δεν βλέπει το υπόλοιπο, ούτε ότι υπάρχουν οι άλλοι λογαριασμοί.'),
+                const SizedBox(height: 10),
+                if (list.isEmpty) const Text('Δεν υπάρχουν λογαριασμοί σε αυτή τη συσκευή.'),
+                for (final a in list)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+                    title: Text(db.accLabel(a)),
+                    value: sel.contains(a['id']),
+                    onChanged: (v) => set(() { if (v!) { sel.add(strOf(a['id'])); } else { sel.remove(a['id']); } }),
+                  ),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ακύρωση')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Αποθήκευση')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await _do(() async {
+      final err = await cloud.setAccounts(m, sel.toList()..sort(), name);
+      return err ?? (m.seesAll ? await cloud.setSeesAll(m, false) : null);
+    });
   }
 
   Future<void> _removeMember(Member m) async {
@@ -242,7 +294,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
             child: Row(children: [
               Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(m.userId == cloud.userId ? '${m.name} (εσείς)' : m.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text('${m.admin ? 'Διαχειριστής' : _sees(m.seesAll)}${names[m.userId] == m.name ? '' : ' · στις κινήσεις: ${names[m.userId]}'}', style: TextStyle(color: c.ink3)),
+                Text('${m.admin ? 'Διαχειριστής' : iAmAdmin ? _seesText(m) : _sees(m.seesAll)}${names[m.userId] == m.name ? '' : ' · στις κινήσεις: ${names[m.userId]}'}', style: TextStyle(color: c.ink3)),
               ])),
               if (iAmAdmin && (!m.admin || app.savedPersons.isNotEmpty))
                 PopupMenuButton<String>(
@@ -250,12 +302,14 @@ class _FamilyPanelState extends State<FamilyPanel> {
                   enabled: !busy,
                   onSelected: (v) => switch (v) {
                     'name' => _pickName(m),
+                    'accounts' => _pickAccounts(m),
                     'remove' => _removeMember(m),
                     _ => _do(() => cloud.setSeesAll(m, v == 'all')),
                   },
                   itemBuilder: (_) => [
                     if (!m.admin) ...[
                       for (final all in [true, false]) CheckedPopupMenuItem(value: all ? 'all' : 'own', checked: m.seesAll == all, child: Text(_sees(all))),
+                      const PopupMenuItem(value: 'accounts', child: Text('Λογαριασμοί που βλέπει…')),
                       const PopupMenuDivider(),
                     ],
                     if (app.savedPersons.isNotEmpty) const PopupMenuItem(value: 'name', child: Text('Όνομα στις κινήσεις…')),

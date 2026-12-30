@@ -60,6 +60,8 @@ class FakeCloud extends Cloud {
     return [for (final r in server.rows.values) if (r.rev > after && _sees(r.key)) r]..sort((a, b) => a.rev - b.rev);
   }
   @override
+  Future<List<String>> hidden(String family, List<String> keys) async { _net(); return [for (final k in keys) if (!_sees(k)) k]; }
+  @override
   Future<List<Activity>> activity(String family, {int? after, int? before, String? user, int limit = 50}) async {
     _net();
     final l = [for (final a in server.history) if (a.id > (after ?? 0) && a.id < (before ?? 1 << 40) && (user == null || a.userId == user)) a];

@@ -11,7 +11,10 @@ import 'package:homeflow/app/sync.dart';
 import 'package:homeflow/data/activity.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/main.dart';
+import 'package:homeflow/data/phase4.dart';
+import 'package:homeflow/data/tx.dart';
 import 'package:homeflow/ui/forms.dart';
+import 'package:homeflow/ui/forms3.dart';
 import 'package:homeflow/ui/pages/login_screen.dart';
 import 'package:homeflow/ui/pages/start_screens.dart';
 import 'package:homeflow/ui/shell.dart';
@@ -49,6 +52,10 @@ class FakeCloud extends Cloud {
   }
   @override
   Future<String?> setSeesAll(Member m, bool all) => _ok('sees ${m.name} $all');
+  @override
+  Future<String?> setAccounts(Member m, List<String> accounts, String person) => _ok('accounts ${m.name} ${accounts.join('+')} $person', () {
+        members = [for (final x in members) x.userId != m.userId ? x : Member(userId: x.userId, name: x.name, admin: x.admin, seesAll: false, accounts: accounts, person: person)];
+      });
   final sent = <String>[];
   List<Activity> acts = [];
   @override
@@ -275,6 +282,50 @@ void main() {
       expect(app.shownPages, isNot(contains(activityPage)));
       expect(find.text('Έναρξη σε αυτή τη συσκευή'), findsOneWidget);
       expect(has(), isTrue);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final (n, size) in [('mobile', const Size(400, 1000)), ('desktop', const Size(1280, 860))]) {
+    testWidgets('$n: ο admin διαλέγει λογαριασμούς για ένα μέλος, και τα λεφτά που του βάζει γράφουν το όνομά του', (t) async {
+      final (app, cloud) = await open(t, size, signedIn: true);
+      await cloud.createFamily('Η οικογένειά μας', 'Μπαμπάς');
+      await t.pumpAndSettle();
+      Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pump(); await t.tap(f); await t.pumpAndSettle(); }
+      final a = app.db!.openAccounts.firstWhere((x) => x['currency'] == 'EUR'), label = app.db!.accLabel(a);
+      await tap(find.byTooltip('Επιλογές για Μαρία'));
+      await tap(find.text('Λογαριασμοί που βλέπει…'));
+      await tap(find.widgetWithText(CheckboxListTile, label));
+      await shot(t, '$n-acc-1');
+      await tap(find.text('Αποθήκευση'));
+      expect(cloud.log.last, 'accounts Μαρία ${a['id']} Μαρία');
+      expect(find.textContaining('και στους λογαριασμούς: $label'), findsOneWidget);
+      await shot(t, '$n-acc-2');
+
+      openAccMove(app.navKey.currentContext!, app, a, 'in');
+      await t.pumpAndSettle();
+      expect(find.text('Για ποιον είναι τα λεφτά'), findsOneWidget);
+      expect(t.widget<HfChip>(find.widgetWithText(HfChip, 'Μαρία')).sel, isTrue);
+      await t.enterText(find.descendant(of: find.byType(AmountField), matching: find.byType(TextField)), '50');
+      await shot(t, '$n-acc-3');
+      await tap(find.textContaining('Αποθήκευση').last);
+      expect((a['moves'] as List).last, containsPair('person', 'Μαρία'));
+
+      // η συσκευή του μέλους: ούτε υπόλοιπα ούτε σύνολα
+      final id = '${a['id']}';
+      app.db!.transactions.removeWhere((x) => x['accountId'] != id);
+      app.db!.accounts..clear()..add({'id': id, 'bank': 'Τράπεζα', 'name': 'Χαρτζιλίκι', 'currency': 'EUR', 'kind': 'current', 'limited': true,
+          'moves': <dynamic>[{'id': 'm1', 'date': '2026-12-20', 'amount': 50, 'kind': 'in', 'created': '2026-12-20', 'person': 'Μαρία', 'text': 'Μεταφορά'}]});
+      app.db!.transactions..clear()..add({'id': 'k1', 'type': 'expense', 'amount': 12, 'date': '2026-12-21', 'categoryId': 'x_super', 'accountId': id, 'person': 'Μαρία'});
+      app.go('money');
+      await t.pumpAndSettle();
+      expect(find.textContaining('Σύνολο'), findsNothing);
+      expect(find.textContaining('38,00'), findsOneWidget);
+      await shot(t, '$n-acc-4');
+      await tap(find.textContaining('Χαρτζιλίκι'));
+      expect(find.textContaining('Δεν είναι το υπόλοιπο'), findsOneWidget);
+      expect(find.textContaining('Νέο υπόλοιπο'), findsNothing);
+      await shot(t, '$n-acc-5');
       expect(t.takeException(), isNull);
     });
   }
