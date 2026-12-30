@@ -73,11 +73,11 @@ class PeoplePage extends StatelessWidget {
       ]), [
         smallBtn(context, '− Πληρωμή για λογαριασμό τους', () => openPentry(context, app, p, 'out'), primary: true, color: c.exp),
         smallBtn(context, '+ Είσπραξη', () => openPentry(context, app, p, 'in'), primary: true, color: c.inc),
-        smallBtn(context, '✎', () => openPersonForm(context, app, p)),
+        if (!db.isLocked(p)) smallBtn(context, '✎', () => openPersonForm(context, app, p)),
       ]),
       Wrap(spacing: 12, children: [
         StatCard(label: 'Τρέχουσα κατάσταση', valueWidget: _bal(context, db.personBalance(p), size: 22)),
-        StatCard(label: 'Σημείωση', valueWidget: Text(truthy(p['note']) ? strOf(p['note']) : '—', style: const TextStyle(fontSize: 16)), width: 420),
+        if (!db.isLocked(p)) StatCard(label: 'Σημείωση', valueWidget: Text(truthy(p['note']) ? strOf(p['note']) : '—', style: const TextStyle(fontSize: 16)), width: 420),
       ]),
       Panel(
         padding: const EdgeInsets.all(12),
@@ -100,7 +100,7 @@ class PeoplePage extends StatelessWidget {
                 ],
               ),
       ),
-      Panel(title: '📎 Έγγραφα · αποδείξεις, συμφωνητικά', child: AttBlock.of(app, p)),
+      if (!db.isLocked(p)) Panel(title: '📎 Έγγραφα · αποδείξεις, συμφωνητικά', child: AttBlock.of(app, p)),
     ]);
   }
 

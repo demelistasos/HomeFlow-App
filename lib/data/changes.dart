@@ -18,7 +18,7 @@ const personalSettings = {
 };
 
 /// Ρυθμίσεις που είναι κοινές για όλη την οικογένεια. Ό,τι δεν είναι εδώ, δεν μοιράζεται.
-const sharedSettings = {'persons', 'memberPersons', 'methods', 'rentCategoryId', 'taxCategoryId', 'usdPerEur', 'migrations'};
+const sharedSettings = {'persons', 'memberPersons', 'personWas', 'methods', 'rentCategoryId', 'taxCategoryId', 'usdPerEur', 'migrations'};
 
 /// Λίστες με εγγραφές, και ποιες λίστες μέσα τους ταξιδεύουν χωριστά (με το πεδίο που τις ξεχωρίζει)
 const _lists = <String, Map<String, String>>{
@@ -97,6 +97,19 @@ Records recordsOf(J data) {
     if (sharedSettings.contains(e.key) && e.value != null) out['settings/${e.key}'] = canon(e.value);
   }
   return out;
+}
+
+/// Καινούργιο αρχείο που δεν έχει πειράξει κανείς. Οι κατηγορίες παίρνουν κάθε φορά άλλα id, γι' αυτό συγκρίνονται χωρίς αυτά.
+bool isUntouched(J data) {
+  String shape(J d) {
+    final s = (d['settings'] as Map?) ?? const {};
+    return canon({
+      ...{for (final e in recordsOf(d).entries) if (!e.key.startsWith('categories/') && !e.key.startsWith('settings/')) e.key: e.value},
+      'categories': [for (final c in listOf(d['categories'])) {...c}..remove('id')],
+      'settings': [s['persons'], s['methods']],
+    });
+  }
+  return shape(data) == shape(normalize(defaultData()));
 }
 
 /// Τι άλλαξε από τη μία στιγμή στην άλλη

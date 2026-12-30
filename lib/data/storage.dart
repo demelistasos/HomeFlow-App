@@ -93,7 +93,27 @@ class Storage {
   /// Ο φάκελος με τις ρυθμίσεις της εφαρμογής (εκεί είναι και το ημερολόγιο ενημερώσεων)
   String get configDir => _configFile.parent.path;
 
-  String get dataDir => (_cfg['dataDir'] as String?) ?? _defaultDir;
+  /// Ο λογαριασμός που έχει ανοιχτό τον δικό του, χωριστό φάκελο (null: όσα είχε η συσκευή)
+  String? get profile => _profile;
+  String? _profile;
+  String get _deviceDir => (_cfg['dataDir'] as String?) ?? _defaultDir;
+  String _profileDir(String user) => p.join(configDir, 'profiles', user.replaceAll(RegExp('[^A-Za-z0-9-]'), '_'));
+  String get dataDir => _profile == null ? _deviceDir : _profileDir(_profile!);
+  bool get hasDeviceData => File(p.join(_deviceDir, dataFileName)).existsSync();
+  bool hasProfile(String user) => File(p.join(_profileDir(user), dataFileName)).existsSync();
+
+  /// Σε ποιον λογαριασμό ανήκουν όσα είχε η συσκευή. Ορίζεται μία φορά.
+  String? get owner => _cfg['dataOwner'] as String?;
+  set owner(String? v) => setCfg('dataOwner', v);
+  /// Με ποιον λογαριασμό συγχρονίζονταν όσα είχε η συσκευή
+  String? get deviceSyncUser {
+    try { return (jsonDecode(File(p.join(configDir, 'sync.json')).readAsStringSync()) as Map)['user'] as String?; } catch (_) { return null; }
+  }
+  File get syncFile => File(p.join(_profile == null ? configDir : dataDir, 'sync.json'));
+
+  /// Αλλάζει φάκελο, αφού γραφτούν όσα περιμένουν: αλλιώς θα έπεφταν στα στοιχεία του επόμενου
+  Future<void> openProfile(String? user) async { flushExtra(); await _queue; _profile = user; }
+
   String get dataFile => p.join(dataDir, dataFileName);
   String get backupDir => p.join(dataDir, backupDirName);
 
@@ -178,7 +198,8 @@ class Storage {
   }
 
   // ---------- δεύτερο αντίγραφο: cloud και USB (μόνο στον υπολογιστή) ----------
-  Map<String, dynamic> get _backups => (_cfg['backups'] as Map?)?.cast<String, dynamic>() ?? {};
+  /// Αφορούν όσα είχε η συσκευή: ο χωριστός φάκελος ενός μέλους δεν γράφει ποτέ πάνω στα αντίγραφά τους.
+  Map<String, dynamic> get _backups => _profile != null ? {} : (_cfg['backups'] as Map?)?.cast<String, dynamic>() ?? {};
   void _setBackup(String kind, Map<String, dynamic>? val) {
     final b = _backups;
     if (val == null) { b.remove(kind); } else { b[kind] = val; }
@@ -187,7 +208,7 @@ class Storage {
   }
 
   BackupState? backupStatus() {
-    if (!isDesktop) return null;
+    if (!isDesktop || _profile != null) return null;
     ExtraBackup? st(String k) {
       final c = (_backups[k] as Map?)?.cast<String, dynamic>();
       if (c == null) return null;
@@ -331,6 +352,34 @@ class Storage {
     });
     _queue = job.catchError((_) {});
     return job;
+  }
+
+  static final _copyFile = RegExp(r'^(homeflow|NIKOnomy)-.*\.json$', caseSensitive: false);
+
+  /// Σβήνει οριστικά αντίγραφα, συνημμένα και μηνιαίες συνόψεις αυτής της συσκευής. Μόνο δικά μας αρχεία: ό,τι άλλο έχει βάλει κάποιος
+  /// στους φακέλους μένει, και τα δεύτερα αντίγραφα (cloud / USB) επίσης. Επιστρέφει πόσα δεν σβήστηκαν, π.χ. ανοιχτά σε άλλο πρόγραμμα.
+  int removeKept() {
+    var failed = 0;
+    for (final (path, ours) in [
+      (backupDir, _copyFile),
+      (attDir, RegExp(r'^\d{4}-\d{2}-\d{2}_')),
+      (monthsDir, RegExp(r'\.pdf$', caseSensitive: false)),
+    ]) {
+      final dir = Directory(path);
+      if (!dir.existsSync()) continue;
+      for (final f in dir.listSync(followLinks: false).whereType<File>()) {
+        if (!ours.hasMatch(p.basename(f.path))) continue;
+        try { f.deleteSync(); } catch (_) { failed++; }
+      }
+      try { if (dir.listSync().isEmpty) dir.deleteSync(); } catch (_) {/* άδειος φάκελος, δεν πειράζει */}
+    }
+    return failed;
+  }
+
+  /// Ο χωριστός φάκελος ενός λογαριασμού που διαγράφηκε: κανείς δεν μπορεί να τον ξανανοίξει
+  void removeProfile(String user) {
+    final dir = Directory(_profileDir(user));
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
   }
 
   Future<void> openFolder(String dir) async {

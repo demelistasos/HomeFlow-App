@@ -6,6 +6,7 @@ import '../attach.dart';
 import '../../app/state.dart';
 import '../../core/format.dart';
 import '../../data/db.dart';
+import '../../data/model.dart';
 import '../../data/phase3.dart';
 import '../forms.dart';
 import '../forms3.dart';
@@ -53,7 +54,7 @@ class CarsPage extends StatelessWidget {
     final year = now.year;
     final cur = db.carKm(car), st = db.carServiceInfo(car);
     final ykm = db.carYearKm(car, year);
-    final fuel = db.carFuel(car, year);
+    final fuel = db.isLocked(car) ? 0.0 : db.carFuel(car, year);
     final per = ykm != 0 ? fuel / ykm : 0;
     final sub = db.carSub(car);
     final (stTxt, stCol) = st == null
@@ -97,7 +98,7 @@ class CarsPage extends StatelessWidget {
     final items = [
       TabItem('service', 'Σέρβις και επισκευές', icon: '🔧', count: sv.length),
       TabItem('km', 'Χιλιόμετρα', icon: '📍', count: log.length),
-      TabItem('docs', 'Έγγραφα', icon: '📎', count: nAtt),
+      if (!db.isLocked(car)) TabItem('docs', 'Έγγραφα', icon: '📎', count: nAtt),
     ];
     final tab = items.any((i) => i.k == app.tabs['car']) ? app.tabs['car']! : 'service';
     final sub = db.carSub(car);
@@ -118,7 +119,7 @@ class CarsPage extends StatelessWidget {
         [
           smallBtn(context, '📍 Χιλιόμετρα', () => openKm(context, app, car), primary: true),
           smallBtn(context, '🔧 Σέρβις', () => openService(context, app, car)),
-          smallBtn(context, '✎', () => openCarForm(context, app, car)),
+          if (!db.isLocked(car)) smallBtn(context, '✎', () => openCarForm(context, app, car)),
         ],
       ),
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('car', k)),
@@ -138,7 +139,7 @@ class CarsPage extends StatelessWidget {
                         Text(shortDate(strOf(log[i]['date']))),
                         Text(int0(numOf(log[i]['km'])), style: const TextStyle(fontWeight: FontWeight.w800)),
                         Text(i + 1 < log.length ? '+${int0(numOf(log[i]['km']) - numOf(log[i + 1]['km']))}' : '', style: TextStyle(color: c.ink3)),
-                        IconButton(
+                        if (db.isLocked(log[i])) const SizedBox() else IconButton(
                           tooltip: 'Διαγραφή',
                           onPressed: () async {
                             if (!await confirmBox(context, 'Να διαγραφεί αυτή η μέτρηση;', ok: 'Διαγραφή', danger: true)) return;

@@ -11,6 +11,10 @@ import 'package:homeflow/app/sync.dart';
 import 'package:homeflow/data/changes.dart';
 import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/storage.dart';
+import 'package:homeflow/data/model.dart';
+import 'package:homeflow/data/tx.dart';
+import 'package:homeflow/data/phase3.dart';
+import 'package:homeflow/data/phase4.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,11 +30,28 @@ void main() {
     final sa = store(), a = open(sa), b = open(store());
     // λογαριασμός
     expect(await a.signIn('dad$run@example.com', 'lathos-kodikos'), contains('δεν είναι σωστά'));
-    expect(await a.signUp('dad$run@example.com', 'dokimi-1234'), isNull);
+    expect(await a.signUp('dad$run@example.com', 'Dad.$run', 'Dokimi-12345'), isNull);
     expect(a.signedIn, isTrue);
     expect(a.familyId, isNull);
-    expect(await b.signUp('dad$run@example.com', 'dokimi-1234'), contains('Υπάρχει ήδη'));
-    expect(await b.signUp('mum$run@example.com', 'dokimi-1234'), isNull);
+    expect(await b.signUp('dad$run@example.com', '', 'Dokimi-12345'), contains('Υπάρχει ήδη'));
+    expect(await b.signUp('mum$run@example.com', '', 'Dokimi-12345'), isNull);
+    // username: το δικό του, μοναδικό, και σύνδεση με αυτό
+    expect(a.username, 'dad.$run');
+    expect(b.username, 'mum$run');
+    expect(await b.setUsername('DAD.$run'), contains('έχει ήδη άλλος'));
+    expect(await b.setUsername('mama.$run'), isNull);
+    expect(await b.signOut(), isNull);
+    expect(await b.signIn('mama.$run', 'lathos-kodikos'), contains('δεν είναι σωστά'));
+    expect(await b.signIn('kaneis.$run', 'Dokimi-12345'), contains('δεν είναι σωστά'));
+    expect(await b.signIn(' Mama.$run ', 'Dokimi-12345'), isNull);
+    expect((b.signedIn, b.email, b.username), (true, 'mum$run@example.com', 'mama.$run'));
+    // κωδικός: η βάση δεν δέχεται εύκολο, και η αλλαγή θέλει τον τωρινό
+    expect(await open(store()).signUp('easy$run@example.com', '', 'dokimi-1234'), contains('πολύ εύκολος'));
+    expect(await b.changePassword('lathos-kodikos', 'Allos-12345678'), contains('τωρινός'));
+    expect(await b.changePassword('Dokimi-12345', 'Allos-12345678'), isNull);
+    expect(await b.signOut(), isNull);
+    expect(await b.signIn('mama.$run', 'Dokimi-12345'), contains('δεν είναι σωστά'));
+    expect(await b.signIn('mama.$run', 'Allos-12345678'), isNull);
     // οικογένεια και πρόσκληση
     expect(await a.createFamily('Δοκιμή', 'Μπαμπάς'), isNull);
     expect(a.me!.admin, isTrue);
@@ -64,6 +85,33 @@ void main() {
     expect(await a.signOut(), isNull);
     expect(a.signedIn, isFalse);
     expect(sa.cfg('cloudSession'), isNull);
+    // χωρίς «Να με θυμάσαι»: συνδεδεμένος τώρα, αλλά το επόμενο άνοιγμα ζητάει κωδικό
+    a.remember = false;
+    expect(await a.signIn('dad$run@example.com', 'Dokimi-12345'), isNull);
+    expect(a.hasSession, isTrue);
+    final a3 = open(sa);
+    await a3.restore();
+    expect(a3.hasSession, isFalse);
+    a3.dispose();
+    // διαγραφή: μόνο με τον κωδικό, ο admin πρώτα την ομάδα
+    expect(await b.join((await a.invite(seesAll: true)).code!, 'Μαμά'), isNull);
+    expect(await b.deleteAccount('lathos-kodikos'), contains('δεν είναι σωστός'));
+    expect(await b.deleteFamily('Allos-12345678'), isNotNull);
+    expect(await a.deleteAccount('Dokimi-12345'), contains('πρώτα την ομάδα'));
+    expect(await b.deleteAccount('Allos-12345678'), isNull);
+    expect(await b.signOut(), isNull);
+    expect((b.signedIn, b.hasSession), (false, false));
+    expect(await b.signIn('mum$run@example.com', 'Allos-12345678'), contains('δεν είναι σωστά'));
+    expect(await b.signIn('mama.$run', 'Allos-12345678'), contains('δεν είναι σωστά'));
+    await a.refresh();
+    expect(a.members.map((m) => m.name), ['Μπαμπάς']);
+    expect(await a.deleteFamily('Dokimi-12345'), isNull);
+    expect((a.familyId, a.loaded, a.signedIn), (null, true, true));
+    expect(await a.createFamily('Νέα', 'Μπαμπάς'), isNull);
+    expect(await a.deleteFamily('Dokimi-12345'), isNull);
+    expect(await a.deleteAccount('Dokimi-12345'), isNull);
+    expect(await a.signOut(), isNull);
+    expect(await b.signUp('mum$run@example.com', '', 'Dokimi-12345'), isNull); // το email ελευθερώθηκε
     for (final c in [a, a2, b]) { c.dispose(); }
   });
 
@@ -88,14 +136,14 @@ void main() {
     final (a, ca, sa) = await device(demo: true);
     final (b, cb, sb) = await device();
     final (c, cc, sc) = await device();
-    expect(await ca.signUp('sync-a$run@example.com', 'dokimi-1234'), isNull);
+    expect(await ca.signUp('sync-a$run@example.com', '', 'Dokimi-12345'), isNull);
     expect(await ca.createFamily('Συγχρονισμός', 'Μπαμπάς'), isNull);
     await sa.startUpload();
     expect((sa.status, sa.waiting), (SyncStatus.ok, 0));
     expect(await sa.look(), hasLength(recordsOf(a.db!.data).length));
 
     for (final (cl, s, name, all) in [(cb, sb, 'Μαμά', true), (cc, sc, 'Παιδί', false)]) {
-      expect(await cl.signUp('sync-$name$run@example.com'.replaceAll('Μαμά', 'b').replaceAll('Παιδί', 'c'), 'dokimi-1234'), isNull);
+      expect(await cl.signUp('sync-$name$run@example.com'.replaceAll('Μαμά', 'b').replaceAll('Παιδί', 'c'), '', 'Dokimi-12345'), isNull);
       expect(await cl.join((await ca.invite(seesAll: all)).code!, name), isNull);
       await s.startFrom(await s.look());
       expect((s.status, s.waiting), (SyncStatus.ok, 0));
@@ -107,9 +155,9 @@ void main() {
     // ο καθένας προσθέτει
     await add(b, 'mum1', 12.5);
     await add(c, 'kid1', 3);
-    await sb.run();
-    await sc.run();
-    await sa.run();
+    await sb.now();
+    await sc.now();
+    await sa.now();
     expect((tx(a, 'mum1')!['amount'], tx(a, 'kid1')!['amount']), (12.5, 3));
     expect(tx(c, 'mum1'), isNull);
 
@@ -120,13 +168,13 @@ void main() {
     tx(b, '${his['id']}')!['amount'] = 9999;
     due['planned'] = false;
     tx(a, 'kid1')!['amount'] = 4;
-    await sb.run();
-    await sa.run();
-    await sc.run();
+    await sb.now();
+    await sa.now();
+    await sc.now();
     expect(tx(b, '${his['id']}')!['amount'], was);
     expect(tx(a, '${due['id']}')!['planned'], false);
     expect(tx(c, 'kid1')!['amount'], 4);
-    await sb.run();
+    await sb.now();
     expect(diff(a, b), isEmpty);
 
     // δραστηριότητα
@@ -137,10 +185,105 @@ void main() {
     expect((await cc.activity(cc.familyId!)).map((x) => x.key).toSet(), {'transactions/kid1'});
     expect(sa.news.map((x) => x.key), containsAll(['transactions/mum1', 'transactions/kid1', 'transactions/${due['id']}']));
 
+    // ο admin ανοίγει στο παιδί έναν λογαριασμό: μόνο όσα το αφορούν, χωρίς υπόλοιπο
+    final acc = a.db!.openAccounts.firstWhere((x) => x['currency'] == 'EUR'), id = '${acc['id']}';
+    final kid = ca.members.firstWhere((m) => m.name == 'Παιδί');
+    expect(await ca.setView(kid, accounts: [id], items: [], person: 'Παιδί'), isNull);
+    expect(await cb.setView(kid, accounts: [id], items: [], person: 'Παιδί'), isNotNull); // μόνο ο admin
+    expect(a.db!.saveAccMove(AccMoveDraft(id, 'in')..amountStr = '50'..person = 'Παιδί').error, isNull);
+    expect(a.db!.saveAccMove(AccMoveDraft(id, 'in')..amountStr = '900').error, isNull);
+    for (final (k, who) in [('for-kid', 'Παιδί'), ('for-dad', 'Μπαμπάς')]) {
+      a.db!.transactions.add({'id': k, 'type': 'expense', 'amount': 8, 'date': '2026-12-11', 'categoryId': a.db!.categories.first['id'], 'accountId': id, 'person': who});
+    }
+    await a.persist();
+    await sa.now();
+    await sc.now();
+    expect((sc.status, sc.waiting), (SyncStatus.ok, 0));
+    final seen = c.db!.accounts.single;
+    expect((seen['id'], seen['limited'], (seen['moves'] as List).length, ((seen['history'] as List?) ?? const []).length), (id, true, 1, 0));
+    expect((c.db!.lastBal(seen), c.db!.seenSum(seen)), (null, 42));
+    expect(c.db!.transactions.map((t) => t['id']).toSet(), {'kid1', 'for-kid'});
+    final file = File(c.storage.dataFile).readAsStringSync() + File(c.storage.syncFile.path).readAsStringSync();
+    for (final other in a.db!.accounts) { if (other['id'] != id) expect(file, isNot(contains('"${other['id']}"'))); }
+    expect(file, isNot(contains('for-dad')));
+    expect(file, isNot(matches(RegExp(r'amount\\*":900')))); // σκέτο «900» μπορεί να τύχει μέσα σε κάποιο id
+    expect(file, matches(RegExp(r'amount\\*":50')));
+    // το παιδί περνάει δική του κίνηση στον λογαριασμό, και ο admin γράφει αλλού μία που ήταν δική του
+    expect(c.db!.saveAccMove(AccMoveDraft(id, 'out')..amountStr = '5').error, isNull);
+    await c.persist();
+    await sc.now();
+    tx(a, 'for-kid')!['person'] = 'Μπαμπάς';
+    await a.persist();
+    await sa.now();
+    await sc.now();
+    expect(tx(c, 'for-kid'), isNull);
+    expect(c.db!.seenSum(c.db!.accounts.single), 45);
+    // ενοίκιο, οφειλή και δόση φόρου που του ανοίγει ο admin
+    final ten = a.db!.tenants.first, who = a.db!.people.first, tax = a.db!.taxes.first;
+    a.db!.transactions.add({'id': 'rent-dad', 'type': 'income', 'amount': 100, 'date': '2026-11-03', 'categoryId': a.db!.rentCatId(), 'tenantId': ten['id'], 'accountId': id, 'note': 'μυστικό'});
+    await a.persist();
+    await sa.now();
+    expect(await ca.setView(kid, accounts: [id], items: ['tenants/${ten['id']}', 'people/${who['id']}', 'taxes/${tax['id']}'], person: 'Παιδί'), isNull);
+    await sc.now();
+    expect(c.db!.tenants.map((x) => x['id']), [ten['id']]);
+    expect((c.db!.people.length, c.db!.taxes.length, c.db!.cars.length), (1, 1, 0));
+    expect(c.db!.currentRent(c.db!.tenants.single), a.db!.currentRent(ten));
+    expect(tx(c, 'rent-dad')!.containsKey('accountId'), isFalse);
+    expect(File(c.storage.dataFile).readAsStringSync(), isNot(contains('μυστικό')));
+    c.db!.saveTx(c.db!.tenantPayDraft(c.db!.tenants.single)..amountStr = '123');
+    (c.db!.people.single['entries'] as List).add({'id': 'kid-e', 'date': '2026-12-20', 'text': 'x', 'amount': 5, 'dir': 'in'});
+    final due2 = c.db!.instOf(c.db!.taxes.single).indexWhere((i) => i['paid'] != true);
+    expect(c.db!.taxPay(c.db!.taxes.single, due2, amountStr: '120,50', date: '2026-12-20', addExpense: false), isNull);
+    await c.persist();
+    await sc.now();
+    expect((sc.status, sc.waiting), (SyncStatus.ok, 0));
+    await sa.now();
+    expect(a.db!.tenantPayments(ten).map((x) => x['amount']), contains(123));
+    expect((a.db!.people.first['entries'] as List).map((x) => x['id']), contains('kid-e'));
+    expect(a.db!.instOf(a.db!.taxes.first)[due2]['paid'], true);
+    expect(a.db!.instOf(a.db!.taxes.first)[due2].containsKey('limited'), isFalse);
+    expect(jsonEncode(a.db!.data), isNot(contains('"limited"')));
+    // παίρνει πίσω την πληρωμή
+    c.db!.taxUnpay(c.db!.taxes.single, due2);
+    await c.persist();
+    await sc.now();
+    expect((sc.status, sc.waiting), (SyncStatus.ok, 0));
+    await sa.now();
+    expect(a.db!.instOf(a.db!.taxes.first)[due2]['paid'], false);
+    // αλλάζει κάτι ξένο: γυρίζει πίσω
+    c.db!.tenants.single['name'] = 'Άλλο όνομα';
+    await c.persist();
+    await sc.now();
+    expect(c.db!.tenants.single['name'], ten['name']);
+    // το όνομα γράφτηκε λάθος: αλλάζει παντού, και το παιδί συνεχίζει να βλέπει τα ίδια
+    a.cloud = ca;
+    final before = (c.db!.accounts.single['moves'] as List).length;
+    expect(before, greaterThan(0));
+    expect(await a.renameMember(ca.members.firstWhere((m) => m.name == 'Παιδί'), 'Κώστας'), isNull);
+    expect(await ca.renameFamily('Σωστό'), isNull);
+    expect(await cc.renameMember(kid, 'Χ', person: 'Χ'), isNotNull); // μόνο ο admin
+    await a.persist();
+    await sa.now();
+    await sc.now();
+    expect((sc.status, sc.waiting), (SyncStatus.ok, 0));
+    expect((cc.familyName, cc.me!.name, cc.me!.person), ('Σωστό', 'Κώστας', 'Κώστας'));
+    expect((c.db!.accounts.single['moves'] as List).length, before);
+    expect(jsonEncode([for (final x in ['transactions', 'accounts']) a.db!.data[x]]), isNot(contains('Παιδί')));
+    expect(jsonEncode([for (final x in ['transactions', 'accounts']) c.db!.data[x]]), isNot(contains('Παιδί')));
+    expect(await a.renameMember(ca.members.firstWhere((m) => m.name == 'Κώστας'), 'μπαμπας'), contains('υπάρχει ήδη'));
+    a.cloud = null;
+    // κλείνει η πρόσβαση
+    expect(await ca.setView(kid, accounts: [], items: [], person: 'Παιδί'), isNull);
+    await sc.now();
+    expect(c.db!.accounts, isEmpty);
+    expect((c.db!.tenants.length, c.db!.taxes.length, tx(c, 'rent-dad')), (0, 0, null));
+    await sb.now();
+    expect(diff(a, b), isEmpty);
+
     // λιγότερα δικαιώματα: φεύγουν από τη συσκευή, μένουν στη βάση
     final n = (await sa.look()).length;
     expect(await ca.setSeesAll(ca.members.firstWhere((m) => m.name == 'Μαμά'), false), isNull);
-    await sb.run();
+    await sb.now();
     expect(b.db!.transactions.map((t) => t['id']), containsAll(['mum1']));
     expect(tx(b, '${his['id']}'), isNull);
     expect((await sa.look()).length, n);
@@ -148,9 +291,39 @@ void main() {
     for (final x in [ca, cb, cc]) { x.dispose(); }
   });
 
+  test('νέο μέλος: συνδέεται, γράφει τον κωδικό πρόσκλησης, και όλα κατεβαίνουν μόνα τους', skip: key == null ? 'χρειάζεται supabase start' : false, () async {
+    Future<(AppState, Cloud, Sync)> device({bool demo = false}) async {
+      final st = store(), app = AppState(st);
+      if (demo) { File(st.dataFile)..parent.createSync(recursive: true)..writeAsStringSync(File('test/parity/fixture.json').readAsStringSync()); }
+      final cloud = open(st), sync = app.sync = Sync(app, cloud);
+      app.cloud = cloud;
+      await app.init(timers: false);
+      await sync.start(timers: false);
+      return (app, cloud, sync);
+    }
+    Future<void> until(bool Function() ok) async { for (var i = 0; i < 100 && !ok(); i++) { await Future<void>.delayed(const Duration(milliseconds: 50)); } }
+    final (a, ca, sa) = await device(demo: true);
+    expect(await ca.signUp('auto-a$run@example.com', '', 'Dokimi-12345'), isNull);
+    await a.follow();
+    await a.claimDevice(true);
+    expect(await ca.createFamily('Αυτόματα', 'Μπαμπάς'), isNull);
+    expect(sa.on, isFalse); // ο admin ανεβάζει μόνο ο ίδιος
+    await sa.startUpload();
+    final n = (await sa.look()).length;
+    final (b, cb, sb) = await device();
+    expect(await cb.signUp('auto-b$run@example.com', '', 'Dokimi-12345'), isNull);
+    expect(await cb.join((await ca.invite(seesAll: true)).code!, 'Μαμά'), isNull);
+    await until(() => sb.status == SyncStatus.ok);
+    expect((sb.on, sb.status, sb.waiting), (true, SyncStatus.ok, 0));
+    expect(b.db!.transactions.length, a.db!.transactions.length);
+    expect((await sa.look()).length, n);
+    for (final x in [a, b]) { x.cloud = null; x.sync!.dispose(); x.dispose(); }
+    for (final x in [ca, cb]) { x.dispose(); }
+  });
+
   test('χωρίς ίντερνετ: απλό μήνυμα', () async {
     final c = Cloud(store(), url: 'http://127.0.0.1:9', key: 'x');
-    expect(await c.signIn('a@example.com', 'dokimi-1234'), contains('σύνδεση στο ίντερνετ'));
+    expect(await c.signIn('a@example.com', 'Dokimi-12345'), contains('σύνδεση στο ίντερνετ'));
     c.dispose();
   });
 }

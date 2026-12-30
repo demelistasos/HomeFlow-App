@@ -5,6 +5,7 @@ import '../exports.dart';
 import '../../app/state.dart';
 import '../../core/format.dart';
 import '../../data/db.dart';
+import '../../data/model.dart';
 import '../../data/phase3.dart';
 import '../forms3.dart';
 import '../theme.dart';
@@ -36,7 +37,7 @@ class TaxPage extends StatelessWidget {
         smallBtn(context, '📊 Excel', () => exportSummary(app)),
       ]),
       Wrap(spacing: 12, children: [
-        StatCard(label: 'Δόσεις που πληρώθηκαν', value: eur(ty.paid), color: c.inc, sub: 'Όλα τα έξοδα εφορίας $year: ${eur(ty.spent)}'),
+        StatCard(label: 'Δόσεις που πληρώθηκαν', value: eur(ty.paid), color: c.inc, sub: db.taxes.any(db.isLocked) ? null : 'Όλα τα έξοδα εφορίας $year: ${eur(ty.spent)}'),
         StatCard(label: 'Υπόλοιπο προς πληρωμή', value: eur(ty.left), color: c.exp),
         StatCard(
           label: 'Ληξιπρόθεσμες',
@@ -87,7 +88,7 @@ class TaxPage extends StatelessWidget {
               TextSpan(text: '$pd από ${inst.length} δόσεις πληρωμένες${rest != 0 ? ' · μένουν ${eur(rest)}' : ' · εξοφλήθηκε ✓'}', style: TextStyle(color: c.ink3)),
             ])),
           ),
-          IconButton(tooltip: 'Αλλαγή', onPressed: () => openTaxForm(context, app, t), icon: const Icon(Icons.edit_outlined)),
+          if (!db.isLocked(t)) IconButton(tooltip: 'Αλλαγή', onPressed: () => openTaxForm(context, app, t), icon: const Icon(Icons.edit_outlined)),
         ]),
         const SizedBox(height: 8),
         ClipRRect(borderRadius: BorderRadius.circular(99), child: LinearProgressIndicator(value: pd / (inst.isEmpty ? 1 : inst.length), minHeight: 10, color: c.inc, backgroundColor: c.track)),
@@ -109,7 +110,7 @@ class TaxPage extends StatelessWidget {
                   paid
                       ? statusPill(context, '✓ Πληρώθηκε${truthy(i['paidDate']) ? ' ${shortDate(strOf(i['paidDate']))}' : ''}', 'ok')
                       : late ? statusPill(context, 'Έληξε', 'late') : statusPill(context, 'Εκκρεμεί', 'wait'),
-                  paid ? smallBtn(context, '↩ Αναίρεση', () => unpayTax(context, app, t, k)) : smallBtn(context, '✓ Πληρωμή', () => openTaxPay(context, app, t, k), primary: true),
+                  paid ? db.isLocked(i) ? const SizedBox() : smallBtn(context, '↩ Αναίρεση', () => unpayTax(context, app, t, k)) : smallBtn(context, '✓ Πληρωμή', () => openTaxPay(context, app, t, k), primary: true),
                 ];
               })(),
           ],
