@@ -314,6 +314,53 @@ delete from auth.users where email = 'all@example.com';
 select is((select count(*)::int from public.records where key = 'transactions/b' and created_by is null), 1);
 select is((select user_name from public.history where key = 'transactions/b'), 'Μαρία');
 
+-- διαγραφή από τον ίδιο: μόνο με πρόσφατο κωδικό
+create function pg_temp.be_fresh(x text, secs int, how text default 'password') returns void language sql as
+$$ select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-00000000000' || x, 'role', 'authenticated',
+  'amr', json_build_array(json_build_object('method', how, 'timestamp', extract(epoch from now())::bigint - secs)))::text, true) $$;
+insert into public.members (household_id, user_id, name) select v::uuid, '00000000-0000-0000-0000-00000000000c', 'Γιώργος' from t where k = 'h' on conflict do nothing;
+insert into public.households (id, name) values ('00000000-0000-0000-0000-0000000000f1', 'Άλλη');
+insert into public.members (household_id, user_id, name, role) values ('00000000-0000-0000-0000-0000000000f1', '00000000-0000-0000-0000-00000000000f', 'Άλλος', 'admin');
+insert into public.records (household_id, key, data) values ('00000000-0000-0000-0000-0000000000f1', 'transactions/f', '{}');
+create temp table n as select (select count(*) from public.records where household_id = (select v::uuid from t where k = 'h')) r, (select count(*) from public.history) h;
+grant select on n to authenticated;
+set local role authenticated;
+select pg_temp.be('c');
+select throws_ok($$ select public.delete_account() $$, 'password_needed');
+select pg_temp.be_fresh('c', 400);
+select throws_ok($$ select public.delete_account() $$, 'password_needed', 'πριν από πολλή ώρα');
+select pg_temp.be_fresh('c', 10, 'otp');
+select throws_ok($$ select public.delete_account() $$, 'password_needed', 'όχι με κωδικό');
+select pg_temp.be_fresh('c', 10);
+select throws_ok($$ select public.delete_household() $$, 'not_admin');
+select throws_ok($$ select private.need_password() $$, '42501');
+select lives_ok($$ select public.delete_account() $$);
+reset role;
+select is((select count(*)::int from auth.users where email = 'own@example.com') + (select count(*)::int from public.profiles where username = 'own') + (select count(*)::int from public.members where name = 'Γιώργος'), 0);
+select is((select count(*) from public.records where household_id = (select v::uuid from t where k = 'h')), (select r from n), 'όσα πέρασε μένουν');
+select is((select count(*)::int from public.records where key = 'transactions/c' and created_by is null and updated_by is distinct from '00000000-0000-0000-0000-00000000000c'), 1);
+select is((select count(*) from public.history), (select h from n), 'και δεν γράφεται σαν αλλαγή');
+select ok(exists (select 1 from public.history where user_name = 'Γιώργος' and user_id is null));
+set local role authenticated;
+select pg_temp.be_fresh('a', 10);
+select throws_ok($$ select public.delete_account() $$, 'delete_group_first');
+select pg_temp.be('a');
+select throws_ok($$ select public.delete_household() $$, 'password_needed');
+select pg_temp.be_fresh('a', 10);
+select lives_ok($$ select public.delete_household() $$);
+select is((select count(*)::int from public.households), 0);
+reset role;
+select is((select count(*)::int from public.households h join t on h.id::text = t.v) + (select count(*)::int from public.records r join t on r.household_id::text = t.v)
+  + (select count(*)::int from public.history r join t on r.household_id::text = t.v) + (select count(*)::int from public.members r join t on r.household_id::text = t.v)
+  + (select count(*)::int from public.invites r join t on r.household_id::text = t.v) + (select count(*)::int from public.member_views r join t on r.household_id::text = t.v), 0, 'δεν μένει τίποτα από την ομάδα');
+select is((select count(*)::int from public.records where key = 'transactions/f'), 1, 'η άλλη ομάδα δεν πειράχτηκε');
+set local role authenticated;
+select pg_temp.be_fresh('a', 10);
+select lives_ok($$ select public.delete_account() $$, 'και μετά ο λογαριασμός');
+reset role;
+select is((select count(*)::int from auth.users where email = 'admin@example.com'), 0);
+select set_config('request.jwt.claims', '', true);
+
 -- χωρίς σύνδεση
 set local role anon;
 select throws_ok($$ select * from public.records $$, '42501');
@@ -324,6 +371,8 @@ select throws_ok($$ select * from public.member_views $$, '42501');
 select throws_ok($$ select public.rename_member(gen_random_uuid(), 'x', 'x') $$, '42501');
 select throws_ok($$ select * from public.login_try('admin') $$, '42501');
 select throws_ok($$ select public.set_username('admin') $$, '42501');
+select throws_ok($$ select public.delete_account() $$, '42501');
+select throws_ok($$ select public.delete_household() $$, '42501');
 select throws_ok($$ select * from public.profiles $$, '42501');
 reset role;
 select * from finish();

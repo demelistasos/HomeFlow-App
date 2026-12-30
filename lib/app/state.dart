@@ -339,15 +339,18 @@ class AppState extends ChangeNotifier {
 
   /// Εκκαθάριση: η συσκευή αδειάζει και ξαναφαίνεται η πρώτη οθόνη. Πρώτα κρατιέται αντίγραφο, και χωρίς αυτό δεν σβήνεται τίποτα.
   /// Αφορά μόνο αυτή τη συσκευή: τα δεδομένα της ομάδας στη βάση δεν αλλάζουν. Επιστρέφει μήνυμα λάθους ή null.
-  Future<String?> resetAll() async {
+  /// [everything]: χωρίς αντίγραφο, και σβήνονται οριστικά και τα παλιά αντίγραφα, τα συνημμένα και οι συνόψεις.
+  Future<String?> resetAll({bool everything = false}) async {
     if (db == null) return null;
-    await persist();
-    if (saveState != SaveState.ok) return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
-    try {
-      storage.keepBeforeReset();
-    } catch (e) {
-      debugPrint('reset: $e');
-      return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
+    if (!everything) {
+      await persist();
+      if (saveState != SaveState.ok) return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
+      try {
+        storage.keepBeforeReset();
+      } catch (e) {
+        debugPrint('reset: $e');
+        return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
+      }
     }
     sync?.stop(); // πριν αδειάσει κάτι, αλλιώς θα έμοιαζε με διαγραφή για όλη την ομάδα
     final old = db;
@@ -360,10 +363,40 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return 'Δεν άδειασε, γιατί το αρχείο δεδομένων είναι ανοιχτό σε άλλο πρόγραμμα. Ξαναδοκιμάστε σε λίγο.';
     }
+    final left = everything ? storage.removeKept() : 0;
     Notifier.instance.clear();
     _blank();
     backup = storage.backupStatus();
     notifyListeners();
+    return left == 0 ? null : _notAll(left);
+  }
+
+  String _notAll(int n) => 'Τα στοιχεία σβήστηκαν, αλλά ${n == 1 ? '1 αρχείο έμεινε, γιατί είναι ανοιχτό' : '$n αρχεία έμειναν, γιατί είναι ανοιχτά'} σε άλλο πρόγραμμα: ${storage.dataDir}';
+
+  /// Διαγραφή του λογαριασμού μου. Δεν αναιρείται. Επιστρέφει μήνυμα λάθους ή null.
+  /// Όσα ανήκουν στη συσκευή μένουν, εκτός αν ζητηθεί [wipe]. Ο χωριστός φάκελος του λογαριασμού σβήνεται πάντα: δεν θα τον άνοιγε κανείς.
+  Future<String?> deleteAccount(String password, {bool wipe = false}) async {
+    final c = _cloud!, me = c.userId!, own = storage.profile;
+    final err = await c.deleteAccount(password);
+    if (err != null) return err;
+    sync?.stop();
+    if (own == null && storage.owner == me) storage.owner = null; // ο επόμενος λογαριασμός ερωτάται αν είναι δικά του
+    await c.signOut();
+    await follow(); // έκλεισαν τα στοιχεία και γράφτηκε ό,τι περίμενε
+    try {
+      if (own != null) {
+        storage.removeProfile(own);
+      } else if (wipe) {
+        await storage.removeData();
+        final left = storage.removeKept();
+        if (left > 0) { toast(_notAll(left)); return null; }
+      }
+    } catch (e) {
+      debugPrint('delete: $e');
+      toast('Ο λογαριασμός διαγράφηκε, αλλά κάποια αρχεία έμειναν σε αυτή τη συσκευή: ${storage.dataDir}');
+      return null;
+    }
+    toast('Ο λογαριασμός σας διαγράφηκε.');
     return null;
   }
 

@@ -67,6 +67,10 @@ class FakeCloud extends Cloud {
   Future<String?> renameMember(Member m, String name, {required String person}) => _ok('rename ${m.name} $name $person', () {
         members = [for (final x in members) x.userId != m.userId ? x : Member(userId: x.userId, name: name, admin: x.admin, seesAll: x.seesAll, accounts: x.accounts, items: x.items, person: person)];
       });
+  @override
+  Future<String?> deleteAccount(String password) async => password == 'Palios-12345' ? _ok('delete account') : 'Ο κωδικός δεν είναι σωστός.';
+  @override
+  Future<String?> deleteFamily(String password) async => password == 'Palios-12345' ? _ok('delete family', () { members = []; familyId = familyName = null; }) : 'Ο κωδικός δεν είναι σωστός.';
   final sent = <String>[];
   List<Activity> acts = [];
   @override
@@ -242,6 +246,52 @@ void main() {
       await fill('Palios-12345', 'Neos-1234567');
       expect(find.byType(AlertDialog), findsNothing);
       expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final (n, size) in [('mobile', const Size(400, 1000)), ('small', const Size(320, 640)), ('desktop', const Size(1280, 860))]) {
+    testWidgets('$n: διαγραφή ομάδας και λογαριασμού', (t) async {
+      final (app, cloud) = await open(t, size, signedIn: true);
+      await cloud.createFamily('Οικογένεια', 'Τάσος');
+      await t.pumpAndSettle();
+      Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pumpAndSettle(); await t.tap(f); await t.pumpAndSettle(); }
+      Finder inDialog(Finder f) => find.descendant(of: find.byType(AlertDialog), matching: f);
+      final group = find.text('Διαγραφή ομάδας και όλων των δεδομένων…'), mine = find.text('Διαγραφή λογαριασμού…');
+      await t.scrollUntilVisible(group, 200, scrollable: find.byType(Scrollable).last);
+      expect(mine, findsNothing); // πρώτα η ομάδα
+      await shot(t, '$n-del-0');
+      await tap(group);
+      await shot(t, '$n-del-1');
+      final ok = inDialog(find.widgetWithText(FilledButton, 'Διαγραφή ομάδας')), pass = inDialog(find.widgetWithText(TextField, 'Ο κωδικός σας'));
+      await t.enterText(pass, 'Palios-12345');
+      await tap(ok);
+      expect(find.textContaining('όπως φαίνεται'), findsOneWidget);
+      await t.enterText(inDialog(find.widgetWithText(TextField, 'Γράψτε το όνομα της ομάδας')), 'Οικογένεια');
+      await t.enterText(pass, 'lathos');
+      await tap(ok);
+      expect(find.text('Ο κωδικός δεν είναι σωστός.'), findsOneWidget);
+      expect(cloud.log, isNot(contains('delete family')));
+      await t.enterText(pass, 'Palios-12345');
+      final before = app.db!.transactions.length;
+      await tap(ok);
+      expect(cloud.log.last, 'delete family');
+      expect(app.db!.transactions.length, before); // η συσκευή κρατάει τα δικά της
+
+      await t.pump(const Duration(seconds: 9));
+      await t.pumpAndSettle();
+      await t.scrollUntilVisible(mine, 200, scrollable: find.byType(Scrollable).last);
+      await tap(mine);
+      await shot(t, '$n-del-2');
+      await t.enterText(pass, 'Palios-12345');
+      await t.ensureVisible(inDialog(find.widgetWithText(FilledButton, 'Διαγραφή λογαριασμού')));
+      await t.runAsync(() async { await t.tap(inDialog(find.widgetWithText(FilledButton, 'Διαγραφή λογαριασμού'))); await Future<void>.delayed(const Duration(milliseconds: 400)); });
+      await t.pumpAndSettle();
+      expect(cloud.log.sublist(cloud.log.length - 2), ['delete account', 'signOut']);
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(find.byType(Shell), findsNothing);
+      expect((app.db, app.storage.owner, app.storage.hasDeviceData), (null, null, true));
+      expect(t.takeException(), isNull);
+      await t.pump(const Duration(seconds: 9));
     });
   }
 

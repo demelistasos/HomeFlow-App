@@ -354,6 +354,34 @@ class Storage {
     return job;
   }
 
+  static final _copyFile = RegExp(r'^(homeflow|NIKOnomy)-.*\.json$', caseSensitive: false);
+
+  /// Σβήνει οριστικά αντίγραφα, συνημμένα και μηνιαίες συνόψεις αυτής της συσκευής. Μόνο δικά μας αρχεία: ό,τι άλλο έχει βάλει κάποιος
+  /// στους φακέλους μένει, και τα δεύτερα αντίγραφα (cloud / USB) επίσης. Επιστρέφει πόσα δεν σβήστηκαν, π.χ. ανοιχτά σε άλλο πρόγραμμα.
+  int removeKept() {
+    var failed = 0;
+    for (final (path, ours) in [
+      (backupDir, _copyFile),
+      (attDir, RegExp(r'^\d{4}-\d{2}-\d{2}_')),
+      (monthsDir, RegExp(r'\.pdf$', caseSensitive: false)),
+    ]) {
+      final dir = Directory(path);
+      if (!dir.existsSync()) continue;
+      for (final f in dir.listSync(followLinks: false).whereType<File>()) {
+        if (!ours.hasMatch(p.basename(f.path))) continue;
+        try { f.deleteSync(); } catch (_) { failed++; }
+      }
+      try { if (dir.listSync().isEmpty) dir.deleteSync(); } catch (_) {/* άδειος φάκελος, δεν πειράζει */}
+    }
+    return failed;
+  }
+
+  /// Ο χωριστός φάκελος ενός λογαριασμού που διαγράφηκε: κανείς δεν μπορεί να τον ξανανοίξει
+  void removeProfile(String user) {
+    final dir = Directory(_profileDir(user));
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  }
+
   Future<void> openFolder(String dir) async {
     if (Platform.isWindows) await Process.run('explorer', [dir]);
     if (Platform.isMacOS) await Process.run('open', [dir]);

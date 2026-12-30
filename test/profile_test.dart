@@ -23,6 +23,9 @@ class FakeCloud extends Cloud {
   Future<void> restore() async {}
   @override
   Future<void> load() async {}
+  String? deleteError;
+  @override
+  Future<String?> deleteAccount(String password) async => deleteError;
   @override
   Future<String?> signOut() async { become(null); return null; }
 
@@ -57,6 +60,36 @@ void main() {
   Future<void> settle() async { await app.follow(); await app.storage.openProfile(app.storage.profile); await Future<void>.delayed(const Duration(milliseconds: 30)); }
   tearDown(() async { await settle(); app.sync?.dispose(); app.dispose(); cloud.dispose(); dir.deleteSync(recursive: true); });
   Future<void> be(String? u, [String? role]) async { cloud.become(u, role); await app.follow(); }
+
+  test('διαγραφή λογαριασμού: του μέλους φεύγει ο φάκελος, της συσκευής μένουν εκτός αν ζητηθεί', () async {
+    await start();
+    await be('dad', 'admin');
+    await be(null);
+    await be('kid', 'member');
+    await app.persist();
+    final kids = Directory('${dir.path}/profiles/kid');
+    cloud.deleteError = 'Δεν υπάρχει σύνδεση';
+    expect(await app.deleteAccount('x', wipe: true), 'Δεν υπάρχει σύνδεση');
+    expect((kids.existsSync(), app.db != null, cloud.signedIn), (true, true, true)); // δεν έγινε: δεν σβήνεται τίποτα
+    cloud.deleteError = null;
+    final was = device();
+    expect(await app.deleteAccount('x', wipe: true), isNull);
+    expect((kids.existsSync(), app.db, cloud.signedIn), (false, null, false));
+    expect((device(), app.storage.owner), (was, 'dad')); // του άλλου ανέγγιχτα
+
+    await be('dad', 'none');
+    final n = app.db!.transactions.length;
+    expect(await app.deleteAccount('x'), isNull);
+    expect((app.db, app.storage.owner, app.storage.hasDeviceData), (null, null, true));
+    // ο επόμενος ερωτάται, και τα ξαναβρίσκει
+    await be('dad2', 'none');
+    expect(app.asksWhose, isTrue);
+    await app.claimDevice(true);
+    expect(app.db!.transactions.length, n);
+    expect(await app.deleteAccount('x', wipe: true), isNull);
+    expect(app.storage.hasDeviceData, isFalse);
+    expect(app.storage.listBackups(), isEmpty);
+  });
 
   test('το μέλος δεν βλέπει τίποτα από όσα έχει η συσκευή, και ο διαχειριστής τα ξαναβρίσκει', () async {
     await start();
