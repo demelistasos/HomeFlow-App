@@ -267,4 +267,33 @@ void main() {
     expect(find.text('Οικογένεια'), findsNothing);
     expect(find.text('Μέγεθος γραμμάτων'), findsOneWidget);
   });
+
+  testWidgets('5 πατήματα στον αριθμό έκδοσης ανοίγουν και κλείνουν την «Οικογένεια» σε αυτή τη συσκευή', (t) async {
+    final (app, _) = await open(t, const Size(1280, 860), cloud: false);
+    Future<void> taps(int n) async {
+      app.go('settings', tab: 'version');
+      await t.pumpAndSettle();
+      for (var i = 0; i < n; i++) { await t.tap(find.textContaining('NIKOnomy έκδοση')); }
+      await t.pump(const Duration(milliseconds: 500));
+    }
+    await taps(4);
+    expect(app.familyOn, isFalse);
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
+    await taps(5);
+    expect(app.familyOn, isTrue);
+    expect(app.sync!.on, isFalse); // δεν ξεκινάει συγχρονισμό
+    expect(File('${app.storage.configDir}/config.json').readAsStringSync(), contains('"family": true')); // μένει και μετά από επανεκκίνηση
+    app.go('settings', tab: 'family');
+    await t.pumpAndSettle();
+    expect(find.text('Δημιουργία λογαριασμού'), findsOneWidget);
+    await taps(5);
+    expect((app.familyOn, app.cloud, app.sync), (false, null, null));
+    expect(find.text('Οικογένεια'), findsNothing);
+    // το κλείσιμο της σύνδεσης περνάει και από αληθινό isolate
+    for (var i = 0; i < 5; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pump(const Duration(seconds: 1));
+    }
+    expect(t.takeException(), isNull);
+  });
 }

@@ -11,7 +11,7 @@ import 'package:supabase/supabase.dart';
 import '../data/activity.dart';
 import '../data/storage.dart';
 
-/// Μέχρι να είναι έτοιμος ο συγχρονισμός, οι λογαριασμοί φαίνονται μόνο με --dart-define=CLOUD=true
+/// Ανοιχτοί λογαριασμοί σε όλο το build. Αλλιώς ανοίγουν ανά συσκευή (AppState.switchFamily).
 const cloudEnabled = bool.fromEnvironment('CLOUD');
 /// Δημόσια στοιχεία: μόνα τους δεν δίνουν πρόσβαση σε τίποτα (προστατεύουν οι κανόνες της βάσης).
 const cloudUrl = String.fromEnvironment('CLOUD_URL', defaultValue: 'https://oqiglulrsqnxcdkqmuxo.supabase.co');

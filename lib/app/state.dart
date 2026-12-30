@@ -401,6 +401,34 @@ class AppState extends ChangeNotifier {
   void monthNext() { month++; if (month > 12) { month = 1; year++; } notifyListeners(); }
   void monthToday() { year = now.year; month = now.month; notifyListeners(); }
 
+  // ---------- οικογένεια ----------
+  static const _familyKey = 'family';
+  /// Αν φαίνεται η «Οικογένεια» σε αυτή τη συσκευή: με --dart-define=CLOUD=true, ή με 5 πατήματα στον αριθμό έκδοσης
+  bool get familyOn => cloudEnabled || storage.cfg(_familyKey) == true;
+
+  /// Ανοίγει ή κλείνει την «Οικογένεια». Δεν ανεβάζει τίποτα: ο συγχρονισμός ξεκινάει μόνο από το κουμπί του.
+  void switchFamily() {
+    if (cloud == null) {
+      storage.setCfg(_familyKey, true);
+      final c = cloud = Cloud(storage);
+      (sync = Sync(this, c)).start();
+      toast('Η «Οικογένεια» άνοιξε στις Ρυθμίσεις.');
+    } else if (cloudEnabled) {
+      toast('Σε αυτή την έκδοση η «Οικογένεια» είναι πάντα ανοιχτή.');
+    } else if (sync?.on ?? false) {
+      toast('Διακόψτε πρώτα τον συγχρονισμό, από την καρτέλα «Οικογένεια».');
+    } else {
+      storage.setCfg(_familyKey, null);
+      final c = cloud, s = sync;
+      cloud = null;
+      sync = null;
+      // αφού φύγει η καρτέλα που τα ακούει
+      WidgetsBinding.instance.addPostFrameCallback((_) { s?.dispose(); c?.dispose(); });
+      toast('Η «Οικογένεια» έκλεισε σε αυτή τη συσκευή.');
+    }
+    notifyListeners();
+  }
+
   // ---------- πρόσωπα ----------
   /// Όσα έγραψε ο χρήστης στη λίστα (χωρίς τα μέλη με λογαριασμό)
   List<String> get savedPersons => [for (final p in (db?.settings['persons'] as List?) ?? const []) strOf(p)];
