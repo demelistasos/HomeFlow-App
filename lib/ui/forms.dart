@@ -179,7 +179,7 @@ class AccPicker extends StatelessWidget {
             child: Padding(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), child: Text(top.isEmpty ? 'Διαλέξτε λογαριασμό… ▾' : 'Άλλος λογαριασμός… ▾', style: TextStyle(color: context.hf.brand, fontWeight: FontWeight.w700))),
           ),
       ]),
-      if (cur != null) _hint(context, 'Τρέχον υπόλοιπο: ${eur(db.accBalanceAt(cur)?.balance ?? 0)}'),
+      if (cur != null && !db.isLimited(cur)) _hint(context, 'Τρέχον υπόλοιπο: ${eur(db.accBalanceAt(cur)?.balance ?? 0)}'),
     ]);
   }
 }

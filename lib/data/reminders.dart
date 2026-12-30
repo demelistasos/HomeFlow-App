@@ -191,7 +191,7 @@ extension Reminders on Db {
       }
     }
     // υπόλοιπα λογαριασμών πάνω από 2 μήνες παλιά
-    final accs = accounts.where((a) => a['archived'] != true && listOf(a['history']).isNotEmpty).toList();
+    final accs = accounts.where((a) => a['archived'] != true && !isLimited(a) && listOf(a['history']).isNotEmpty).toList();
     if (accs.isNotEmpty) {
       final dates = accs.map((a) => accBalanceAt(a)!.date).toList()..sort();
       final lastDate = dates.last;

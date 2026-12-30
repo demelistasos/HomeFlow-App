@@ -515,6 +515,8 @@ class AppState extends ChangeNotifier {
     final c = cloud;
     return c == null ? const {} : memberNames(c.people.names, savedPersons, {for (final e in ((db?.settings['memberPersons'] as Map?) ?? const {}).entries) '${e.key}': strOf(e.value)});
   }
+  /// Μέλη που βλέπουν σε αυτόν τον λογαριασμό μόνο ό,τι τα αφορά, με το όνομα που έχουν στις κινήσεις
+  List<String> limitedIn(String accountId) => !(cloud?.me?.admin ?? false) ? const [] : [for (final m in cloud!.members) if (!m.full && m.accounts.contains(accountId)) memberPersons[m.userId] ?? m.name];
   void savePersons(List<String> l) { db!.settings['persons'] = l; changed(); }
   /// Οι επιλογές στο «Ποιος» μιας κίνησης
   List<String> get persons => allPersons(memberPersons, savedPersons);

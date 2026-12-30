@@ -18,10 +18,19 @@ const cloudUrl = String.fromEnvironment('CLOUD_URL', defaultValue: 'https://oqig
 const cloudKey = String.fromEnvironment('CLOUD_KEY', defaultValue: 'sb_publishable_isl-PenifHyrjz5dwc1cdQ_mW3AxQ7r');
 
 class Member {
-  const Member({required this.userId, required this.name, required this.admin, required this.seesAll});
-  Member.of(Map<String, dynamic> r) : this(userId: '${r['user_id']}', name: '${r['name']}', admin: r['role'] == 'admin', seesAll: r['access'] == 'all');
+  const Member({required this.userId, required this.name, required this.admin, required this.seesAll, this.accounts = const [], this.person = ''});
+  Member.of(Map<String, dynamic> r, [Map<String, dynamic>? view])
+      : this(userId: '${r['user_id']}', name: '${r['name']}', admin: r['role'] == 'admin', seesAll: r['access'] == 'all',
+            accounts: [for (final a in (view?['accounts'] as List?) ?? const []) '$a'], person: '${view?['person'] ?? ''}');
   final String userId, name;
   final bool admin, seesAll;
+  bool get full => admin || seesAll;
+  /// Όποιος δεν βλέπει όλα: σε ποιους λογαριασμούς βλέπει ό,τι τον αφορά, και με ποιο όνομα είναι στις κινήσεις.
+  /// Τα ορίζει ο admin. Τα υπόλοιπα μέλη δεν τα μαθαίνουν.
+  final List<String> accounts;
+  final String person;
+  /// Αλλάζει όταν αλλάζει το τι επιτρέπεται να βλέπει
+  String get scope => full ? 'all' : jsonEncode({'accounts': [...accounts]..sort(), 'person': person});
 }
 
 class Invite {
@@ -131,11 +140,12 @@ class Cloud extends ChangeNotifier {
     final h = await _db.from('households').select('id, name').maybeSingle();
     if (h == null) { _clear(); loaded = true; return; }
     final m = await _db.from('members').select('user_id, name, role, access').order('joined_at');
+    final v = {for (final r in await _db.from('member_views').select('user_id, accounts, person')) '${r['user_id']}': r};
     // μόνο ο admin παίρνει προσκλήσεις· για τα μέλη η λίστα έρχεται άδεια
     final i = await _db.from('invites').select('id, access, expires_at').isFilter('used_at', null).gt('expires_at', DateTime.now().toUtc().toIso8601String()).order('created_at');
     familyId = '${h['id']}';
     familyName = '${h['name']}';
-    members = [for (final r in m) Member.of(r)]..sort((a, b) => (b.admin ? 1 : 0) - (a.admin ? 1 : 0));
+    members = [for (final r in m) Member.of(r, v['${r['user_id']}'])]..sort((a, b) => (b.admin ? 1 : 0) - (a.admin ? 1 : 0));
     invites = [for (final r in i) Invite(id: '${r['id']}', seesAll: r['access'] == 'all', expires: DateTime.parse('${r['expires_at']}').toLocal())];
     loaded = true;
     _keepNames();
@@ -175,6 +185,13 @@ class Cloud extends ChangeNotifier {
         return null;
       });
 
+  /// Ποιους λογαριασμούς βλέπει ένα μέλος που δεν βλέπει όλα
+  Future<String?> setAccounts(Member m, List<String> accounts, String person) => _try(() async {
+        await _db.from('member_views').upsert({'household_id': familyId, 'user_id': m.userId, 'accounts': accounts, 'person': person});
+        await load();
+        return null;
+      });
+
   /// Ο admin αφαιρεί μέλος, ή ένα μέλος αποχωρεί
   Future<String?> remove(Member m) => _try(() async { await _db.from('members').delete().eq('user_id', m.userId); await load(); return null; });
 
@@ -185,12 +202,16 @@ class Cloud extends ChangeNotifier {
   Future<List<CloudRecord>> pull(String family, int after) async {
     final out = <CloudRecord>[];
     while (true) {
-      final rows = await _db.from('records').select('key, data, deleted, rev').eq('household_id', family).gt('rev', after).order('rev', ascending: true).limit(_page);
-      for (final r in rows) { out.add((key: '${r['key']}', data: r['data'], deleted: r['deleted'] == true, rev: (r['rev'] as num).toInt())); }
+      final rows = await _db.rpc<dynamic>('pull_records', params: {'p_household': family, 'p_after': after, 'p_limit': _page}) as List;
+      for (final r in rows.cast<Map>()) { out.add((key: '${r['key']}', data: r['data'], deleted: r['deleted'] == true, rev: (r['rev'] as num).toInt())); }
       if (rows.length < _page) return out;
       after = out.last.rev;
     }
   }
+
+  /// Ποια από αυτά δεν μου επιτρέπονται πια, π.χ. κίνηση που ο admin την έγραψε σε άλλον
+  Future<List<String>> hidden(String family, List<String> keys) async =>
+      [for (final k in await _db.rpc<dynamic>('hidden_records', params: {'p_household': family, 'p_keys': keys}) as List) '$k'];
 
   /// Δραστηριότητα. [after]: τα νεότερα, με τη σειρά που έγιναν. Αλλιώς τα τελευταία, από το πιο πρόσφατο ([before]: τα παλαιότερα από αυτό).
   /// Όσα μπήκαν με το πρώτο ανέβασμα δεν είναι κινήσεις κανενός.

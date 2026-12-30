@@ -30,14 +30,14 @@ enum SyncStatus {
 }
 
 class _Saved {
-  _Saved({required this.family, required this.user, this.full = true, this.importing = false, this.before});
+  _Saved({required this.family, required this.user, this.scope = 'all', this.importing = false, this.before});
   _Saved.of(Map<String, dynamic> j)
-      : family = '${j['family']}', user = '${j['user']}', full = j['full'] == true, importing = j['importing'] == true,
+      : family = '${j['family']}', user = '${j['user']}', scope = j['scope'] as String? ?? (j['full'] == true ? 'all' : ''), importing = j['importing'] == true,
         before = j['before'] as String?, cursor = (j['cursor'] as num).toInt(), seen = (j['seen'] as num?)?.toInt(),
         mirror = (j['mirror'] as Map).cast<String, String>().map(MapEntry.new), dead = {for (final k in j['dead'] as List) '$k'};
   final String family, user;
-  /// Έβλεπα όλα ή μόνο τα δικά μου
-  bool full;
+  /// Τι μου επιτρεπόταν να βλέπω (Member.scope)
+  String scope;
   /// Η πρώτη αποστολή δεν έχει τελειώσει
   bool importing;
   /// Αντίγραφο με όσα είχε η συσκευή πριν
@@ -49,7 +49,7 @@ class _Saved {
   Records mirror = {};
   /// Κινήσεις από πάγια που ξέρουμε ότι σβήστηκαν
   Set<String> dead = {};
-  Map<String, dynamic> toJson() => {'family': family, 'user': user, 'full': full, 'importing': importing, 'before': before, 'cursor': cursor, 'seen': seen, 'mirror': mirror, 'dead': dead.toList()};
+  Map<String, dynamic> toJson() => {'family': family, 'user': user, 'scope': scope, 'importing': importing, 'before': before, 'cursor': cursor, 'seen': seen, 'mirror': mirror, 'dead': dead.toList()};
 }
 
 class Sync extends ChangeNotifier {
@@ -124,7 +124,7 @@ class Sync extends ChangeNotifier {
   /// Τι έχει ήδη η οικογένεια στη βάση. Πετάει λάθος χωρίς ίντερνετ.
   Future<List<CloudRecord>> look() => cloud.pull(cloud.familyId!, 0);
 
-  bool get _full { final m = cloud.me; return m != null && (m.admin || m.seesAll); }
+  String get _scope => cloud.me?.scope ?? '';
 
   /// Ο admin ανεβάζει για πρώτη φορά όσα έχει αυτή η συσκευή
   Future<void> startUpload() async {
@@ -136,7 +136,7 @@ class Sync extends ChangeNotifier {
   /// Η συσκευή δείχνει πια τα οικονομικά της οικογένειας. Όσα είχε μένουν σε αντίγραφο.
   Future<void> startFrom(List<CloudRecord> rows) async {
     await app.persist();
-    final st = _Saved(family: cloud.familyId!, user: cloud.userId!, full: _full, before: app.storage.keepBeforeSync());
+    final st = _Saved(family: cloud.familyId!, user: cloud.userId!, scope: _scope, before: app.storage.keepBeforeSync());
     _take(rows, st.mirror, st.dead);
     st.cursor = rows.last.rev;
     // Οι κατηγορίες έρχονται από την οικογένεια: να μη φτιαχτεί εδώ δεύτερη για το χωράφι
@@ -296,7 +296,7 @@ class Sync extends ChangeNotifier {
     }
     st.mirror = mirror;
     st.dead = dead;
-    if (rows.isNotEmpty) st.cursor = rows.last.rev;
+    if (rows.isNotEmpty && rows.last.rev > st.cursor) st.cursor = rows.last.rev;
     _base = base;
     return true;
   }
@@ -358,12 +358,19 @@ class Sync extends ChangeNotifier {
     if (gone()) return null;
     if (cloud.familyId != st.family) { stop(note: true); return null; }
 
-    final full = _full, fresh = full != st.full;
+    final scope = _scope, fresh = scope != st.scope;
     var rows = await cloud.pull(st.family, fresh ? 0 : st.cursor);
     if (gone()) return null;
+    if (scope != 'all' && !fresh) {
+      // όσα δεν επιτρέπονται πια δεν έρχονται σαν αλλαγή: ρωτάμε για όσα έχει ήδη η συσκευή
+      final mine = [for (final k in st.mirror.keys) if (k.startsWith('transactions/') || k.startsWith('accounts/')) k];
+      final hidden = mine.isEmpty ? const <String>[] : await cloud.hidden(st.family, mine);
+      if (gone()) return null;
+      rows = [for (final k in hidden) (key: k, data: null, deleted: true, rev: 0), ...rows];
+    }
     if (rows.isNotEmpty || fresh) {
       if (!_absorb(rows, fresh: fresh)) { _later(); return null; }
-      st.full = full;
+      st.scope = scope;
       await _saveAll();
       if (gone()) return null;
     }

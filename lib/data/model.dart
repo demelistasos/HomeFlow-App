@@ -246,7 +246,14 @@ extension Model on Db {
     return rows;
   }
 
+  /// Λογαριασμός που ο admin άνοιξε σε αυτό το μέλος: έρχονται μόνο όσα το αφορούν, άρα το υπόλοιπο δεν είναι γνωστό
+  bool isLimited(J a) => a['limited'] == true;
+
+  /// Το άθροισμα όσων βλέπει το μέλος σε τέτοιον λογαριασμό. Δεν είναι το υπόλοιπο.
+  double seenSum(J a) => round2(accTimeline(a).fold<double>(0, (s, r) => s + r.amount));
+
   ({String date, double balance})? accBalanceAt(J a, [String? date]) {
+    if (isLimited(a)) return null;
     final rows = accTimeline(a).where((r) => date == null || le(r.date, date)).toList();
     if (rows.isEmpty) return null;
     return (date: rows.last.date, balance: rows.last.bal);
