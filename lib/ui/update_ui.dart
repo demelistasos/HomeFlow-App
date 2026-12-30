@@ -114,15 +114,15 @@ class UpdateBar extends StatelessWidget {
 }
 
 /// 5 γρήγορα πατήματα στον αριθμό έκδοσης ανοίγουν ή κλείνουν την «Οικογένεια», όσο δοκιμάζεται.
-class _FamilySwitch extends StatefulWidget {
-  const _FamilySwitch({required this.app, required this.child});
+class FamilySwitch extends StatefulWidget {
+  const FamilySwitch({super.key, required this.app, required this.child});
   final AppState app;
   final Widget child;
   @override
-  State<_FamilySwitch> createState() => _FamilySwitchState();
+  State<FamilySwitch> createState() => _FamilySwitchState();
 }
 
-class _FamilySwitchState extends State<_FamilySwitch> {
+class _FamilySwitchState extends State<FamilySwitch> {
   int _taps = 0;
   DateTime _last = DateTime(0);
 
@@ -148,7 +148,7 @@ class VersionPanelBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.hf;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _FamilySwitch(app: app, child: Text('NIKOnomy έκδοση $appVersion', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18))),
+      FamilySwitch(app: app, child: Text('NIKOnomy έκδοση $appVersion', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18))),
       const SizedBox(height: 6),
       Text(
         Platform.isWindows

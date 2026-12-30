@@ -41,13 +41,16 @@ class Cloud extends ChangeNotifier {
   Cloud(this.storage, {String url = cloudUrl, String key = cloudKey})
       : _db = SupabaseClient(url, key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit)) {
     _sub = _db.auth.onAuthStateChange.listen((s) {
-      if (s.session != null) { storage.setCfg(_cfgKey, jsonEncode(s.session!.toJson())); }
+      if (s.session != null) { storage.setCfg(_cfgKey, remember ? jsonEncode(s.session!.toJson()) : null); }
       if (s.event == AuthChangeEvent.signedOut) { storage.setCfg(_cfgKey, null); _clear(); }
       notifyListeners();
     }, onError: (Object _) {/* χωρίς ίντερνετ: ξαναδοκιμάζει μόνο του */});
   }
 
   static const _cfgKey = 'cloudSession';
+  /// «Να με θυμάσαι»: αλλιώς η σύνδεση δεν γράφεται στη συσκευή και ζητιέται σε κάθε άνοιγμα
+  bool get remember => storage.cfg('remember') != false;
+  set remember(bool v) => storage.setCfg('remember', v ? null : false);
   final Storage storage;
   final SupabaseClient _db;
   late final StreamSubscription<AuthState> _sub;

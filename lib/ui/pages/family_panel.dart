@@ -22,8 +22,8 @@ class FamilyPanel extends StatefulWidget {
 
 class _FamilyPanelState extends State<FamilyPanel> {
   Cloud get cloud => widget.cloud;
-  final email = TextEditingController(), pass = TextEditingController(), myName = TextEditingController(), family = TextEditingController(), code = TextEditingController();
-  bool newAccount = true, joining = false, inviteAll = false, busy = false;
+  final myName = TextEditingController(), family = TextEditingController(), code = TextEditingController();
+  bool joining = false, inviteAll = false, busy = false;
   String? msg, lastCode;
 
   @override
@@ -34,7 +34,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
 
   @override
   void dispose() {
-    for (final c in [email, pass, myName, family, code]) { c.dispose(); }
+    for (final c in [myName, family, code]) { c.dispose(); }
     super.dispose();
   }
 
@@ -81,8 +81,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
         builder: (context, _) {
           final c = context.hf;
           return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (!cloud.signedIn) cloud.hasSession ? _loading(c) : _account(c)
-            else if (!cloud.loaded) _loading(c)
+            if (!cloud.signedIn || !cloud.loaded) _loading(c)
             else if (cloud.familyId == null) _start(c)
             else ...[
               if (widget.app.sync case final sync?) ...[_sync(c, sync), if (sync.on) _activity(c, sync)],
@@ -94,27 +93,6 @@ class _FamilyPanelState extends State<FamilyPanel> {
       );
 
   Widget _box(Widget child) => Align(alignment: Alignment.centerLeft, child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 420), child: child));
-
-  // ---------- σύνδεση ----------
-  Widget _account(Hf c) {
-    void go() {
-      if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(email.text.trim())) { setState(() => msg = 'Γράψτε το email σας.'); return; }
-      if (newAccount && pass.text.length < 8) { setState(() => msg = 'Ο κωδικός θέλει τουλάχιστον 8 χαρακτήρες.'); return; }
-      _do(() => newAccount ? cloud.signUp(email.text, pass.text) : cloud.signIn(email.text, pass.text)).then((ok) { if (ok) pass.clear(); });
-    }
-    return Panel(
-      title: '👪 Οικογένεια',
-      child: _box(AutofillGroup(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Με λογαριασμό, κάθε μέλος της οικογένειας περνάει τα δικά του έσοδα και έξοδα στα ίδια οικονομικά.', style: TextStyle(color: c.ink3)),
-        const SizedBox(height: 12),
-        _two('Νέος λογαριασμός', 'Έχω λογαριασμό', newAccount, (v) => setState(() { newAccount = v; msg = null; })),
-        _field(email, 'Email', type: TextInputType.emailAddress, auto: const [AutofillHints.email], max: 200),
-        _field(pass, newAccount ? 'Κωδικός (τουλάχιστον 8 χαρακτήρες)' : 'Κωδικός', hide: true, auto: [newAccount ? AutofillHints.newPassword : AutofillHints.password], max: 72, onDone: go),
-        _message(c),
-        FilledButton(onPressed: busy ? null : go, child: Text(busy ? 'Λίγο ακόμα…' : newAccount ? 'Δημιουργία λογαριασμού' : 'Σύνδεση')),
-      ]))),
-    );
-  }
 
   Widget _loading(Hf c) => Panel(
         title: '👪 Οικογένεια',
