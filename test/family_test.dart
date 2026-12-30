@@ -78,22 +78,25 @@ void main() {
     await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
   });
 
-  Future<(AppState, FakeCloud)> open(WidgetTester t, Size size, {bool cloud = true}) async {
+  Future<(AppState, FakeCloud)> open(WidgetTester t, Size size, {bool cloud = true, String? owner = 'u1', bool signedIn = false, Map<String, dynamic>? pin}) async {
     t.view.physicalSize = size * 2;
     t.view.devicePixelRatio = 2;
     addTearDown(t.view.reset);
     final dir = Directory.systemTemp.createTempSync('hf-family-');
     addTearDown(() { try { dir.deleteSync(recursive: true); } catch (_) {} });
-    final st = Storage.at(dir.path);
+    final st = Storage.at(dir.path)..owner = owner;
     final app = AppState(st);
     late FakeCloud fake;
     await t.runAsync(() async {
       fake = FakeCloud(st);
       await app.init(timers: false);
       await app.replaceData(jsonDecode(File('test/parity/fixture.json').readAsStringSync()) as Map<String, dynamic>, 'δοκιμή');
+      if (pin != null) { app.db!.settings['pin'] = pin; await app.persist(); }
+      fake.on = fake.loaded = signedIn;
+      if (cloud) app.cloud = fake;
+      await app.follow();
     });
     addTearDown(fake.dispose);
-    if (cloud) app.cloud = fake;
     app.go('settings', tab: 'family');
     await t.pumpWidget(HomeFlowApp(app: app));
     await t.pump(const Duration(seconds: 4));
@@ -129,6 +132,8 @@ void main() {
       await shot(t, '$n-1');
       await t.enterText(find.widgetWithText(TextField, 'Επανάληψη κωδικού'), 'dokimi-1234');
       await tap(find.text('Δημιουργία λογαριασμού'));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pumpAndSettle();
 
       await t.enterText(find.widgetWithText(TextField, 'Το όνομά σας'), 'Μπαμπάς');
       await t.enterText(find.widgetWithText(TextField, 'Όνομα οικογένειας'), 'Η οικογένειά μας');
@@ -184,9 +189,7 @@ void main() {
 
   for (final (n, size) in [('mobile', const Size(400, 1000)), ('desktop', const Size(1280, 860))]) {
     testWidgets('$n: συγχρονισμός', (t) async {
-      final (app, cloud) = await open(t, size);
-      cloud.on = true;
-      cloud.loaded = true;
+      final (app, cloud) = await open(t, size, signedIn: true);
       await cloud.createFamily('Η οικογένειά μας', 'Μπαμπάς');
       final sync = app.sync = Sync(app, cloud);
       addTearDown(sync.dispose);
@@ -314,10 +317,7 @@ void main() {
   });
 
   testWidgets('σύνδεση στο άνοιγμα, αποσύνδεση, και άνοιγμα χωρίς ίντερνετ', (t) async {
-    final (app, fake) = await open(t, const Size(400, 1000));
-    app.db!.settings['pin'] = {'hash': 'x'};
-    app.locked = true;
-    app.refresh();
+    final (app, fake) = await open(t, const Size(400, 1000), pin: {'hash': 'x'});
     await t.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget); // πρώτα σύνδεση, μετά PIN
     expect(find.byType(LockScreen), findsNothing);
@@ -330,6 +330,8 @@ void main() {
     await t.tap(find.text('Να με θυμάσαι'));
     await t.pumpAndSettle();
     await t.tap(find.text('Είσοδος'));
+    await t.pump();
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
     await t.pumpAndSettle();
     expect(fake.log, ['signIn admin@example.com']);
     expect(fake.remember, isFalse);
@@ -345,18 +347,20 @@ void main() {
     await t.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget);
     expect(find.byType(Shell), findsNothing);
-    expect(app.db!.transactions, isNotEmpty); // τα στοιχεία μένουν στη συσκευή
+    expect(app.db, isNull); // κλείνουν, και μένουν στη συσκευή
+    expect(app.storage.hasDeviceData, isTrue);
 
     // χωρίς ίντερνετ, με σύνδεση που θυμάται η συσκευή
-    app.storage.setCfg('cloudSession', '{}');
-    app.refresh();
+    app.storage.setCfg('cloudSession', '{"user": {"id": "u1"}}');
+    await t.runAsync(app.follow);
     await t.pumpAndSettle();
     expect(find.byType(LoginScreen), findsNothing);
+    expect(app.db!.transactions, isNotEmpty);
     expect(t.takeException(), isNull);
   });
 
   testWidgets('5 πατήματα στον αριθμό έκδοσης ανοίγουν και κλείνουν την «Οικογένεια» σε αυτή τη συσκευή', (t) async {
-    final (app, _) = await open(t, const Size(1280, 860), cloud: false);
+    final (app, _) = await open(t, const Size(1280, 860), cloud: false, owner: null);
     Future<void> taps(int n) async {
       app.go('settings', tab: 'version');
       await t.pumpAndSettle();
@@ -367,6 +371,7 @@ void main() {
     expect(app.familyOn, isFalse);
     await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
     await taps(5);
+    await t.pumpAndSettle();
     expect(app.familyOn, isTrue);
     expect(app.sync!.on, isFalse); // δεν ξεκινάει συγχρονισμό
     expect(File('${app.storage.configDir}/config.json').readAsStringSync(), contains('"family": true')); // μένει και μετά από επανεκκίνηση
@@ -375,6 +380,8 @@ void main() {
     await t.ensureVisible(find.textContaining('έκδοση'));
     for (var i = 0; i < 5; i++) { await t.tap(find.textContaining('έκδοση')); }
     await t.pump(const Duration(milliseconds: 500));
+    await t.runAsync(app.follow);
+    await t.pump();
     expect((app.familyOn, app.cloud, app.sync), (false, null, null));
     expect(find.byType(LoginScreen), findsNothing);
     expect(find.byType(Shell), findsOneWidget);
