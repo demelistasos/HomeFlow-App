@@ -293,13 +293,13 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
           fLabel(ctx, 'Όνομα'),
           _tf(name, hint: 'π.χ. Πορτοφόλι, Μετρητά σπιτιού', width: 320),
           fHint(ctx, 'Όταν πληρώνετε με μετρητά, επιλέξτε στο έξοδο τα «Μετρητά», είτε στον λογαριασμό είτε στον τρόπο πληρωμής: το άλλο συμπληρώνεται μόνο του.'),
-        ] else _row([
+        ] else _pair(
           _field(ctx, 'Τράπεζα', Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _tf(bank, hint: 'π.χ. ΕΤΕ', width: 280, autofocus: a == null),
+            _tf(bank, hint: 'π.χ. ΕΤΕ', autofocus: a == null),
             if (banks.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Wrap(spacing: 6, runSpacing: 6, children: [for (final b in banks) HfChip(b, small: true, sel: bank.text == b, onTap: () => set(() => bank.text = b))])),
-          ]), width: 300),
-          _field(ctx, 'Όνομα ή αριθμός λογαριασμού', _tf(name, hint: 'π.χ. 795 ή Μισθοδοσία', width: 280), width: 300),
-        ]),
+          ])),
+          _field(ctx, 'Όνομα ή αριθμός λογαριασμού', _tf(name, hint: 'π.χ. 795 ή Μισθοδοσία')),
+        ),
         fLabel(ctx, 'Δικαιούχος'),
         _tf(owner),
         if (owners.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Wrap(spacing: 6, runSpacing: 6, children: [for (final o in owners) HfChip(o, small: true, sel: owner.text == o, onTap: () => set(() => owner.text = o))])),
@@ -430,14 +430,14 @@ Future<void> openPolForm(BuildContext context, AppState app, [J? p]) {
                   name.text = d.name;
                 })),
         ]),
-        _row([
-          _field(ctx, 'Όνομα', _tf(name, width: 280), width: 300),
-          _field(ctx, 'Αφορά (π.χ. αυτοκίνητο, σπίτι, πρόσωπο)', _tf(what, width: 280), width: 300),
-        ]),
-        _row([
-          _field(ctx, 'Εταιρεία (προαιρετικά)', _tf(co, width: 280), width: 300),
-          _field(ctx, 'Αριθμός συμβολαίου (προαιρετικά)', _tf(num, width: 280), width: 300),
-        ]),
+        _pair(
+          _field(ctx, 'Όνομα', _tf(name)),
+          _field(ctx, 'Αφορά (π.χ. αυτοκίνητο, σπίτι, πρόσωπο)', _tf(what)),
+        ),
+        _pair(
+          _field(ctx, 'Εταιρεία (προαιρετικά)', _tf(co)),
+          _field(ctx, 'Αριθμός συμβολαίου (προαιρετικά)', _tf(num)),
+        ),
         _row([
           _field(ctx, 'Ποσό ανά πληρωμή', AmountField(ctl: amount, big: false, hint: '—'), width: 200),
           _field(ctx, 'Επόμενη πληρωμή', Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
