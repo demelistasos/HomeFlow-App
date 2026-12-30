@@ -12,6 +12,8 @@ import 'package:homeflow/data/changes.dart';
 import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/data/model.dart';
+import 'package:homeflow/data/tx.dart';
+import 'package:homeflow/data/phase3.dart';
 import 'package:homeflow/data/phase4.dart';
 
 void main() {
@@ -150,8 +152,8 @@ void main() {
     // ο admin ανοίγει στο παιδί έναν λογαριασμό: μόνο όσα το αφορούν, χωρίς υπόλοιπο
     final acc = a.db!.openAccounts.firstWhere((x) => x['currency'] == 'EUR'), id = '${acc['id']}';
     final kid = ca.members.firstWhere((m) => m.name == 'Παιδί');
-    expect(await ca.setAccounts(kid, [id], 'Παιδί'), isNull);
-    expect(await cb.setAccounts(kid, [id], 'Παιδί'), isNotNull); // μόνο ο admin
+    expect(await ca.setView(kid, accounts: [id], items: [], person: 'Παιδί'), isNull);
+    expect(await cb.setView(kid, accounts: [id], items: [], person: 'Παιδί'), isNotNull); // μόνο ο admin
     expect(a.db!.saveAccMove(AccMoveDraft(id, 'in')..amountStr = '50'..person = 'Παιδί').error, isNull);
     expect(a.db!.saveAccMove(AccMoveDraft(id, 'in')..amountStr = '900').error, isNull);
     for (final (k, who) in [('for-kid', 'Παιδί'), ('for-dad', 'Μπαμπάς')]) {
@@ -179,10 +181,48 @@ void main() {
     await sc.now();
     expect(tx(c, 'for-kid'), isNull);
     expect(c.db!.seenSum(c.db!.accounts.single), 45);
+    // ενοίκιο, οφειλή και δόση φόρου που του ανοίγει ο admin
+    final ten = a.db!.tenants.first, who = a.db!.people.first, tax = a.db!.taxes.first;
+    a.db!.transactions.add({'id': 'rent-dad', 'type': 'income', 'amount': 100, 'date': '2026-11-03', 'categoryId': a.db!.rentCatId(), 'tenantId': ten['id'], 'accountId': id, 'note': 'μυστικό'});
+    await a.persist();
+    await sa.now();
+    expect(await ca.setView(kid, accounts: [id], items: ['tenants/${ten['id']}', 'people/${who['id']}', 'taxes/${tax['id']}'], person: 'Παιδί'), isNull);
+    await sc.now();
+    expect(c.db!.tenants.map((x) => x['id']), [ten['id']]);
+    expect((c.db!.people.length, c.db!.taxes.length, c.db!.cars.length), (1, 1, 0));
+    expect(c.db!.currentRent(c.db!.tenants.single), a.db!.currentRent(ten));
+    expect(tx(c, 'rent-dad')!.containsKey('accountId'), isFalse);
+    expect(File(c.storage.dataFile).readAsStringSync(), isNot(contains('μυστικό')));
+    c.db!.saveTx(c.db!.tenantPayDraft(c.db!.tenants.single)..amountStr = '123');
+    (c.db!.people.single['entries'] as List).add({'id': 'kid-e', 'date': '2026-12-20', 'text': 'x', 'amount': 5, 'dir': 'in'});
+    final due2 = c.db!.instOf(c.db!.taxes.single).indexWhere((i) => i['paid'] != true);
+    expect(c.db!.taxPay(c.db!.taxes.single, due2, amountStr: '120,50', date: '2026-12-20', addExpense: false), isNull);
+    await c.persist();
+    await sc.now();
+    expect((sc.status, sc.waiting), (SyncStatus.ok, 0));
+    await sa.now();
+    expect(a.db!.tenantPayments(ten).map((x) => x['amount']), contains(123));
+    expect((a.db!.people.first['entries'] as List).map((x) => x['id']), contains('kid-e'));
+    expect(a.db!.instOf(a.db!.taxes.first)[due2]['paid'], true);
+    expect(a.db!.instOf(a.db!.taxes.first)[due2].containsKey('limited'), isFalse);
+    expect(jsonEncode(a.db!.data), isNot(contains('"limited"')));
+    // παίρνει πίσω την πληρωμή
+    c.db!.taxUnpay(c.db!.taxes.single, due2);
+    await c.persist();
+    await sc.now();
+    expect((sc.status, sc.waiting), (SyncStatus.ok, 0));
+    await sa.now();
+    expect(a.db!.instOf(a.db!.taxes.first)[due2]['paid'], false);
+    // αλλάζει κάτι ξένο: γυρίζει πίσω
+    c.db!.tenants.single['name'] = 'Άλλο όνομα';
+    await c.persist();
+    await sc.now();
+    expect(c.db!.tenants.single['name'], ten['name']);
     // κλείνει η πρόσβαση
-    expect(await ca.setAccounts(kid, [], 'Παιδί'), isNull);
+    expect(await ca.setView(kid, accounts: [], items: [], person: 'Παιδί'), isNull);
     await sc.now();
     expect(c.db!.accounts, isEmpty);
+    expect((c.db!.tenants.length, c.db!.taxes.length, tx(c, 'rent-dad')), (0, 0, null));
     await sb.now();
     expect(diff(a, b), isEmpty);
 

@@ -410,6 +410,7 @@ Future<void> openRate(BuildContext context, AppState app) {
 
 // ======================= ασφάλειες και τέλη =======================
 Future<void> openPolForm(BuildContext context, AppState app, [J? p]) {
+  if (viewOnly(app, p)) return Future.value();
   final db = app.db!;
   final d = db.polDraft(p);
   final name = TextEditingController(text: d.name), what = TextEditingController(text: d.what), co = TextEditingController(text: d.company), num = TextEditingController(text: d.number), amount = TextEditingController(text: d.amountStr);
@@ -487,6 +488,7 @@ Future<void> openPolForm(BuildContext context, AppState app, [J? p]) {
 }
 
 Future<void> openPolPay(BuildContext context, AppState app, J p) {
+  if (viewOnly(app, p)) return Future.value();
   final db = app.db!;
   final amount = TextEditingController(text: truthy(p['amount']) ? amtStr(numOf(p['amount'])) : '');
   var date = todayStr(), add = truthy(p['categoryId']);

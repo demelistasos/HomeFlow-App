@@ -300,7 +300,7 @@ extension Phase5 on Db {
     {
       final rows = xHeadRows('Κινήσεις $year', 'Όλες οι καταχωρήσεις της χρονιάς. Μπορείτε να τις φιλτράρετε από το Excel (Δεδομένα → Φίλτρο).');
       rows.add(['Ημερομηνία', 'Μήνας', 'Κατηγορία', 'Σημείωση', 'Πρόσωπο', 'Τρόπος', 'Έσοδο', 'Έξοδο', 'Κατάσταση'].map(xh).toList());
-      for (final t in stableSorted(transactions.where((t) => yOf(t) == year), (x, y) => strOf(x['date']).compareTo(strOf(y['date'])))) {
+      for (final t in stableSorted(countedTx.where((t) => yOf(t) == year), (x, y) => strOf(x['date']).compareTo(strOf(y['date'])))) {
         rows.add(_txRow(t, months[mOf(t) - 1]));
       }
       sheets.add(XSheet('Κινήσεις $year', rows, [12, 12, 30, 34, 10, 11, 13, 13, 17], freeze: 4, key: 'list', landscape: true));

@@ -517,7 +517,7 @@ extension Phase4 on Db {
     return [
       for (final y in ys)
         () {
-          final tx = transactions.where((t) => yOf(t) == y && t['planned'] != true).toList();
+          final tx = countedTx.where((t) => yOf(t) == y && t['planned'] != true).toList();
           final h = history['$y'] is Map ? history['$y'] as Map : const {};
           final ex = tx.where((t) => t['type'] == 'expense'), inc = tx.where((t) => t['type'] == 'income');
           final e = ex.isNotEmpty ? sum(ex) : (h['expenses'] != null ? numOf(h['expenses']) : null);

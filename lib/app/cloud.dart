@@ -18,19 +18,21 @@ const cloudUrl = String.fromEnvironment('CLOUD_URL', defaultValue: 'https://oqig
 const cloudKey = String.fromEnvironment('CLOUD_KEY', defaultValue: 'sb_publishable_isl-PenifHyrjz5dwc1cdQ_mW3AxQ7r');
 
 class Member {
-  const Member({required this.userId, required this.name, required this.admin, required this.seesAll, this.accounts = const [], this.person = ''});
+  const Member({required this.userId, required this.name, required this.admin, required this.seesAll, this.accounts = const [], this.items = const [], this.person = ''});
   Member.of(Map<String, dynamic> r, [Map<String, dynamic>? view])
       : this(userId: '${r['user_id']}', name: '${r['name']}', admin: r['role'] == 'admin', seesAll: r['access'] == 'all',
-            accounts: [for (final a in (view?['accounts'] as List?) ?? const []) '$a'], person: '${view?['person'] ?? ''}');
+            accounts: [for (final a in (view?['accounts'] as List?) ?? const []) '$a'], items: [for (final a in (view?['items'] as List?) ?? const []) '$a'], person: '${view?['person'] ?? ''}');
   final String userId, name;
   final bool admin, seesAll;
   bool get full => admin || seesAll;
   /// Όποιος δεν βλέπει όλα: σε ποιους λογαριασμούς βλέπει ό,τι τον αφορά, και με ποιο όνομα είναι στις κινήσεις.
   /// Τα ορίζει ο admin. Τα υπόλοιπα μέλη δεν τα μαθαίνουν.
   final List<String> accounts;
+  /// Τι άλλο βλέπει, με το κλειδί της εγγραφής: «tenants/t1», «cars/c2», «field/-»
+  final List<String> items;
   final String person;
   /// Αλλάζει όταν αλλάζει το τι επιτρέπεται να βλέπει
-  String get scope => full ? 'all' : jsonEncode({'accounts': [...accounts]..sort(), 'person': person});
+  String get scope => full ? 'all' : jsonEncode({'accounts': [...accounts]..sort(), if (items.isNotEmpty) 'items': [...items]..sort(), 'person': person});
 }
 
 class Invite {
@@ -140,7 +142,7 @@ class Cloud extends ChangeNotifier {
     final h = await _db.from('households').select('id, name').maybeSingle();
     if (h == null) { _clear(); loaded = true; return; }
     final m = await _db.from('members').select('user_id, name, role, access').order('joined_at');
-    final v = {for (final r in await _db.from('member_views').select('user_id, accounts, person')) '${r['user_id']}': r};
+    final v = {for (final r in await _db.from('member_views').select('user_id, accounts, items, person')) '${r['user_id']}': r};
     // μόνο ο admin παίρνει προσκλήσεις· για τα μέλη η λίστα έρχεται άδεια
     final i = await _db.from('invites').select('id, access, expires_at').isFilter('used_at', null).gt('expires_at', DateTime.now().toUtc().toIso8601String()).order('created_at');
     familyId = '${h['id']}';
@@ -185,9 +187,9 @@ class Cloud extends ChangeNotifier {
         return null;
       });
 
-  /// Ποιους λογαριασμούς βλέπει ένα μέλος που δεν βλέπει όλα
-  Future<String?> setAccounts(Member m, List<String> accounts, String person) => _try(() async {
-        await _db.from('member_views').upsert({'household_id': familyId, 'user_id': m.userId, 'accounts': accounts, 'person': person});
+  /// Τι βλέπει ένα μέλος που δεν βλέπει όλα
+  Future<String?> setView(Member m, {required List<String> accounts, required List<String> items, required String person}) => _try(() async {
+        await _db.from('member_views').upsert({'household_id': familyId, 'user_id': m.userId, 'accounts': accounts, 'items': items, 'person': person});
         await load();
         return null;
       });

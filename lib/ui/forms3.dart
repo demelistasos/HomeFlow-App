@@ -195,6 +195,7 @@ void runP3(BuildContext context, AppState app, String action, Map<String, dynami
 void payTenant(AppState app, J t) => app.hooks?.openTx('income', preset: app.db!.tenantPayDraft(t));
 
 Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
+  if (viewOnly(app, t)) return Future.value();
   final db = app.db!;
   final d = db.tenantDraft(t);
   final name = TextEditingController(text: d.name), prop = TextEditingController(text: d.property), rent = TextEditingController(text: d.rentStr);
@@ -302,6 +303,7 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
 }
 
 Future<void> openLeave(BuildContext context, AppState app, J t) {
+  if (viewOnly(app, t)) return Future.value();
   final db = app.db!;
   var end = curYM();
   final prev = addMonths(curYM(), -1);
@@ -338,6 +340,7 @@ Future<void> openLeave(BuildContext context, AppState app, J t) {
 }
 
 Future<void> unleaveTenant(BuildContext context, AppState app, J t) async {
+  if (viewOnly(app, t)) return;
   if (!await confirmBox(context, 'Να ακυρωθεί η αποχώρηση: ${t['name']};', body: 'Το ενοίκιο θα χρεώνεται ξανά κάθε μήνα.')) return;
   t['end'] = '';
   app.changed();
@@ -474,6 +477,7 @@ Future<void> openPbill(BuildContext context, AppState app, J cfg, [J? bill]) {
 
 // ======================= εφορία =======================
 Future<void> openTaxForm(BuildContext context, AppState app, [J? t]) {
+  if (viewOnly(app, t)) return Future.value();
   final db = app.db!;
   final d = TaxDraft()..year = app.taxYear;
   if (t != null) {
@@ -571,6 +575,7 @@ Future<void> openTaxPay(BuildContext context, AppState app, J t, int k) {
 }
 
 Future<void> unpayTax(BuildContext context, AppState app, J t, int k) async {
+  if (viewOnly(app, app.db!.instOf(t)[k])) return;
   final i = app.db!.instOf(t)[k];
   if (!await confirmBox(context, 'Να αναιρεθεί η πληρωμή αυτής της δόσης;', body: truthy(i['txId']) ? 'Θα διαγραφεί και από τα έξοδα.' : '')) return;
   app.db!.taxUnpay(t, k);
@@ -592,6 +597,7 @@ Future<void> payOverdueTaxes(BuildContext context, AppState app) async {
 
 // ======================= οφειλές με άλλους =======================
 Future<void> openPersonForm(BuildContext context, AppState app, [J? p]) {
+  if (viewOnly(app, p)) return Future.value();
   final db = app.db!;
   final name = TextEditingController(text: strOf(p?['name'])), note = TextEditingController(text: strOf(p?['note']));
   return _show(
@@ -622,6 +628,7 @@ Future<void> openPersonForm(BuildContext context, AppState app, [J? p]) {
 }
 
 Future<void> openPentry(BuildContext context, AppState app, J p, String dir, [J? e]) {
+  if (viewOnly(app, e)) return Future.value();
   final db = app.db!;
   var d = e != null ? strOf(e['dir']) : dir;
   var date = e != null ? strOf(e['date']) : todayStr();
@@ -700,6 +707,7 @@ Future<void> openKm(BuildContext context, AppState app, J c) {
 }
 
 Future<void> openService(BuildContext context, AppState app, J c, [J? s]) {
+  if (viewOnly(app, s)) return Future.value();
   final db = app.db!;
   final d = db.serviceDraft(c, s);
   final work = TextEditingController(text: d.work), km = TextEditingController(text: d.kmStr), next = TextEditingController(text: d.nextStr), cost = TextEditingController();
@@ -761,6 +769,7 @@ Future<void> openService(BuildContext context, AppState app, J c, [J? s]) {
 }
 
 Future<void> openCarForm(BuildContext context, AppState app, [J? car]) {
+  if (viewOnly(app, car)) return Future.value();
   final db = app.db!;
   final d = db.carDraft(car);
   final brand = TextEditingController(text: d.brand), model = TextEditingController(text: d.model), name = TextEditingController(text: d.name);

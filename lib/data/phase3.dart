@@ -534,7 +534,7 @@ extension Phase3 on Db {
     final i = inst[k];
     final amt = parseAmount(amountStr);
     if (_bad(amt) || amt == 0) return 'Γράψτε το ποσό.';
-    i.addAll({'paid': true, 'paidDate': date, 'amount': amt});
+    i..addAll({'paid': true, 'paidDate': date, 'amount': amt})..remove('limited'); // την πλήρωσα εγώ: μπορώ και να το πάρω πίσω
     if (addExpense) {
       final tx = _expenseTx(date, amt!, taxCatId(), '${t['name']} (δόση ${k + 1}/${inst.length})', person: strOf(t['person']), accountId: accountId);
       transactions.add(tx);
@@ -548,7 +548,7 @@ extension Phase3 on Db {
     final inst = instOf(t);
     final i = inst[k];
     if (truthy(i['txId'])) transactions.removeWhere((x) => x['id'] == i['txId']);
-    i.addAll({'paid': false, 'paidDate': '', 'txId': ''});
+    i.addAll({'paid': false, 'paidDate': '', 'txId': '', if (isLocked(t)) 'limited': true});
     t['installments'] = inst;
   }
 
@@ -561,7 +561,7 @@ extension Phase3 on Db {
       final n = instOf(x.t).length;
       final tx = _expenseTx(todayStr(), numOf(x.i['amount']).toDouble(), taxCatId(), '${x.t['name']} (δόση ${x.k + 1}/$n)', person: strOf(x.t['person']));
       transactions.add(tx);
-      x.i.addAll({'paid': true, 'paidDate': todayStr(), 'txId': tx['id']});
+      x.i..addAll({'paid': true, 'paidDate': todayStr(), 'txId': tx['id']})..remove('limited');
     }
     return list.length;
   }
@@ -592,7 +592,7 @@ extension Phase3 on Db {
       c = {'id': 'c${uid()}', 'name': 'Χωράφι – πότισμα', 'icon': '🌳', 'type': 'expense', 'color': '#65a30d', 'budget': null, 'extra': false, 'archived': false, 'order': 97};
       categories.add(c);
     }
-    f['categoryId'] = c['id'];
+    if (!isLocked(f)) f['categoryId'] = c['id'];
     return strOf(c['id']);
   }
 
