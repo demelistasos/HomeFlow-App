@@ -226,7 +226,7 @@ class Sync extends ChangeNotifier {
     if (first || app.locked || app.page == activityPage.key) return; // όσα έγιναν όσο ήταν κλειστή φαίνονται στην Αρχική
     final ids = {for (final a in fresh) a.id}, shown = [for (final a in news) if (ids.contains(a.id)) a];
     if (shown.isEmpty) return;
-    final t = describe(shown.first, app.db!)!, who = {for (final a in shown) a.user};
+    final t = describe(shown.first, app.db!)!, who = {for (final a in shown) cloud.nameNow(a.userId, a.user)};
     app.toast(shown.length == 1 ? '${who.first}: ${t.what}. ${t.detail}' : '${who.join(', ')}: ${shown.length} νέα στα οικονομικά της ομάδας', wait: true, open: () => app.go(activityPage.key));
   }
 

@@ -27,8 +27,8 @@ class NewsStrip extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
       child: RowItem(
         icon: t.icon,
-        title: Text(news.length == 1 ? '${a.user}: ${t.what}' : '${news.length} νέα από την ομάδα', style: const TextStyle(fontWeight: FontWeight.w700)),
-        sub: news.length == 1 ? t.detail : 'Τελευταίο, ${a.user}: ${t.what}',
+        title: Text(news.length == 1 ? '${sync.cloud.nameNow(a.userId, a.user)}: ${t.what}' : '${news.length} νέα από την ομάδα', style: const TextStyle(fontWeight: FontWeight.w700)),
+        sub: news.length == 1 ? t.detail : 'Τελευταίο, ${sync.cloud.nameNow(a.userId, a.user)}: ${t.what}',
         onTap: () => app.go(activityPage.key),
         actions: [smallBtn(context, 'Δείτε τα', () => app.go(activityPage.key), primary: true)],
       ),
@@ -97,7 +97,7 @@ class _ActivityPageState extends State<ActivityPage> {
       list.add(RowItem(
         icon: t.icon,
         title: Text.rich(TextSpan(children: [
-          if (!a.auto) TextSpan(text: '${a.userId == cloud.userId ? 'Εσείς' : a.user}: ', style: const TextStyle(fontWeight: FontWeight.w800)),
+          if (!a.auto) TextSpan(text: '${a.userId == cloud.userId ? 'Εσείς' : cloud.nameNow(a.userId, a.user)}: ', style: const TextStyle(fontWeight: FontWeight.w800)),
           TextSpan(text: a.auto ? '${t.what[0].toUpperCase()}${t.what.substring(1)}' : t.what),
           if (fresh.contains(a.id)) TextSpan(text: '  νέο', style: TextStyle(color: c.brand, fontWeight: FontWeight.w800, fontSize: 13)),
         ])),

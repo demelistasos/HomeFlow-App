@@ -93,6 +93,8 @@ class Cloud extends ChangeNotifier {
     final c = storage.cfg(_namesKey);
     return c is! Map || !hasSession ? (me: null, admin: false, names: const {}) : (me: c['me'] as String?, admin: c['admin'] == true, names: (c['names'] as Map).cast<String, String>());
   }
+  /// Το ιστορικό κρατάει το όνομα που είχε τότε το μέλος· δείχνουμε το τωρινό, αν είναι ακόμα στην ομάδα
+  String nameNow(String? id, String then) => people.names[id] ?? then;
   void _keepNames() {
     final p = people, now = members.isEmpty ? null : {'me': p.me, 'admin': p.admin, 'names': p.names};
     if (jsonEncode(storage.cfg(_namesKey)) != jsonEncode(now)) storage.setCfg(_namesKey, now);
@@ -183,6 +185,19 @@ class Cloud extends ChangeNotifier {
 
   Future<String?> setSeesAll(Member m, bool all) => _try(() async {
         await _db.from('members').update({'access': all ? 'all' : 'own'}).eq('user_id', m.userId);
+        await load();
+        return null;
+      });
+
+  Future<String?> renameFamily(String name) => _try(() async {
+        await _db.from('households').update({'name': name.trim()}).eq('id', familyId!);
+        await load();
+        return null;
+      });
+
+  /// Μόνο ο admin. [person]: πώς λέγεται πια στις κινήσεις.
+  Future<String?> renameMember(Member m, String name, {required String person}) => _try(() async {
+        await _db.rpc<dynamic>('rename_member', params: {'p_user': m.userId, 'p_name': name.trim(), 'p_person': person});
         await load();
         return null;
       });

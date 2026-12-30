@@ -218,6 +218,23 @@ void main() {
     await c.persist();
     await sc.now();
     expect(c.db!.tenants.single['name'], ten['name']);
+    // το όνομα γράφτηκε λάθος: αλλάζει παντού, και το παιδί συνεχίζει να βλέπει τα ίδια
+    a.cloud = ca;
+    final before = (c.db!.accounts.single['moves'] as List).length;
+    expect(before, greaterThan(0));
+    expect(await a.renameMember(ca.members.firstWhere((m) => m.name == 'Παιδί'), 'Κώστας'), isNull);
+    expect(await ca.renameFamily('Σωστό'), isNull);
+    expect(await cc.renameMember(kid, 'Χ', person: 'Χ'), isNotNull); // μόνο ο admin
+    await a.persist();
+    await sa.now();
+    await sc.now();
+    expect((sc.status, sc.waiting), (SyncStatus.ok, 0));
+    expect((cc.familyName, cc.me!.name, cc.me!.person), ('Σωστό', 'Κώστας', 'Κώστας'));
+    expect((c.db!.accounts.single['moves'] as List).length, before);
+    expect(jsonEncode([for (final x in ['transactions', 'accounts']) a.db!.data[x]]), isNot(contains('Παιδί')));
+    expect(jsonEncode([for (final x in ['transactions', 'accounts']) c.db!.data[x]]), isNot(contains('Παιδί')));
+    expect(await a.renameMember(ca.members.firstWhere((m) => m.name == 'Κώστας'), 'μπαμπας'), contains('υπάρχει ήδη'));
+    a.cloud = null;
     // κλείνει η πρόσβαση
     expect(await ca.setView(kid, accounts: [], items: [], person: 'Παιδί'), isNull);
     await sc.now();
