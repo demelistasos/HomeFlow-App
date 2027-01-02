@@ -230,8 +230,8 @@ class AppState extends ChangeNotifier {
   void changed() { persist(); notifyListeners(); }
 
   // ---------- νέα έκδοση ----------
-  /// Μόνο στην κανονική εφαρμογή (release), στα Windows και στο Android
-  static bool get updatesEnabled => const bool.fromEnvironment('dart.vm.product') && (Platform.isWindows || Platform.isAndroid);
+  /// Μόνο στην κανονική εφαρμογή (release), στα Windows και στο Android (όχι όταν δίνεται από το Google Play ή με σύνδεσμο)
+  static bool get updatesEnabled => const bool.fromEnvironment('dart.vm.product') && channel == '' && (Platform.isWindows || Platform.isAndroid);
   UpdateLog get updLog => UpdateLog('${storage.configDir}${Platform.pathSeparator}ενημερώσεις.log');
   Release? update;
   /// Νεότερη έκδοση που δεν έχει αρχείο για το κινητό

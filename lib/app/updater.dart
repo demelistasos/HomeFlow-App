@@ -22,6 +22,10 @@ const appVersion = String.fromEnvironment('HF_VERSION', defaultValue: '0.2.0');
 /// Από πού έρχονται οι νέες εκδόσεις (GitHub). Μπαίνει στο build: --dart-define=HF_REPO=owner/name
 const updateRepo = String.fromEnvironment('HF_REPO', defaultValue: 'demelistasos/HomeFlow-App');
 
+/// Πώς έφτασε η εφαρμογή στον χρήστη: 'play' (Google Play), 'link' (APK με σύνδεσμο) ή κενό (GitHub). Μπαίνει στο build: --dart-define=CHANNEL=play
+/// Στα δύο πρώτα η εφαρμογή δεν κοιτάει το GitHub για νέα έκδοση.
+const channel = String.fromEnvironment('CHANNEL');
+
 const finishArg = '--homeflow-finish-update';
 final _tag = RegExp(r'^v(\d[\d.]*)$');
 
