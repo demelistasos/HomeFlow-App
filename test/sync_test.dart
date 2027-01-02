@@ -60,6 +60,8 @@ class FakeCloud extends Cloud {
     return [for (final r in server.rows.values) if (r.rev > after && _sees(r.key)) r]..sort((a, b) => a.rev - b.rev);
   }
   @override
+  Future<List<String>> hidden(String family, List<String> keys) async { _net(); return [for (final k in keys) if (!_sees(k)) k]; }
+  @override
   Future<List<Activity>> activity(String family, {int? after, int? before, String? user, int limit = 50}) async {
     _net();
     final l = [for (final a in server.history) if (a.id > (after ?? 0) && a.id < (before ?? 1 << 40) && (user == null || a.userId == user)) a];
@@ -362,6 +364,50 @@ void main() {
     expect(a.sync.on, isFalse);
     expect(a.db.transactions, isNotEmpty);
     expect(server.rev, r);
+  });
+
+  /// Όπως ανοίγει αληθινά: με σύνδεση
+  Future<void> signIn(Device d) async { d.app.cloud = d.cloud; await d.app.follow(); for (var i = 0; i < 20; i++) { await Future<void>.delayed(const Duration(milliseconds: 5)); } }
+
+  test('νέο μέλος σε άδεια συσκευή: κατεβαίνουν μόνα τους όσα του επιτρέπονται', () async {
+    final a = await device('dad', demo: true);
+    final b = await device('mum', admin: false);
+    await signIn(b);
+    expect((b.sync.on, b.sync.startsAlone), (false, true)); // ο διαχειριστής δεν έχει ανεβάσει ακόμα
+    await a.sync.startUpload();
+    final alive = server.alive, rev = server.rev;
+    await b.sync.run();
+    expect((b.sync.on, b.sync.status, b.sync.hasBefore), (true, SyncStatus.ok, false));
+    same(a, b);
+    expect((server.alive, server.rev), (alive, rev)); // δεν ανέβασε τίποτα
+
+    // τον σταμάτησε: δεν ξαναρχίζει μόνος του
+    b.sync.stop();
+    await b.app.startFresh();
+    await b.sync.run();
+    expect((b.sync.on, b.sync.startsAlone), (false, false));
+
+    // βλέπει μόνο τα δικά του
+    final c = await device('kid', admin: false);
+    c.cloud.seesAll = false;
+    await c.cloud.load();
+    await signIn(c);
+    expect((c.sync.on, c.db.transactions.length), (true, 0));
+  });
+
+  test('δεν ξεκινάει μόνος του αν η συσκευή έχει στοιχεία του μέλους, ούτε για τον διαχειριστή', () async {
+    final a = await device('dad', demo: true);
+    await signIn(a);
+    expect((a.sync.on, server.alive), (false, 0));
+    final b = await device('mum', admin: false);
+    await signIn(b);
+    final id = await b.add(77);
+    await a.sync.startUpload();
+    await b.sync.run();
+    expect((b.sync.on, b.plain.single['id'], server.rows.containsKey('transactions/$id')), (false, id, false));
+    final a2 = await device('dad');
+    await signIn(a2);
+    expect(a2.sync.on, isFalse);
   });
 
   test('διακοπή και επαναφορά όσων είχε πριν η συσκευή', () async {

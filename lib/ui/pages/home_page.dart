@@ -28,7 +28,7 @@ class HomePage extends StatelessWidget {
       ..sort((a, b) { final t = strOf(a['type']).compareTo(strOf(b['type'])); return t != 0 ? t : numOf(b['amount']).compareTo(numOf(a['amount'])); });
     final tE = db.sum(exp), tI = db.sum(inc), bal = round2(tI - tE);
     double ytdE = 0, ytdI = 0;
-    for (final t in db.transactions) {
+    for (final t in db.countedTx) {
       if (yOf(t) == year && mOf(t) <= month && t['planned'] != true) { if (t['type'] == 'expense') { ytdE += numOf(t['amount']); } else { ytdI += numOf(t['amount']); } }
     }
     final isCurrent = year == now.year && month == now.month;
@@ -156,7 +156,7 @@ class HomePage extends StatelessWidget {
       if (app.sync case final sync? when sync.news.isNotEmpty) NewsStrip(app: app, sync: sync),
       LayoutBuilder(builder: (ctx, bc) => bc.maxWidth >= 820
           ? IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(flex: 3, child: balanceCard), const SizedBox(width: 14), Expanded(flex: 2, child: attnCard)]))
-          : Column(children: [balanceCard, attnCard])),
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [balanceCard, attnCard])),
       HfTabs(items: items, current: cur, onSelect: (k) => app.setTab('home', k)),
       body,
     ]);

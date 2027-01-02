@@ -6,6 +6,7 @@ import 'update_ui.dart';
 import 'exports.dart';
 import 'package:flutter/services.dart';
 
+import '../app/cloud.dart';
 import '../app/state.dart';
 import '../core/keys.dart';
 import 'pages/activity_page.dart';
@@ -35,7 +36,7 @@ class Shell extends StatelessWidget {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final page = _page(context);
-    final body = Column(children: [UpdateBar(app: app), Expanded(child: page)]);
+    final body = Column(children: [UpdateBar(app: app), if (app.cloud case final cloud?) _TopBar(app: app, cloud: cloud, logo: !wide), Expanded(child: page)]);
     final shortcuts = <ShortcutActivator, VoidCallback>{
       cmdKey(LogicalKeyboardKey.keyE): () => _newTx(context, 'expense'),
       cmdKey(LogicalKeyboardKey.keyI): () => _newTx(context, 'income'),
@@ -214,6 +215,7 @@ class _Sidebar extends StatelessWidget {
           Expanded(
             child: ListView(children: [
               for (final (i, p) in app.shownPages.indexed) _navItem(context, p, i),
+              _navRow(context, Icons.help_outline_rounded, 'Βοήθεια', keyText('F1'), () => openHelp(context, null, app.hiddenPages)),
             ]),
           ),
           FilledButton(style: FilledButton.styleFrom(backgroundColor: c.exp, padding: const EdgeInsets.all(15)), onPressed: () => onNew('expense'),
@@ -228,9 +230,15 @@ class _Sidebar extends StatelessWidget {
     );
   }
 
-  Widget _navItem(BuildContext context, PageInfo p, int i) {
+  Widget _navItem(BuildContext context, PageInfo p, int i) => _navRow(
+        context, p.icon, p.label, keyText(p.key == 'settings' ? 'Ctrl+0' : i < 9 ? 'Ctrl+${i + 1}' : ''), () => app.go(p.key),
+        sel: app.page == p.key,
+        badge: p == activityPage ? app.sync?.news.length ?? 0 : 0,
+        note: p.phase > 4 ? 'Φ${p.phase}' : '',
+      );
+
+  Widget _navRow(BuildContext context, IconData icon, String label, String tip, VoidCallback onTap, {bool sel = false, int badge = 0, String note = ''}) {
     final c = context.hf;
-    final sel = app.page == p.key;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Material(
@@ -238,18 +246,18 @@ class _Sidebar extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => app.go(p.key),
+          onTap: onTap,
           child: Tooltip(
-            message: keyText(p.key == 'settings' ? 'Ctrl+0' : i < 9 ? 'Ctrl+${i + 1}' : ''),
+            message: tip,
             waitDuration: const Duration(milliseconds: 700),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(children: [
-                Icon(p.icon, size: 22, color: sel ? c.brand : c.ink2),
+                Icon(icon, size: 22, color: sel ? c.brand : c.ink2),
                 const SizedBox(width: 12),
-                Expanded(child: Text(p.label, style: TextStyle(fontSize: 16, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? c.ink : c.ink2))),
-                if (p == activityPage && (app.sync?.news.isNotEmpty ?? false)) Badge(label: Text('${app.sync!.news.length}'), backgroundColor: c.brand),
-                if (p.phase > 4) Text('Φ${p.phase}', style: TextStyle(fontSize: 11, color: c.ink3)),
+                Expanded(child: Text(label, style: TextStyle(fontSize: 16, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? c.ink : c.ink2))),
+                if (badge > 0) Badge(label: Text('$badge'), backgroundColor: c.brand),
+                if (note.isNotEmpty) Text(note, style: TextStyle(fontSize: 11, color: c.ink3)),
               ]),
             ),
           ),
@@ -257,6 +265,70 @@ class _Sidebar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Όπου υπάρχουν λογαριασμοί: πάνω δεξιά ποιος είναι συνδεδεμένος, με ρυθμίσεις και αποσύνδεση
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.app, required this.cloud, required this.logo});
+  final AppState app;
+  final Cloud cloud;
+  final bool logo;
+
+  Future<void> _signOut() async {
+    final e = await cloud.signOut();
+    if (e != null) app.toast(e);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: cloud,
+        builder: (context, _) {
+          final c = context.hf;
+          final email = cloud.email ?? '', name = cloud.me?.name ?? '';
+          final who = name.isNotEmpty ? name : email;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 14, 0),
+            child: Row(children: [
+              if (logo) ...[
+                ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/logo.png', width: 28, height: 28)),
+                const SizedBox(width: 8),
+                const Wordmark(size: 17),
+              ],
+              const Spacer(),
+              PopupMenuButton<String>(
+                tooltip: 'Το προφίλ μου',
+                position: PopupMenuPosition.under,
+                padding: EdgeInsets.zero,
+                onSelected: (v) => v == 'out' ? _signOut() : app.go('settings'),
+                itemBuilder: (_) => [
+                  if (who.isNotEmpty) ...[
+                    PopupMenuItem(
+                      enabled: false,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
+                        if (cloud.username case final u?) Text(u, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.ink3)),
+                        if (name.isNotEmpty && email.isNotEmpty) Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.ink3)),
+                      ]),
+                    ),
+                    const PopupMenuDivider(),
+                  ],
+                  for (final (v, icon, label) in const [('settings', Icons.tune_rounded, 'Ρυθμίσεις'), ('out', Icons.logout_rounded, 'Αποσύνδεση')])
+                    PopupMenuItem(value: v, child: Row(children: [Icon(icon, size: 22, color: c.ink2), const SizedBox(width: 12), Text(label)])),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: CircleAvatar(
+                    radius: 20, backgroundColor: c.brand, foregroundColor: c.dark ? c.bg : Colors.white,
+                    child: who.isEmpty
+                        ? const Icon(Icons.person_rounded, size: 22)
+                        : Text(who.characters.first.toUpperCase(), textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ),
+            ]),
+          );
+        },
+      );
 }
 
 class _SaveLine extends StatelessWidget {
@@ -301,6 +373,15 @@ class _BottomBar extends StatelessWidget {
 
   void _more(BuildContext context, List<PageInfo> main, Widget Function(PageInfo, double, [Color?]) icon) {
     final c = context.hf;
+    Widget tile(BuildContext ctx, Widget icon, String label, VoidCallback onTap) => InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () { Navigator.pop(ctx); onTap(); },
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            icon,
+            const SizedBox(height: 6),
+            Text(label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ]),
+        );
     showModalBottomSheet<void>(
       context: context, sheetAnimationStyle: motionStyle(context),
       showDragHandle: true,
@@ -312,15 +393,8 @@ class _BottomBar extends StatelessWidget {
           childAspectRatio: 1.3,
           children: [
             for (final p in app.shownPages.where((p) => !main.any((m) => m.key == p.key)))
-              InkWell(
-                borderRadius: BorderRadius.circular(16),
-                onTap: () { Navigator.pop(ctx); app.go(p.key); },
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  icon(p, 28, app.page == p.key ? c.brand : c.ink2),
-                  const SizedBox(height: 6),
-                  Text(p.label, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w600)),
-                ]),
-              ),
+              tile(ctx, icon(p, 28, app.page == p.key ? c.brand : c.ink2), p.label, () => app.go(p.key)),
+            tile(ctx, Icon(Icons.help_outline_rounded, size: 28, color: c.ink2), 'Βοήθεια', () => openHelp(context, null, app.hiddenPages)),
           ],
         ),
       ),

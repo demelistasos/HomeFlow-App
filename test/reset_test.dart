@@ -11,6 +11,7 @@ import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/main.dart';
 import 'package:homeflow/ui/pages/settings_page.dart';
 import 'package:homeflow/ui/pages/start_screens.dart';
+import 'package:path/path.dart' as p;
 
 void main() {
   setUpAll(() async {
@@ -54,6 +55,24 @@ void main() {
 
     expect(await again.restoreFrom(s.listResets().single.file), isNull);
     expect(stuff(again), equals(before));
+  });
+
+  test('οριστικά: φεύγουν και αντίγραφα, συνημμένα, συνόψεις, αλλά όχι ξένα αρχεία', () async {
+    final s = Storage.at(tmp().path), app = await filled(s);
+    await app.persist();
+    s.keepBeforeReplace();
+    expect(s.addAttachments([(name: 'α.pdf', bytes: [1])]).error, isNull);
+    s.archiveMonth([1], '2026-11.pdf');
+    final mine = File('${s.attDir}/δικό μου.txt')..writeAsStringSync('x'), other = File('${s.dataDir}/άλλο.txt')..writeAsStringSync('x');
+    expect(s.listBackups(), isNotEmpty);
+    expect(await app.resetAll(everything: true), isNull);
+    expect(app.db, isNull);
+    expect(File(s.dataFile).existsSync(), isFalse);
+    expect(s.listResets(), isEmpty);
+    expect([for (final f in Directory(s.dataDir).listSync(recursive: true).whereType<File>()) p.basename(f.path)]..sort(), ['άλλο.txt', 'δικό μου.txt']..sort());
+    expect((mine.existsSync(), other.existsSync()), (true, true));
+    await app.startFresh();
+    expect(app.db!.transactions, isEmpty);
   });
 
   test('δύο φορές στο ίδιο λεπτό: κρατιούνται και τα δύο αντίγραφα', () async {
@@ -124,7 +143,16 @@ void main() {
         await t.enterText(find.byType(TextField).last, '2580');
       } else {
         expect(t.widget<FilledButton>(yes).onPressed, isNull, reason: 'χωρίς το τικ δεν προχωράει');
-        await t.tap(find.byType(CheckboxListTile));
+        final everything = find.textContaining('Να σβηστούν και τα αντίγραφα');
+        await t.ensureVisible(everything);
+        await t.tap(everything);
+        await t.pump(const Duration(milliseconds: 400));
+        expect(find.textContaining('Σβήνονται οριστικά', findRichText: true), findsOneWidget);
+        expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Οριστική διαγραφή')).onPressed, isNull);
+        await shot('dialog-all');
+        await t.tap(everything);
+        await t.pump(const Duration(milliseconds: 400));
+        await t.tap(find.byType(CheckboxListTile).last);
         await t.pump(const Duration(milliseconds: 400));
       }
       await shot('dialog');

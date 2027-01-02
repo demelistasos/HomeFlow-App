@@ -300,7 +300,7 @@ extension Phase5 on Db {
     {
       final rows = xHeadRows('Κινήσεις $year', 'Όλες οι καταχωρήσεις της χρονιάς. Μπορείτε να τις φιλτράρετε από το Excel (Δεδομένα → Φίλτρο).');
       rows.add(['Ημερομηνία', 'Μήνας', 'Κατηγορία', 'Σημείωση', 'Πρόσωπο', 'Τρόπος', 'Έσοδο', 'Έξοδο', 'Κατάσταση'].map(xh).toList());
-      for (final t in stableSorted(transactions.where((t) => yOf(t) == year), (x, y) => strOf(x['date']).compareTo(strOf(y['date'])))) {
+      for (final t in stableSorted(countedTx.where((t) => yOf(t) == year), (x, y) => strOf(x['date']).compareTo(strOf(y['date'])))) {
         rows.add(_txRow(t, months[mOf(t) - 1]));
       }
       sheets.add(XSheet('Κινήσεις $year', rows, [12, 12, 30, 34, 10, 11, 13, 13, 17], freeze: 4, key: 'list', landscape: true));
@@ -351,7 +351,7 @@ extension Phase5 on Db {
     {
       final pr = personYearRows(year);
       if (pr.length > 1 || (pr.isNotEmpty && pr[0].who.isNotEmpty)) {
-        final rows = xHeadRows('Ανά πρόσωπο $year', 'Από το πεδίο «Για ποιον» κάθε κίνησης. Τα προγραμματισμένα δεν υπολογίζονται.');
+        final rows = xHeadRows('Ανά πρόσωπο $year', 'Από το πεδίο «Ποιος» κάθε κίνησης. Τα προγραμματισμένα δεν υπολογίζονται.');
         rows.add(['Πρόσωπο', 'Έσοδα', 'Έξοδα', 'Διαφορά', 'Κύρια κατηγορία εξόδων'].map(xh).toList());
         for (final r in pr) {
           rows.add([r.who.isEmpty ? 'Κοινά (χωρίς πρόσωπο)' : r.who, xmz(r.inc), xmz(r.exp), XC(round2(r.inc - r.exp), r.inc - r.exp < 0 ? 'moneyR' : 'moneyG'),
@@ -369,7 +369,7 @@ extension Phase5 on Db {
         for (final a in accs) {
           for (final r in accTimeline(a)) {
             rows.add([accLabel(a), xd(r.date), r.snap != null ? '📌 Καταχώρηση υπολοίπου' : (r.text.isNotEmpty ? r.text : (r.amount > 0 ? 'Κατάθεση' : 'Ανάληψη')),
-              r.snap != null ? null : XC(r.amount, r.amount < 0 ? 'moneyR' : 'moneyG'), XC(r.bal, 'money')]);
+              r.snap != null ? null : XC(r.amount, r.amount < 0 ? 'moneyR' : 'moneyG'), isLimited(a) ? null : XC(r.bal, 'money')]);
           }
         }
         sheets.add(XSheet('Κινήσεις λογαριασμών', rows, [28, 12, 40, 14, 15], freeze: 4, key: 'accmoves'));

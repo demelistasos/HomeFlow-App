@@ -55,7 +55,7 @@ void main() {
   for (final size in const [Size(320, 640), Size(400, 860), Size(1440, 900)]) {
     testWidgets('νέο αρχείο ${size.width.toInt()}: μένουν μόνο όσα διάλεξε', (t) async {
       final app = await open(t, size: size);
-      await tap(t, find.textContaining('Νέο αρχείο', findRichText: true));
+      await tap(t, find.textContaining('Ξεκινάω από την αρχή', findRichText: true));
       expect(t.takeException(), isNull);
       expect(app.db, isNull, reason: 'τίποτα δεν γράφεται πριν επιλέξει');
       await tap(t, find.text('Αυτοκίνητα'));
@@ -72,11 +72,11 @@ void main() {
 
   testWidgets('«Πίσω» γυρίζει στο καλωσόρισμα χωρίς αρχείο', (t) async {
     final app = await open(t);
-    await tap(t, find.textContaining('Νέο αρχείο', findRichText: true));
+    await tap(t, find.textContaining('Ξεκινάω από την αρχή', findRichText: true));
     await t.binding.handlePopRoute();
     await t.pump();
     expect(find.text('Ξεκινάμε'), findsNothing);
-    expect(find.textContaining('Νέο αρχείο', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Ξεκινάω από την αρχή', findRichText: true), findsOneWidget);
     expect(app.db, isNull);
   });
 

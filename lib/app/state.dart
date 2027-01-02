@@ -16,6 +16,7 @@ import '../data/tx.dart';
 import '../data/persons.dart';
 import 'cloud.dart';
 import 'notify.dart';
+import 'profile.dart';
 import 'sync.dart';
 import 'updater.dart';
 
@@ -43,7 +44,7 @@ const pages = [
   PageInfo('history', 'Ιστορικό', Icons.show_chart_rounded, 4),
   PageInfo('settings', 'Ρυθμίσεις', Icons.tune_rounded, 1),
 ];
-/// Μπαίνει στο μενού μόνο όσο η συσκευή συγχρονίζεται με την οικογένεια
+/// Μπαίνει στο μενού μόνο όσο η συσκευή συγχρονίζεται με την ομάδα
 const activityPage = PageInfo('activity', 'Δραστηριότητα', Icons.manage_history_rounded, 1);
 
 /// Παράθυρα που ανοίγει η οθόνη (φόρμα κίνησης, υπενθύμιση, αναζήτηση)
@@ -61,10 +62,13 @@ class AppState extends ChangeNotifier {
   AppState(this.storage);
   final Storage storage;
   final messenger = GlobalKey<ScaffoldMessengerState>();
-  final navKey = GlobalKey<NavigatorState>();
+  /// Αλλάζει όταν ανοίγουν άλλα στοιχεία: μαζί φεύγει κάθε παράθυρο που έδειχνε τα προηγούμενα
+  GlobalKey<NavigatorState> navKey = GlobalKey<NavigatorState>();
   UiHooks? hooks;
-  /// Λογαριασμός και οικογένεια (null: δεν έχει ενεργοποιηθεί σε αυτή την έκδοση)
-  Cloud? cloud;
+  /// Λογαριασμός και ομάδα (null: δεν έχει ενεργοποιηθεί σε αυτή την έκδοση)
+  Cloud? get cloud => _cloud;
+  Cloud? _cloud;
+  set cloud(Cloud? c) { _cloud?.removeListener(follow); _cloud = c?..addListener(follow); follow(); }
   Sync? sync;
   final listFilter = ListFilter();
 
@@ -86,16 +90,15 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     for (final t in _timers) { t.cancel(); }
+    _cloud?.removeListener(follow);
     super.dispose();
   }
 
   // ---------- εκκίνηση ----------
   Future<void> init({bool timers = true}) async {
-    _load();
-    if (db != null && db!.generateRecurring() > 0) await persist();
-    backup = storage.backupStatus();
-    if (db?.settings['pin'] != null) locked = true;
+    await _follow();
     ready = true;
+    follow(); // ό,τι άλλαξε στο μεταξύ
     notifyListeners();
     if (!timers) return;
     scheduleNotices();
@@ -111,6 +114,85 @@ class AppState extends ChangeNotifier {
     // Κλείσιμο μήνα: λίγο μετά το άνοιγμα, και κάθε ώρα (αν άλλαξε ο μήνας)
     _timers.add(Timer(const Duration(seconds: 2), () => hooks?.checkMonthClose()));
     _timers.add(Timer.periodic(const Duration(hours: 1), (_) => hooks?.checkMonthClose()));
+  }
+
+  // ---------- ποιανού τα στοιχεία είναι ανοιχτά ----------
+  /// Ο λογαριασμός που έχει ανοιχτά τα στοιχεία του ('' χωρίς λογαριασμούς, null: κανένας)
+  String? _openFor;
+  Future<void>? _following;
+  /// Ανοιχτά τα στοιχεία του συνδεδεμένου, και κανενός άλλου
+  bool get opened => _openFor != null && _openFor == (_cloud == null ? '' : _cloud!.sessionUser);
+  /// Συσκευή με στοιχεία που δεν ξέρουμε σε ποιον ανήκουν
+  bool get asksWhose => !opened && _cloud?.sessionUser != null && whoseData(storage, _cloud!, _cloud!.sessionUser!) == Whose.ask;
+
+  /// Κάθε φορά που αλλάζει κάτι στη σύνδεση. Ένα ένα, ώστε να μην μπλεχτούν δύο αλλαγές.
+  Future<void> follow() => !ready ? Future.value() : _queueFollow();
+  Future<void> _queueFollow([Whose? answer]) {
+    final before = _following;
+    late final Future<void> job;
+    Future<void> go() async {
+      if (before != null) await before;
+      try { await _follow(answer); } catch (e) { debugPrint('profile: $e'); }
+    }
+    job = go().whenComplete(() { if (identical(_following, job)) _following = null; });
+    return _following = job;
+  }
+
+  Future<void> _follow([Whose? answer]) async {
+    final c = _cloud, me = c == null ? '' : c.sessionUser;
+    if (me != null && me == _openFor) return;
+    final w = me == null ? null : c == null ? Whose.device : answer ?? whoseData(storage, c, me);
+    if (me == null || w == Whose.unknown || w == Whose.ask) {
+      if (_openFor != null || db != null) await _close();
+      notifyListeners();
+      return;
+    }
+    if (w == Whose.device && c != null) storage.owner = me;
+    final profile = w == Whose.device ? null : me;
+    if (db != null && storage.profile == profile && _openFor == '') { _openFor = me; notifyListeners(); return; } // μόλις άνοιξαν οι λογαριασμοί
+    if (_openFor != null || db != null) await _close();
+    await storage.openProfile(profile);
+    _load();
+    _openFor = me;
+    if (db != null && db!.generateRecurring() > 0) { final saved = persist(); if (!ready) await saved; }
+    backup = storage.backupStatus();
+    locked = pinCfg != null;
+    // μπαίνει πρώτη φορά σε συσκευή άλλου: κατευθείαν σε άδεια, δικά του στοιχεία
+    if (db == null && loadError == null && profile != null && storage.listResets().isEmpty) {
+      final saved = startFresh();
+      if (!ready) await saved;
+      if (storage.hasDeviceData) toast('Όσα είχε ήδη αυτή η συσκευή ανήκουν σε άλλον και δεν φαίνονται εδώ.');
+    }
+    notifyListeners();
+    scheduleNotices();
+    sync?.reopen();
+  }
+
+  /// Η απάντηση στο «είναι δικά σας όσα έχει η συσκευή;»
+  Future<void> claimDevice(bool mine) => _queueFollow(mine ? Whose.device : Whose.own);
+
+  Future<void> _close() async {
+    sync?.close();
+    _openFor = null;
+    db = null; // από εδώ και πέρα καμία αποθήκευση δεν γράφει τα προηγούμενα
+    navKey = GlobalKey<NavigatorState>();
+    messenger.currentState?.clearSnackBars();
+    Notifier.instance.clear();
+    _blank();
+    notifyListeners();
+    await storage.openProfile(storage.profile); // να γραφτούν όσα περιμένουν
+  }
+
+  /// Οι οθόνες όπως στο πρώτο άνοιγμα
+  void _blank() {
+    loadError = null;
+    locked = false;
+    page = 'home';
+    tabs.clear();
+    tenantId = personId = carId = powerId = null;
+    year = declYear = taxYear = yearView = now.year;
+    month = now.month;
+    listFilter..clear()..year = now.year;
   }
 
   void _load() {
@@ -256,18 +338,21 @@ class AppState extends ChangeNotifier {
   }
 
   /// Εκκαθάριση: η συσκευή αδειάζει και ξαναφαίνεται η πρώτη οθόνη. Πρώτα κρατιέται αντίγραφο, και χωρίς αυτό δεν σβήνεται τίποτα.
-  /// Αφορά μόνο αυτή τη συσκευή: τα δεδομένα της οικογένειας στη βάση δεν αλλάζουν. Επιστρέφει μήνυμα λάθους ή null.
-  Future<String?> resetAll() async {
+  /// Αφορά μόνο αυτή τη συσκευή: τα δεδομένα της ομάδας στη βάση δεν αλλάζουν. Επιστρέφει μήνυμα λάθους ή null.
+  /// [everything]: χωρίς αντίγραφο, και σβήνονται οριστικά και τα παλιά αντίγραφα, τα συνημμένα και οι συνόψεις.
+  Future<String?> resetAll({bool everything = false}) async {
     if (db == null) return null;
-    await persist();
-    if (saveState != SaveState.ok) return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
-    try {
-      storage.keepBeforeReset();
-    } catch (e) {
-      debugPrint('reset: $e');
-      return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
+    if (!everything) {
+      await persist();
+      if (saveState != SaveState.ok) return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
+      try {
+        storage.keepBeforeReset();
+      } catch (e) {
+        debugPrint('reset: $e');
+        return 'Δεν άδειασε τίποτα, γιατί δεν μπόρεσε να κρατηθεί αντίγραφο.';
+      }
     }
-    sync?.stop(); // πριν αδειάσει κάτι, αλλιώς θα έμοιαζε με διαγραφή για όλη την οικογένεια
+    sync?.stop(); // πριν αδειάσει κάτι, αλλιώς θα έμοιαζε με διαγραφή για όλη την ομάδα
     final old = db;
     db = null; // από εδώ και πέρα καμία αποθήκευση δεν ξαναγράφει τα παλιά
     try {
@@ -278,17 +363,40 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return 'Δεν άδειασε, γιατί το αρχείο δεδομένων είναι ανοιχτό σε άλλο πρόγραμμα. Ξαναδοκιμάστε σε λίγο.';
     }
+    final left = everything ? storage.removeKept() : 0;
     Notifier.instance.clear();
-    loadError = null;
-    locked = false;
-    page = 'home';
-    tabs.clear();
-    tenantId = personId = carId = powerId = null;
-    year = declYear = taxYear = yearView = now.year;
-    month = now.month;
-    listFilter..clear()..year = now.year;
+    _blank();
     backup = storage.backupStatus();
     notifyListeners();
+    return left == 0 ? null : _notAll(left);
+  }
+
+  String _notAll(int n) => 'Τα στοιχεία σβήστηκαν, αλλά ${n == 1 ? '1 αρχείο έμεινε, γιατί είναι ανοιχτό' : '$n αρχεία έμειναν, γιατί είναι ανοιχτά'} σε άλλο πρόγραμμα: ${storage.dataDir}';
+
+  /// Διαγραφή του λογαριασμού μου. Δεν αναιρείται. Επιστρέφει μήνυμα λάθους ή null.
+  /// Όσα ανήκουν στη συσκευή μένουν, εκτός αν ζητηθεί [wipe]. Ο χωριστός φάκελος του λογαριασμού σβήνεται πάντα: δεν θα τον άνοιγε κανείς.
+  Future<String?> deleteAccount(String password, {bool wipe = false}) async {
+    final c = _cloud!, me = c.userId!, own = storage.profile;
+    final err = await c.deleteAccount(password);
+    if (err != null) return err;
+    sync?.stop();
+    if (own == null && storage.owner == me) storage.owner = null; // ο επόμενος λογαριασμός ερωτάται αν είναι δικά του
+    await c.signOut();
+    await follow(); // έκλεισαν τα στοιχεία και γράφτηκε ό,τι περίμενε
+    try {
+      if (own != null) {
+        storage.removeProfile(own);
+      } else if (wipe) {
+        await storage.removeData();
+        final left = storage.removeKept();
+        if (left > 0) { toast(_notAll(left)); return null; }
+      }
+    } catch (e) {
+      debugPrint('delete: $e');
+      toast('Ο λογαριασμός διαγράφηκε, αλλά κάποια αρχεία έμειναν σε αυτή τη συσκευή: ${storage.dataDir}');
+      return null;
+    }
+    toast('Ο λογαριασμός σας διαγράφηκε.');
     return null;
   }
 
@@ -319,7 +427,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> replaceData(Map<String, dynamic> raw, String name) async {
-    sync?.stop(note: true); // αλλιώς θα άλλαζαν τα δεδομένα όλης της οικογένειας
+    sync?.stop(note: true); // αλλιώς θα άλλαζαν τα δεδομένα όλης της ομάδας
     if (db != null) { storage.keepBeforeReplace(); } else { storage.keepDamaged(); }
     final d = Db(normalize(raw));
     d.generateRecurring();
@@ -345,7 +453,13 @@ class AppState extends ChangeNotifier {
   /// Κρύβεται μόνο η σελίδα· τα στοιχεία της μένουν και ξαναφαίνονται αν την ενεργοποιήσετε.
   static const optionalPages = ['rent', 'money', 'recurring', 'tax', 'people', 'cars', 'field', 'year', 'history'];
   List<String> get hiddenPages => [for (final x in (db?.settings['hiddenPages'] as List?) ?? const []) '$x'];
-  bool pageOn(String k) => !hiddenPages.contains(k);
+  bool pageOn(String k) => !hiddenPages.contains(k) || _opened(k);
+  static const _pageOf = {'tenants': 'rent', 'people': 'people', 'taxes': 'tax', 'cars': 'cars', 'field': 'field', 'policies': 'recurring', 'recurring': 'recurring'};
+  /// Μου άνοιξε ο admin κάτι από αυτή την ενότητα: φαίνεται και αν δεν την είχα διαλέξει
+  bool _opened(String page) {
+    final m = cloud?.me;
+    return m != null && !m.full && (page == 'money' ? m.accounts.isNotEmpty : m.items.any((k) => _pageOf[k.split('/').first] == page));
+  }
   /// Τι ζητάει η πρώτη οθόνη από έναν νέο χρήστη: ενότητα, σε ποιον χρειάζεται, αν είναι ανοιχτή από την αρχή.
   static const sections = [
     ('recurring', 'Λογαριασμοί που έρχονται κάθε μήνα, συνδρομές, ασφάλειες', true),
@@ -401,18 +515,87 @@ class AppState extends ChangeNotifier {
   void monthNext() { month++; if (month > 12) { month = 1; year++; } notifyListeners(); }
   void monthToday() { year = now.year; month = now.month; notifyListeners(); }
 
+  // ---------- ομάδα ----------
+  static const _familyKey = 'family';
+  /// Αν έχει λογαριασμούς αυτή η συσκευή (σύνδεση στο άνοιγμα και «Μέλη»): με --dart-define=CLOUD=true,
+  /// ή με 5 πατήματα στον αριθμό έκδοσης, που τους ανοίγουν και τους κλείνουν παντού.
+  bool get familyOn => storage.cfg(_familyKey) as bool? ?? cloudEnabled;
+
+  /// Ανοίγει ή κλείνει τους λογαριασμούς. Δεν ανεβάζει τίποτα: ο συγχρονισμός ξεκινάει μόνο από το κουμπί του.
+  void switchFamily() {
+    if (cloud == null) {
+      storage.setCfg(_familyKey, true);
+      final c = Cloud(storage);
+      cloud = c;
+      (sync = Sync(this, c)).start();
+      toast('Οι λογαριασμοί άνοιξαν σε αυτή τη συσκευή.');
+    } else if (storage.owner != null && storage.owner != cloud!.sessionUser) {
+      // αλλιώς όποιος κρατάει τη συσκευή θα άνοιγε τα στοιχεία του χωρίς κωδικό
+      toast('Για να κλείσουν, συνδεθείτε με τον λογαριασμό που έχει τα στοιχεία αυτής της συσκευής.');
+    } else if ((sync?.on ?? false) && cloud!.hasSession) {
+      toast('Διακόψτε πρώτα τον συγχρονισμό, από την καρτέλα «Μέλη».');
+    } else {
+      storage.setCfg(_familyKey, false);
+      final c = cloud, s = sync;
+      cloud = null;
+      sync = null;
+      // αφού φύγουν οι οθόνες που τα ακούνε
+      WidgetsBinding.instance.addPostFrameCallback((_) { s?.dispose(); c?.dispose(); });
+      toast('Οι λογαριασμοί έκλεισαν σε αυτή τη συσκευή.');
+    }
+    notifyListeners();
+  }
+
   // ---------- πρόσωπα ----------
   /// Όσα έγραψε ο χρήστης στη λίστα (χωρίς τα μέλη με λογαριασμό)
   List<String> get savedPersons => [for (final p in (db?.settings['persons'] as List?) ?? const []) strOf(p)];
-  /// Μέλος της οικογένειας → το όνομά του στις κινήσεις
+  /// Μέλος της ομάδας → το όνομά του στις κινήσεις
   Map<String, String> get memberPersons {
     final c = cloud;
     return c == null ? const {} : memberNames(c.people.names, savedPersons, {for (final e in ((db?.settings['memberPersons'] as Map?) ?? const {}).entries) '${e.key}': strOf(e.value)});
   }
-  /// Για ποιον μπορεί να είναι μια κίνηση
+  /// Μέλη που βλέπουν σε αυτόν τον λογαριασμό μόνο ό,τι τα αφορά, με το όνομα που έχουν στις κινήσεις
+  List<String> limitedIn(String accountId) => !(cloud?.me?.admin ?? false) ? const [] : [for (final m in cloud!.members) if (!m.full && m.accounts.contains(accountId)) memberPersons[m.userId] ?? m.name];
+  void savePersons(List<String> l) { db!.settings['persons'] = l; changed(); }
+  /// Αλλαγή ονόματος μέλους. Οι παλιές του κινήσεις το ακολουθούν, εκτός αν στις κινήσεις λέγεται αλλιώς. Επιστρέφει μήνυμα λάθους ή null.
+  Future<String?> renameMember(Member m, String name) async {
+    final c = cloud!, s = sync;
+    final mine = memberPersons[m.userId] ?? m.name;
+    bool same(String a, String b) => normS(a) == normS(b);
+    if ([for (final x in c.members) if (x.userId != m.userId) ...[x.name, memberPersons[x.userId] ?? '']].any((x) => same(x, name)) || savedPersons.any((p) => p != mine && same(p, name))) {
+      return 'Το όνομα «$name» υπάρχει ήδη.';
+    }
+    if (s != null) {
+      try {
+        // οι κινήσεις αλλάζουν από αυτή τη συσκευή, άρα πρέπει να τις έχει όλες
+        if (s.on) { await s.now(); } else if ((await s.look()).any((r) => !r.deleted)) { return 'Ξεκινήστε πρώτα τον συγχρονισμό σε αυτή τη συσκευή, για να αλλάξει το όνομα και στις κινήσεις.'; }
+      } catch (e) { return cloudError(e); }
+      if (s.on && s.status != SyncStatus.ok) return 'Δεν ολοκληρώθηκε ο συγχρονισμός. Ξαναδοκιμάστε σε λίγο.';
+    }
+    final names = memberPersons;
+    final was = names[m.userId] ?? m.name;
+    // αν το ίδιο όνομα το έχει και άλλο μέλος, δεν ξέρουμε ποιου είναι η κάθε παλιά κίνηση
+    final follows = same(was, m.name), alone = names.values.where((x) => x == was).length == 1;
+    final person = follows ? name : was;
+    final err = await c.renameMember(m, name, person: person);
+    if (err != null) return err;
+    final d = db!;
+    // γράφονται όλα, για να μη μαντέψει αλλιώς η εφαρμογή ποιος είναι ποιος μετά την αλλαγή
+    d.settings['memberPersons'] = {...(d.settings['memberPersons'] as Map?) ?? const {}, ...names, m.userId: person};
+    if (person != was && alone) {
+      renamePerson(d.data, was, person);
+      if (savedPersons.contains(was)) d.settings['persons'] = [for (final p in savedPersons) p == was ? person : p];
+      d.settings['personWas'] = {...(d.settings['personWas'] as Map?) ?? const {}, was: person};
+    }
+    changed();
+    return null;
+  }
+  /// Οι επιλογές στο «Ποιος» μιας κίνησης
   List<String> get persons => allPersons(memberPersons, savedPersons);
   /// Εγώ, όπως φαίνομαι στις κινήσεις ('' χωρίς λογαριασμό)
   String get myPerson => memberPersons[cloud?.people.me] ?? '';
+  /// Στην ομάδα κάθε μέλος περνάει τα δικά του, και μόνο ο διαχειριστής διαλέγει «Ποιος». Χωρίς λογαριασμό διαλέγει όποιος την έχει.
+  bool get picksPerson => myPerson.isEmpty || cloud!.people.admin;
 
   /// Το όνομα στον χαιρετισμό: ό,τι έγραψε ο χρήστης, αλλιώς το δικό μου, αλλιώς το πρώτο πρόσωπο
   String get callMe {

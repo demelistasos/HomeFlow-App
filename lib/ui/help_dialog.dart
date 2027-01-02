@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../data/help.dart';
 import '../core/keys.dart';
+import 'feedback.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -75,6 +76,9 @@ class _HelpDialogState extends State<_HelpDialog> {
                 ]),
               ),
       ),
+      actions: [
+        if (feedbackEnabled) TextButton(onPressed: () => openFeedback(context), child: const GText('✉️ Στείλτε μας σχόλια')),
+      ],
     );
   }
 }
