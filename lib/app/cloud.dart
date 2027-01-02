@@ -12,7 +12,7 @@ import '../core/credentials.dart';
 import '../data/activity.dart';
 import '../data/storage.dart';
 
-/// Ανοιχτοί λογαριασμοί σε όλο το build. Αλλιώς ανοίγουν ανά συσκευή (AppState.switchFamily).
+/// Ζητάει σύνδεση από το πρώτο άνοιγμα. Αλλιώς τη διαλέγει ο χρήστης (AppState.openAccounts).
 const cloudEnabled = bool.fromEnvironment('CLOUD');
 /// Δημόσια στοιχεία: μόνα τους δεν δίνουν πρόσβαση σε τίποτα (προστατεύουν οι κανόνες της βάσης).
 const cloudUrl = String.fromEnvironment('CLOUD_URL', defaultValue: 'https://oqiglulrsqnxcdkqmuxo.supabase.co');
@@ -53,7 +53,8 @@ class Cloud extends ChangeNotifier {
   Cloud(this.storage, {String url = cloudUrl, String key = cloudKey})
       : _url = url, _key = key, _db = SupabaseClient(url, key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit)) {
     _sub = _db.auth.onAuthStateChange.listen((s) {
-      if (s.session != null) { storage.setCfg(_cfgKey, remember ? jsonEncode(s.session!.toJson()) : null); }
+      // όσο λείπει το δεύτερο βήμα η σύνδεση δεν γράφεται: αλλιώς το επόμενο άνοιγμα θα το προσπερνούσε
+      if (s.session != null) { storage.setCfg(_cfgKey, remember && !needsCode ? jsonEncode(s.session!.toJson()) : null); }
       if (s.event == AuthChangeEvent.signedOut) { storage.setCfg(_cfgKey, null); username = null; _clear(); }
       notifyListeners();
     }, onError: (Object _) {/* χωρίς ίντερνετ: ξαναδοκιμάζει μόνο του */});
@@ -78,11 +79,22 @@ class Cloud extends ChangeNotifier {
 
   String? get userId => _db.auth.currentUser?.id;
   String? get email => _db.auth.currentUser?.email;
-  bool get signedIn => _db.auth.currentSession != null;
+  bool get signedIn => _db.auth.currentSession != null && !needsCode;
+  /// Μπήκε ο κωδικός πρόσβασης και λείπει ο 6ψήφιος από το κινητό (δεύτερο βήμα)
+  bool get needsCode => _lacksCode(_db) || _lacksCode(_byCode);
+  static bool _lacksCode(SupabaseClient? c) {
+    if (c == null || c.auth.currentSession == null) return false;
+    final l = c.auth.mfa.getAuthenticatorAssuranceLevel();
+    return l.nextLevel == AuthenticatorAssuranceLevels.aal2 && l.currentLevel != AuthenticatorAssuranceLevels.aal2;
+  }
+  /// Έχει ανοίξει το δεύτερο βήμα
+  bool get secondStep => _factors(_db).any((f) => f.status == FactorStatus.verified);
+  static List<Factor> _factors(SupabaseClient c) => c.auth.currentUser?.factors ?? const [];
   /// Έχει γίνει σύνδεση, αλλά χωρίς ίντερνετ μπορεί να μην έχει ανανεωθεί ακόμα
   bool get hasSession => signedIn || storage.cfg(_cfgKey) is String;
   /// Ο λογαριασμός που θυμάται η συσκευή, και χωρίς ίντερνετ
   String? get sessionUser {
+    if (_lacksCode(_db)) return null;
     if (userId case final u?) return u;
     try { return ((jsonDecode(storage.cfg(_cfgKey) as String) as Map)['user'] as Map)['id'] as String?; } catch (_) { return null; }
   }
@@ -134,7 +146,7 @@ class Cloud extends ChangeNotifier {
       });
 
   SupabaseClient? _byCode;
-  void _dropCode() { _byCode?.dispose(); _byCode = null; }
+  void _dropCode() { _byCode?.dispose(); _byCode = null; _afterCode = null; }
 
   /// Στέλνει εξαψήφιο κωδικό. Δεν λέει αν υπάρχει λογαριασμός με αυτό το email. [signUp]: για νέο λογαριασμό, αλλιώς για νέο κωδικό πρόσβασης.
   Future<String?> sendCode(String email, {required bool signUp}) => _try(() async {
@@ -150,24 +162,75 @@ class Cloud extends ChangeNotifier {
   Future<String?> useCode(String email, String code, String password, {required bool signUp}) => _try(() async {
         var c = _byCode;
         if (c == null) {
-          c = SupabaseClient(_url, _key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit, autoRefreshToken: false));
+          c = _separate();
           try {
             await c.auth.verifyOTP(email: email.trim(), token: code.trim(), type: signUp ? OtpType.signup : OtpType.recovery);
           } catch (_) { await c.dispose(); rethrow; }
           _byCode = c;
         }
-        try { await c.auth.updateUser(UserAttributes(password: password)); } on AuthException catch (e) { if (e.code != 'same_password') rethrow; }
-        await c.auth.signOut(scope: SignOutScope.others); // οι άλλες συσκευές ζητούν πια τον νέο κωδικό
-        await _db.auth.signInWithPassword(email: email.trim(), password: password);
-        try { await c.auth.signOut(scope: SignOutScope.local); } catch (_) {/* λήγει μόνη της */}
-        _dropCode();
+        _afterCode = (c) => _finishCode(c, password);
+        return _lacksCode(c) ? null : await _afterCode!(c);
+      });
+
+  /// Τι συνεχίζει μόλις μπει και ο 6ψήφιος από το κινητό, στη χωριστή σύνδεση
+  Future<String?> Function(SupabaseClient c)? _afterCode;
+
+  Future<String?> _finishCode(SupabaseClient c, String password) async {
+    try { await c.auth.updateUser(UserAttributes(password: password)); } on AuthException catch (e) { if (e.code != 'same_password') rethrow; }
+    await c.auth.signOut(scope: SignOutScope.others); // οι άλλες συσκευές ζητούν πια τον νέο κωδικό
+    await _take(c);
+    _dropCode();
+    await load();
+    return null;
+  }
+
+  /// Η σύνδεση της εφαρμογής συνεχίζει από τη χωριστή [c]
+  Future<void> _take(SupabaseClient c) async {
+    final s = c.auth.currentSession!;
+    await _db.auth.setSession(s.refreshToken!, accessToken: s.accessToken);
+  }
+
+  /// Δεύτερο βήμα της σύνδεσης: ο 6ψήφιος από την εφαρμογή κωδικών του κινητού
+  Future<String?> enterCode(String code) => _try(() async {
+        final c = _byCode;
+        if (c != null) { if (_lacksCode(c)) await _verify(c, code); return _afterCode!(c); }
+        await _verify(_db, code);
         await load();
+        return null;
+      });
+
+  static Future<void> _verify(SupabaseClient c, String code) => code.trim().isEmpty ? throw const AuthException('', code: 'second_step_needed') : c.auth.mfa.challengeAndVerify(factorId: _factors(c).firstWhere((f) => f.status == FactorStatus.verified).id, code: code.trim());
+
+  // ---------- δεύτερο βήμα ----------
+  /// Ξεκινάει το άνοιγμά του: [key] το κλειδί για το χέρι, [uri] το ίδιο για το QR. Ισχύει μόνο αφού μπει ο πρώτος κωδικός.
+  Future<({String? id, String key, String uri, String? error})> startSecondStep() async {
+    String? id;
+    var key = '', uri = '';
+    final err = await _try(() async {
+      for (final f in _factors(_db)) { if (f.status != FactorStatus.verified) await _db.auth.mfa.unenroll(f.id); } // όσα έμειναν στη μέση
+      final r = await _db.auth.mfa.enroll(issuer: 'NIKOnomy');
+      id = r.id;
+      key = r.totp!.secret;
+      uri = r.totp!.uri;
+      await _db.auth.refreshSession(); // για να ξέρουμε και το μισό, αν το αφήσει εδώ
+      return null;
+    });
+    return (id: id, key: key, uri: uri, error: err);
+  }
+
+  Future<String?> finishSecondStep(String id, String code) => _try(() async { await _db.auth.mfa.challengeAndVerify(factorId: id, code: code.trim()); return null; });
+
+  Future<String?> stopSecondStep(String password, String code) => _try(() async {
+        if (!await _checkPassword(password, code)) return 'Ο κωδικός δεν είναι σωστός.';
+        for (final f in _factors(_db)) { await _db.auth.mfa.unenroll(f.id); }
+        await _db.auth.refreshSession();
         return null;
       });
 
   /// Με email κατευθείαν. Με username μέσα από τη συνάρτηση login: ποιο email έχει δεν το μαθαίνει κανείς χωρίς τον κωδικό.
   Future<String?> signIn(String emailOrUsername, String password) => _try(() async {
         final who = emailOrUsername.trim();
+        _dropCode();
         if (who.contains('@')) {
           try {
             await _db.auth.signInWithPassword(email: who, password: password);
@@ -182,49 +245,68 @@ class Cloud extends ChangeNotifier {
           final r = (await _db.functions.invoke('login', body: {'username': who.toLowerCase(), 'password': password})).data as Map;
           await _db.auth.setSession('${r['refresh_token']}', accessToken: '${r['access_token']}');
         }
-        await load();
+        if (!needsCode) await load();
         return null;
       });
 
   Future<String?> setUsername(String name) => _try(() async { username = '${await _db.rpc<dynamic>('set_username', params: {'p_name': name})}'; return null; });
 
-  Future<bool> _checkPassword(String password) async {
+  /// Ξαναμπαίνει με τον κωδικό πρόσβασης, και με τον 6ψήφιο όπου υπάρχει δεύτερο βήμα. Σε χωριστή σύνδεση:
+  /// με λάθος κωδικό η εφαρμογή μένει όπως ήταν.
+  Future<bool> _checkPassword(String password, String code) async {
+    final c = _separate();
     try {
-      await _db.auth.signInWithPassword(email: email!, password: password);
+      await c.auth.signInWithPassword(email: email!, password: password);
+      if (_lacksCode(c)) await _verify(c, code);
+      await _take(c);
       return true;
     } on AuthException catch (e) {
       if (e.code == 'invalid_credentials') return false;
       rethrow;
+    } finally {
+      await c.dispose();
     }
   }
+  SupabaseClient _separate() => SupabaseClient(_url, _key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit, autoRefreshToken: false));
 
   /// Ζητάει πρώτα τον τωρινό: ένα ξεκλείδωτο κινητό δεν φτάνει για να αλλάξει ο κωδικός. Οι άλλες συσκευές αποσυνδέονται.
-  Future<String?> changePassword(String now, String next) => _try(() async {
-        if (!await _checkPassword(now)) return 'Ο τωρινός κωδικός δεν είναι σωστός.';
+  /// [code]: ο 6ψήφιος από το κινητό, όπου υπάρχει δεύτερο βήμα.
+  Future<String?> changePassword(String now, String next, {String code = ''}) => _try(() async {
+        if (!await _checkPassword(now, code)) return 'Ο τωρινός κωδικός δεν είναι σωστός.';
         await _db.auth.updateUser(UserAttributes(password: next));
         await _db.auth.signOut(scope: SignOutScope.others);
         return null;
       });
 
   /// Διαγράφει τον λογαριασμό από τη βάση. Δεν αναιρείται. Η αποσύνδεση γίνεται μετά, από το AppState.deleteAccount.
-  Future<String?> deleteAccount(String password) => _try(() async {
-        if (!await _checkPassword(password)) return 'Ο κωδικός δεν είναι σωστός.';
+  Future<String?> deleteAccount(String password, {String code = ''}) => _try(() async {
+        if (!await _checkPassword(password, code)) return 'Ο κωδικός δεν είναι σωστός.';
         await _db.rpc<dynamic>('delete_account');
         return null;
       });
 
   /// Μόνο ο admin: σβήνει από τη βάση την ομάδα και ό,τι έχει ανέβει. Δεν αναιρείται. Οι συσκευές κρατούν όσα έχουν.
-  Future<String?> deleteFamily(String password) => _try(() async {
-        if (!await _checkPassword(password)) return 'Ο κωδικός δεν είναι σωστός.';
+  Future<String?> deleteFamily(String password, {String code = ''}) => _try(() async {
+        if (!await _checkPassword(password, code)) return 'Ο κωδικός δεν είναι σωστός.';
         await _db.rpc<dynamic>('delete_household');
         await load();
         return null;
       });
 
-  Future<String?> signOut() => _try(() async { await _db.auth.signOut(scope: SignOutScope.local); return null; });
+  Future<String?> signOut() => _try(() async { _dropCode(); await _db.auth.signOut(scope: SignOutScope.local); return null; });
 
   // ---------- ομάδα ----------
   Future<void> load() async {
+    try { await _load(); } on PostgrestException catch (e) {
+      // το δεύτερο βήμα άνοιξε από άλλη συσκευή και η Supabase έκλεισε αυτή τη σύνδεση: η ανανέωση το φέρνει εδώ,
+      // και η εφαρμογή ζητάει σύνδεση από την αρχή
+      if (_lacksStep(e)) { try { await _db.auth.refreshSession(); } catch (x) { debugPrint('cloud: $x'); } }
+      rethrow;
+    }
+  }
+  /// Σε ερώτηση μιας γραμμής η βιβλιοθήκη δίνει όλη την απάντηση ως κείμενο, όχι σκέτο το μήνυμα
+  static bool _lacksStep(PostgrestException e) => e.message.contains('second_step_needed');
+  Future<void> _load() async {
     if (username == null && signedIn) username = (await _db.from('profiles').select('username').maybeSingle())?['username'] as String?;
     final h = await _db.from('households').select('id, name').maybeSingle();
     if (h == null) { _clear(); loaded = true; return; }
@@ -352,10 +434,12 @@ String cloudError(Object e) {
       _ => 'Η σύνδεση με username δεν λειτουργεί αυτή τη στιγμή. Συνδεθείτε με το email σας.',
     };
   }
-  final code = e is AuthException ? e.code : e is PostgrestException ? e.message : null;
+  final code = e is AuthException ? e.code : e is PostgrestException ? (Cloud._lacksStep(e) ? 'second_step_needed' : e.message) : null;
   return switch (code) {
     'invalid_credentials' => 'Το email ή ο κωδικός δεν είναι σωστά.',
     'email_not_confirmed' => 'Δεν έχει επιβεβαιωθεί το email. Συνδεθείτε με αυτό, για να σας στείλουμε κωδικό.',
+    'second_step_needed' || 'insufficient_aal' => 'Χρειάζεται και ο κωδικός από την εφαρμογή κωδικών του κινητού σας.',
+    'mfa_verification_failed' || 'mfa_challenge_expired' => 'Ο 6ψήφιος κωδικός δεν είναι σωστός. Γράψτε αυτόν που δείχνει τώρα η εφαρμογή κωδικών.',
     'otp_expired' => 'Ο κωδικός από το email δεν είναι σωστός ή έχει λήξει.',
     'user_already_exists' || 'email_exists' => 'Υπάρχει ήδη λογαριασμός με αυτό το email. Πατήστε «Σύνδεση».',
     'weak_password' => 'Ο κωδικός είναι πολύ εύκολος. $passwordHint',

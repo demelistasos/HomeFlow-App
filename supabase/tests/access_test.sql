@@ -361,8 +361,28 @@ reset role;
 select is((select count(*)::int from auth.users where email = 'admin@example.com'), 0);
 select set_config('request.jwt.claims', '', true);
 
+-- δεύτερο βήμα: ο έλεγχος πριν από κάθε αίτημα
+insert into auth.mfa_factors (id, user_id, factor_type, status, created_at, updated_at, secret, friendly_name) values
+  (gen_random_uuid(), '00000000-0000-0000-0000-00000000000d', 'totp', 'unverified', now(), now(), 'x', 'x');
+set local role authenticated;
+select pg_temp.be('d');
+select lives_ok($$ select private.second_step() $$, 'μισό άνοιγμα: δεν ζητάει τίποτα');
+reset role;
+update auth.mfa_factors set status = 'verified' where user_id = '00000000-0000-0000-0000-00000000000d';
+set local role authenticated;
+select throws_ok($$ select private.second_step() $$, 'second_step_needed');
+select set_config('request.jwt.claims', json_build_object('sub', '00000000-0000-0000-0000-00000000000d', 'role', 'authenticated', 'aal', 'aal2')::text, true);
+select lives_ok($$ select private.second_step() $$, 'με τον κωδικό του κινητού περνάει');
+select throws_ok($$ select * from auth.mfa_factors $$, '42501');
+select pg_temp.be('b');
+select lives_ok($$ select private.second_step() $$, 'όποιος δεν το έχει ανοίξει δεν επηρεάζεται');
+reset role;
+select set_config('request.jwt.claims', '', true);
+select ok((select 'pgrst.db_pre_request=private.second_step' = any(rolconfig) from pg_roles where rolname = 'authenticator'), 'και είναι δεμένος στο Data API');
+
 -- χωρίς σύνδεση
 set local role anon;
+select lives_ok($$ select private.second_step() $$);
 select throws_ok($$ select * from public.records $$, '42501');
 select throws_ok($$ select public.create_household('x', 'y') $$, '42501');
 select throws_ok($$ select public.push_records(gen_random_uuid(), '[]') $$, '42501');

@@ -67,6 +67,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         if (err != null) app.toast(err);
                       }, primary: f == backups.first),
                     big('✨ Ξεκινάω από την αρχή', () => setState(() => picking = true), primary: backups.isEmpty),
+                    if (app.cloud == null) big('👤 Σύνδεση ή εγγραφή', app.openAccounts),
                     big('🧪 Δοκιμή με ενδεικτικά δεδομένα', app.loadDemo),
                     big('📂 Έχω ήδη αρχείο NIKOnomy', () => _import(context)),
                     if (reset != null)

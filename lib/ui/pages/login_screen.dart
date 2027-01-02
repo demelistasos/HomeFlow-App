@@ -1,4 +1,4 @@
-// NIKOnomy · Σύνδεση: βγαίνει πριν από την εφαρμογή, όπου είναι ανοιχτοί οι λογαριασμοί (όπως στο OBOLOS)
+// NIKOnomy · Σύνδεση: βγαίνει πριν από την εφαρμογή, σε όποιον έχει λογαριασμό ή θέλει να φτιάξει
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,7 +9,6 @@ import '../../app/state.dart';
 import '../../app/updater.dart';
 import '../../core/credentials.dart';
 import '../theme.dart';
-import '../update_ui.dart';
 import '../widgets.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -20,15 +19,16 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
-/// [confirm]: περιμένει τον κωδικό της εγγραφής, [forgot]: ζητάει το email, [reset]: κωδικός από το email και νέος κωδικός πρόσβασης
-enum _Step { login, confirm, forgot, reset }
+/// [confirm]: περιμένει τον κωδικό της εγγραφής, [forgot]: ζητάει το email, [reset]: κωδικός από το email και νέος κωδικός πρόσβασης,
+/// [second]: ο κωδικός από το κινητό, σε όποιον έχει ανοίξει το δεύτερο βήμα
+enum _Step { login, confirm, forgot, reset, second }
 
 class _LoginScreenState extends State<LoginScreen> {
   final code = TextEditingController(), email = TextEditingController(), username = TextEditingController(), pass = TextEditingController(), again = TextEditingController();
   late bool remember = widget.cloud.remember;
   bool signUp = false, hide = true, busy = false;
   String? msg;
-  _Step step = _Step.login;
+  late _Step step = widget.cloud.needsCode ? _Step.second : _Step.login;
   Timer? _pause;
 
   @override
@@ -38,6 +38,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool get _emailOnly => signUp || step != _Step.login || email.text.contains('@');
 
   String? _problem() {
+    if (step == _Step.second) return code.text.length == 6 ? null : 'Γράψτε τα 6 ψηφία από το κινητό σας.';
     final who = email.text.trim();
     if (_emailOnly ? !RegExp(r'^\S+@\S+\.\S+$').hasMatch(who) : who.isEmpty) return _emailOnly ? 'Γράψτε σωστά το email σας.' : 'Γράψτε το email ή το username σας.';
     if (step == _Step.forgot) return null;
@@ -72,6 +73,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final err = await switch (step) {
       _Step.login => signUp ? cloud.signUp(email.text, username.text, pass.text) : cloud.signIn(email.text, pass.text),
       _Step.forgot => cloud.sendCode(email.text, signUp: false),
+      _Step.second => cloud.enterCode(code.text),
       _ => cloud.useCode(email.text, code.text, pass.text, signUp: step == _Step.confirm),
     };
     if (err == null && (step == _Step.forgot || cloud.waitsForEmail)) {
@@ -81,6 +83,11 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => busy = false);
       return;
     }
+    if (err == null && cloud.needsCode) {
+      if (!mounted) return;
+      setState(() { busy = false; code.clear(); step = _Step.second; });
+      return;
+    }
     await app.follow();
     // χωρίς οικογένεια ακόμα: κατευθείαν εκεί που τη φτιάχνει ή γράφει τον κωδικό πρόσκλησης
     if (err == null && app.db != null && cloud.loaded && cloud.familyId == null) app.go('settings', tab: 'family');
@@ -88,7 +95,12 @@ class _LoginScreenState extends State<LoginScreen> {
     final got = cloud.username;
     if (isNew && err == null && got != null && got != username.text.trim().toLowerCase()) app.toast('Το username που γράψατε το έχει άλλος. Πήρατε το «$got» και αλλάζει από τα «Μέλη».');
     if (!mounted) return;
-    setState(() { busy = false; msg = err; });
+    setState(() { busy = false; msg = err; if (step == _Step.second) code.clear(); }); // ο 6ψήφιος αλλάζει κάθε μισό λεπτό
+  }
+
+  Future<void> _back() async {
+    if (step == _Step.second) await widget.cloud.signOut();
+    if (mounted) _show(_Step.login);
   }
 
   Future<void> _resend() async {
@@ -135,11 +147,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         selected: {signUp},
                         onSelectionChanged: busy ? null : (s) => setState(() { signUp = s.first; msg = null; }),
                       ) else ...[
-                        Text(step == _Step.confirm ? 'Επιβεβαίωση email' : 'Νέος κωδικός', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                        Text(step == _Step.confirm ? 'Επιβεβαίωση email' : step == _Step.second ? 'Δεύτερο βήμα' : 'Νέος κωδικός', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                         const SizedBox(height: 8),
                         Text(switch (step) {
                           _Step.forgot => 'Γράψτε το email του λογαριασμού σας και θα σας στείλουμε έναν κωδικό με 6 ψηφία.',
                           _Step.confirm => 'Στείλαμε έναν κωδικό με 6 ψηφία στο ${email.text.trim()}. Κοιτάξτε και στα ανεπιθύμητα. Αν είχατε ήδη λογαριασμό με αυτό το email, δεν θα έρθει: γυρίστε στη σύνδεση και πατήστε «Ξέχασα τον κωδικό».',
+                          _Step.second => 'Ανοίξτε την εφαρμογή κωδικών στο κινητό σας και γράψτε τα 6 ψηφία που δείχνει για το NIKOnomy.',
                           _ => 'Αν υπάρχει λογαριασμός με το ${email.text.trim()}, στείλαμε εκεί έναν κωδικό με 6 ψηφία. Κοιτάξτε και στα ανεπιθύμητα.',
                         }, style: TextStyle(color: c.ink3)),
                       ],
@@ -152,10 +165,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ) else TextField(
                         controller: code, autofocus: true, keyboardType: TextInputType.number, autofillHints: const [AutofillHints.oneTimeCode],
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-                        textInputAction: step == _Step.confirm ? TextInputAction.done : TextInputAction.next,
+                        textInputAction: step == _Step.reset ? TextInputAction.next : TextInputAction.done,
                         style: const TextStyle(fontSize: 22, letterSpacing: 6, fontWeight: FontWeight.w700),
-                        decoration: const InputDecoration(labelText: 'Κωδικός από το email', prefixIcon: Icon(Icons.mark_email_read_outlined)),
-                        onSubmitted: step == _Step.confirm ? (_) => _go() : null,
+                        decoration: step == _Step.second ? const InputDecoration(labelText: 'Κωδικός από το κινητό', prefixIcon: Icon(Icons.phonelink_lock_rounded)) : const InputDecoration(labelText: 'Κωδικός από το email', prefixIcon: Icon(Icons.mark_email_read_outlined)),
+                        onSubmitted: step == _Step.reset ? null : (_) => _go(),
                       ),
                       if (signUp && step == _Step.login) ...[
                         const SizedBox(height: 12),
@@ -187,18 +200,23 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Text(busy ? 'Λίγο ακόμα…' : switch (step) {
                           _Step.login => signUp ? 'Δημιουργία λογαριασμού' : 'Είσοδος',
                           _Step.confirm => 'Επιβεβαίωση',
+                          _Step.second => 'Είσοδος',
                           _Step.forgot => 'Στείλτε μου κωδικό',
                           _Step.reset => 'Αλλαγή και είσοδος',
                         }, style: const TextStyle(fontSize: 17)),
                       ),
                       if (step == _Step.confirm || step == _Step.reset)
                         TextButton(onPressed: busy || _pause != null ? null : _resend, child: Text(_pause == null ? 'Στείλτε μου άλλον κωδικό' : 'Άλλος κωδικός: σε ένα λεπτό')),
-                      if (step != _Step.login) TextButton(onPressed: busy ? null : () => _show(_Step.login), child: const Text('Πίσω στη σύνδεση'))
+                      if (step != _Step.login) TextButton(onPressed: busy ? null : _back, child: const Text('Πίσω στη σύνδεση'))
                       else if (!signUp) TextButton(onPressed: busy ? null : () => _show(_Step.forgot), child: const Text('Ξέχασα τον κωδικό')),
                     ]),
                   ),
                 ),
-                Center(child: FamilySwitch(app: widget.app, child: Padding(padding: const EdgeInsets.all(10), child: Text('έκδοση $appVersion', style: TextStyle(color: c.ink3))))),
+                if (!widget.app.needsAccount) ...[
+                  TextButton(onPressed: busy ? null : widget.app.withoutAccount, child: const Text('Συνέχεια χωρίς λογαριασμό')),
+                  Text('Τα στοιχεία σας μένουν τότε μόνο σε αυτή τη συσκευή. Λογαριασμό φτιάχνετε και αργότερα.', textAlign: TextAlign.center, style: TextStyle(color: c.ink3, fontSize: 14)),
+                ],
+                Padding(padding: const EdgeInsets.all(10), child: Text('έκδοση $appVersion', textAlign: TextAlign.center, style: TextStyle(color: c.ink3))),
               ]),
             ),
           ),

@@ -4,6 +4,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeflow/app/cloud.dart';
 import 'package:homeflow/app/state.dart';
@@ -16,6 +17,16 @@ import 'package:homeflow/data/tx.dart';
 import 'package:homeflow/data/phase3.dart';
 import 'package:homeflow/data/phase4.dart';
 import 'package:supabase/supabase.dart';
+
+/// Ο 6ψήφιος που θα έδειχνε τώρα η εφαρμογή κωδικών (RFC 6238)
+String totp(String secret) {
+  final bits = secret.split('').map((c) => 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(c).toRadixString(2).padLeft(5, '0')).join();
+  final key = [for (var i = 0; i + 8 <= bits.length; i += 8) int.parse(bits.substring(i, i + 8), radix: 2)];
+  final t = DateTime.now().millisecondsSinceEpoch ~/ 30000;
+  final h = Hmac(sha1, key).convert([0, 0, 0, 0, for (var i = 24; i >= 0; i -= 8) t >> i & 255]).bytes, o = h.last & 15;
+  return '${((h[o] & 127) << 24 | h[o + 1] << 16 | h[o + 2] << 8 | h[o + 3]) % 1000000}'.padLeft(6, '0');
+}
+String wrong(String code) => code == '000000' ? '000001' : '000000';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -78,6 +89,71 @@ void main() {
     expect(await other.useCode(late, await mail(late, after: 1), 'Dokimi-12345', signUp: true), isNull);
     expect(other.signedIn, isTrue);
     for (final x in [other, c, d]) { x.dispose(); }
+  });
+
+  test('δεύτερο βήμα στη σύνδεση', skip: key == null ? 'χρειάζεται supabase start' : false, () async {
+    final to = 'second$run@example.com', sa = store(), sb = store(), a = open(sa), b = open(sb);
+    expect(await register(a, to, 'second.$run', 'Dokimi-12345'), isNull);
+    expect(await a.createFamily('Δοκιμή', 'Ένας'), isNull);
+    expect(await b.signIn(to, 'Dokimi-12345'), isNull);
+    expect((a.secondStep, b.needsCode), (false, false));
+    // ένα άνοιγμα που έμεινε στη μέση δεν ζητάει τίποτα και δεν εμποδίζει το επόμενο
+    expect((await a.startSecondStep()).error, isNull);
+    expect(a.secondStep, isFalse);
+    await a.load();
+    final s = await a.startSecondStep();
+    expect((s.error, s.uri.startsWith('otpauth://totp/NIKOnomy')), (null, true));
+    expect(await a.finishSecondStep(s.id!, wrong(totp(s.key))), contains('6ψήφιος'));
+    expect(a.secondStep, isFalse);
+    expect(await a.finishSecondStep(s.id!, totp(s.key)), isNull);
+    expect((a.secondStep, a.needsCode, a.signedIn), (true, false, true));
+    await a.load();
+    // η άλλη συσκευή, που ήταν ήδη μέσα μόνο με τον κωδικό πρόσβασης: βγαίνει
+    await expectLater(b.load(), throwsA(predicate((e) => cloudError(e!).contains('κωδικός από την εφαρμογή'))));
+    await Future<void>.delayed(Duration.zero);
+    expect((b.signedIn, b.hasSession, sb.cfg('cloudSession')), (false, false, null));
+    expect(await b.signIn(to, 'Dokimi-12345'), isNull);
+    expect((b.needsCode, b.signedIn), (true, false));
+    expect(await b.enterCode(wrong(totp(s.key))), contains('6ψήφιος'));
+    expect(await b.enterCode(totp(s.key)), isNull);
+    expect((b.needsCode, b.signedIn), (false, true));
+    await a.load(); // η πρώτη μένει μέσα
+    // σύνδεση από την αρχή, με email και με username: μόνο ο κωδικός πρόσβασης δεν φτάνει
+    for (final who in [to, 'second.$run']) {
+      final sc = store(), c = open(sc);
+      expect(await c.signIn(who, 'Dokimi-12345'), isNull);
+      expect((c.needsCode, c.signedIn, c.sessionUser, c.familyId, sc.cfg('cloudSession')), (true, false, null, null, null));
+      await expectLater(c.load(), throwsA(anything));
+      expect(await c.enterCode(totp(s.key)), isNull);
+      expect((c.signedIn, c.familyName, sc.cfg('cloudSession') != null), (true, 'Δοκιμή', true));
+      c.dispose();
+    }
+    // «ξέχασα τον κωδικό»: το email μόνο του δεν φτάνει
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    final d = open(store());
+    expect(await d.sendCode(to, signUp: false), isNull);
+    expect(await d.useCode(to, await mail(to, after: 1), 'Neos-1234567', signUp: false), isNull);
+    expect((d.needsCode, d.signedIn), (true, false));
+    final old = open(store());
+    expect(await old.signIn(to, 'Dokimi-12345'), isNull); // δεν άλλαξε ακόμα
+    expect(await d.enterCode(totp(s.key)), isNull);
+    expect((d.needsCode, d.signedIn, d.familyName), (false, true, 'Δοκιμή'));
+    expect(await old.signIn(to, 'Dokimi-12345'), contains('δεν είναι σωστά'));
+    // αλλαγή κωδικού, κλείσιμο και διαγραφές: με τον κωδικό πρόσβασης και τον 6ψήφιο
+    expect(await d.changePassword('Neos-1234567', 'Allos-1234567'), contains('Χρειάζεται και ο κωδικός'));
+    expect(d.signedIn, isTrue);
+    expect(await d.changePassword('Neos-1234567', 'Allos-1234567', code: totp(s.key)), isNull);
+    expect(await d.deleteFamily('Allos-1234567', code: wrong(totp(s.key))), contains('6ψήφιος'));
+    expect(await d.deleteFamily('Allos-1234567', code: totp(s.key)), isNull);
+    expect(await d.stopSecondStep('lathos-kodikos', totp(s.key)), contains('δεν είναι σωστός'));
+    expect(d.secondStep, isTrue);
+    expect(await d.stopSecondStep('Allos-1234567', totp(s.key)), isNull);
+    expect((d.secondStep, d.signedIn), (false, true));
+    await d.load();
+    expect(await old.signIn(to, 'Allos-1234567'), isNull);
+    expect((old.needsCode, old.signedIn), (false, true));
+    expect(await d.deleteAccount('Allos-1234567'), isNull);
+    for (final x in [a, b, d, old]) { x.dispose(); }
   });
 
   test('από τον λογαριασμό ως την αποχώρηση, με δύο συσκευές', skip: key == null ? 'χρειάζεται supabase start' : false, () async {
