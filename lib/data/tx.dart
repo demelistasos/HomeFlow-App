@@ -5,6 +5,7 @@ import 'currency.dart';
 import 'db.dart';
 import 'help.dart';
 import 'model.dart';
+import 'phase4.dart' show stableSorted;
 
 const accKindsPay = ['current', 'cash', 'deposit', 'other'];
 
@@ -138,6 +139,7 @@ const searchCommands = <(String, String, String, SearchGo, String)>[
   ('🛡️', 'Ασφάλειες και τέλη κυκλοφορίας', 'ασφαλεια τελη κυκλοφοριασ', SearchGo('page', {'page': 'recurring', 'tab': 'pol'}), ''),
   ('📅', 'Έτος', 'χρονια ετοσ πινακασ excel', SearchGo('page', {'page': 'year'}), ''),
   ('📈', 'Ιστορικό χρόνων', 'παλια χρονια', SearchGo('page', {'page': 'history'}), ''),
+  ('👥', 'Μέλη', 'προσωπα ονοματα ομαδα οικογενεια μελη λογαριασμοσ προσκληση', SearchGo('page', {'page': 'settings', 'tab': 'family'}), ''),
   ('👥', 'Δραστηριότητα', 'ιστορικο οικογενεια μελη ποιοσ ειδοποιησεισ αλλαγεσ', SearchGo('page', {'page': 'activity'}), ''),
   ('⚙️', 'Ρυθμίσεις', 'ρυθμισεισ', SearchGo('page', {'page': 'settings', 'tab': 'general'}), 'Ctrl+0'),
   ('🌙', 'Σκούρα / φωτεινή εμφάνιση', 'dark mode σκουρο θεμα εμφανιση', SearchGo('page', {'page': 'settings', 'tab': 'general'}), ''),
@@ -149,6 +151,7 @@ const searchCommands = <(String, String, String, SearchGo, String)>[
   ('📊', 'Συγκεντρωτικό Excel', 'εκτυπωση excel αρχειο', SearchGo('excel'), 'Ctrl+P'),
   ('📄', 'PDF μήνα (σύνοψη για αρχείο ή λογιστή)', 'εκτυπωση pdf συνοψη μηνα λογιστησ', SearchGo('pdf'), ''),
   ('⬇', 'Κινήσεις από PDF τράπεζας', 'τραπεζα pdf εισαγωγη κινηση λογαριασμου αυτοματα', SearchGo('bank'), ''),
+  ('⬇', 'Έσοδα και έξοδα από δικό σας Excel', 'excel xls εισαγωγη αρχειο περασμα', SearchGo('excel-in'), ''),
   ('❓', 'Βοήθεια', 'βοηθεια οδηγιεσ πωσ', SearchGo('help'), 'F1'),
 ];
 const _quick = ['Νέο έξοδο', 'Νέο έσοδο', 'Υπενθυμίσεις', 'Ημερολόγιο πληρωμών', 'Ενοίκια', 'Συγκεντρωτικό Excel', 'Βοήθεια'];
@@ -167,22 +170,27 @@ extension TxLogic on Db {
 
   List<J> payAccounts() => accounts.where((a) => a['archived'] != true && a['currency'] == 'EUR' && accKindsPay.contains(a['kind'])).toList();
 
+  /// Πόσες φορές χρησιμοποιήθηκε κάθε λογαριασμός τον τελευταίο χρόνο
   Map<String, int> accUsage() {
+    final since = shiftDay(todayStr(), -365);
     final u = <String, int>{};
-    for (final t in transactions) { if (truthy(t['accountId'])) u[strOf(t['accountId'])] = (u[strOf(t['accountId'])] ?? 0) + 1; }
+    for (final t in transactions) {
+      if (truthy(t['accountId']) && !lt(strOf(t['date']), since)) u[strOf(t['accountId'])] = (u[strOf(t['accountId'])] ?? 0) + 1;
+    }
     return u;
   }
 
-  /// Οι λογαριασμοί που φαίνονται πρώτοι στη φόρμα: τα μετρητά και οι 5 πιο συχνοί
-  List<J> topAccounts(String? sel) {
-    final all = payAccounts();
-    final u = accUsage();
-    final cash = all.where((a) => a['kind'] == 'cash').toList();
-    final sorted = [...all]..sort((x, y) {
-        final d = (u[y['id']] ?? 0) - (u[x['id']] ?? 0);
-        return d != 0 ? d : numOf(x['order']).compareTo(numOf(y['order']));
-      });
-    final top = [...cash.take(1), ...sorted.where((a) => (u[a['id']] ?? 0) > 0 && (cash.isEmpty || a != cash.first)).take(5)];
+  /// Οι λογαριασμοί που φαίνονται αμέσως στη φόρμα. Ως [max]: όλοι, με τη σειρά του χρήστη.
+  /// Περισσότεροι: τα μετρητά και οι πιο συχνοί του τελευταίου χρόνου. Τα μετρητά πάντα πρώτα, και ο επιλεγμένος πάντα μέσα.
+  List<J> topAccounts(String? sel, [int max = 6]) {
+    final all = stableSorted(payAccounts(), (x, y) => numOf(x['order']).compareTo(numOf(y['order'])));
+    final cash = all.where((a) => a['kind'] == 'cash').take(1).toList();
+    var rest = all.where((a) => !cash.contains(a)).toList();
+    if (all.length > max) {
+      final u = accUsage();
+      rest = stableSorted(rest, (x, y) => (u[y['id']] ?? 0) - (u[x['id']] ?? 0)).take(max - cash.length).toList();
+    }
+    final top = [...cash, ...rest];
     final cur = accById(sel);
     if (cur != null && !top.contains(cur)) top.add(cur);
     return top;
@@ -459,11 +467,11 @@ extension TxLogic on Db {
   }
 
   // ======================= Κινήσεις: φίλτρα =======================
-  List<int> yearsWithTx() => ({for (final t in transactions) yOf(t)}.toList()..sort());
+  List<int> yearsWithTx() => ({for (final t in countedTx) yOf(t)}.toList()..sort());
 
   List<J> filteredList(ListFilter f) {
     final qt = normS(f.q.trim()).split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
-    final out = transactions.where((t) {
+    final out = countedTx.where((t) {
       if (f.year != 0 && yOf(t) != f.year) return false;
       if (f.month != 0 && mOf(t) != f.month) return false;
       if (f.type != 'all' && t['type'] != f.type) return false;

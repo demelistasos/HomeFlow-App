@@ -75,6 +75,8 @@ ActivityText? describe(Activity a, Db db) {
       for (final k in {...b.keys, ...n.keys}) if ('${b[k]}' != '${n[k]}' && (_fields.containsKey(k) || k == 'amount' || k == 'rentAmount' || k == 'date' || k == 'due' || k == 'planned')) k,
   ];
   if (a.kind == 'edit' && changed.isEmpty) return null;
+  // διορθώθηκε το όνομα ενός μέλους: άλλαξε σε όλες του τις κινήσεις, δεν το λέμε για την καθεμία
+  if (changed.length == 1 && changed.single == 'person' && (db.settings['personWas'] as Map?)?[b!['person']] == n!['person']) return null;
 
   final (icon, noun) = tx
       ? (strOf(db.catById(strOf(d['categoryId']))?['icon']).isEmpty ? '🧾' : db.catIcon(strOf(d['categoryId'])), d['type'] == 'income' ? 'έσοδο' : 'έξοδο')

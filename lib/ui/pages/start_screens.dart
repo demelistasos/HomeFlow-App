@@ -25,7 +25,7 @@ class WelcomeScreen extends StatefulWidget {
 
 class _WelcomeScreenState extends State<WelcomeScreen> {
   AppState get app => widget.app;
-  /// «Νέο αρχείο»: πρώτα διαλέγει ενότητες
+  /// «Ξεκινάω από την αρχή»: πρώτα διαλέγει ενότητες
   bool picking = false;
 
   @override
@@ -66,12 +66,10 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         final err = await app.restoreFrom(f);
                         if (err != null) app.toast(err);
                       }, primary: f == backups.first),
-                    if (reset != null) big('✨ Νέο αρχείο', () => setState(() => picking = true), primary: true),
-                    big('📂 Άνοιγμα αρχείου NIKOnomy', () => _import(context), primary: backups.isEmpty && reset == null),
+                    big('✨ Ξεκινάω από την αρχή', () => setState(() => picking = true), primary: backups.isEmpty),
                     big('🧪 Δοκιμή με ενδεικτικά δεδομένα', app.loadDemo),
-                    if (reset == null)
-                      big('✨ Νέο αρχείο', () => setState(() => picking = true))
-                    else
+                    big('📂 Έχω ήδη αρχείο NIKOnomy', () => _import(context)),
+                    if (reset != null)
                       big('🛟 Επιστροφή σε όσα είχατε (${reset.label})', () async {
                         final err = await app.restoreFrom(reset.file);
                         if (err != null) app.toast(err);
@@ -79,8 +77,8 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     const SizedBox(height: 6),
                     Text(
                       isDesktop
-                          ? 'Το αρχείο που θα ανοίξετε αντιγράφεται στον φάκελο «$desktopDefaultFolder» στα Έγγραφα. Το αρχικό αρχείο, και το παλιό HomeFlow, δεν αλλάζουν.'
-                          : 'Το αρχείο που θα ανοίξετε αντιγράφεται μέσα στην εφαρμογή. Το αρχικό αρχείο δεν αλλάζει.',
+                          ? 'Τα στοιχεία σας αποθηκεύονται σε αυτόν τον υπολογιστή, στον φάκελο «${p.basename(app.storage.dataDir)}».'
+                          : 'Τα στοιχεία σας μένουν μόνο σε αυτή τη συσκευή.',
                       style: TextStyle(color: c.ink3, fontSize: 14),
                     ),
                     if (app.storage.syncedBy case final cloud?) ...[const SizedBox(height: 6), Text(syncedText(cloud), style: TextStyle(color: c.ink3, fontSize: 14))],

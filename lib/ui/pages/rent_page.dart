@@ -24,7 +24,9 @@ class RentPage extends StatelessWidget {
     if (t0 != null) return TenantView(app: app, t: t0);
     final c = context.hf;
     final s = curYM();
-    final head = pageHead(context, const Text('Ενοίκια'), [
+    // μέλος που βλέπει μόνο όσα ενοίκια του άνοιξε ο admin: χωρίς δήλωση, ΔΕΗ και νέους ενοικιαστές
+    final watch = db.tenants.isNotEmpty && db.tenants.every(db.isLocked);
+    final head = pageHead(context, const Text('Ενοίκια'), watch ? const [] : [
       smallBtn(context, '+ Νέος ενοικιαστής', () => openTenantForm(context, app), primary: true),
       smallBtn(context, '📊 Excel', () => exportSummary(app)),
     ]);
@@ -50,8 +52,8 @@ class RentPage extends StatelessWidget {
       TabItem('unpaid', 'Εκκρεμή ενοίκια μήνα', icon: '⏳', count: unpaid.length, alert: unpaid.isNotEmpty),
       TabItem('owing', 'Με οφειλή', icon: '💶', count: owing.length, alert: owing.isNotEmpty),
       if (gone.isNotEmpty) TabItem('gone', 'Πρώην ενοικιαστές', icon: '🚪', count: gone.length),
-      const TabItem('decl', 'Για τη δήλωση', icon: '🧾'),
-      TabItem('power', db.powers.length > 1 ? 'Επιμερισμοί ΔΕΗ' : (db.powers.isNotEmpty ? strOf(db.powers.first['name']) : 'ΔΕΗ'), icon: '⚡', count: pc, alert: pc > 0),
+      if (!watch) const TabItem('decl', 'Για τη δήλωση', icon: '🧾'),
+      if (!watch) TabItem('power', db.powers.length > 1 ? 'Επιμερισμοί ΔΕΗ' : (db.powers.isNotEmpty ? strOf(db.powers.first['name']) : 'ΔΕΗ'), icon: '⚡', count: pc, alert: pc > 0),
     ];
     final tab = items.any((i) => i.k == app.tabs['rent']) ? app.tabs['rent']! : 'all';
     final list = switch (tab) { 'unpaid' => unpaid, 'owing' => owing, 'gone' => gone, _ => active };
@@ -73,6 +75,7 @@ class RentPage extends StatelessWidget {
         StatCard(label: 'Εισπράχθηκαν', value: eur(sum.got), color: c.inc, sub: sum.gotExtra > 0.005 ? 'ενοίκιο ${eur(sum.got - sum.gotExtra)} + ${eur(sum.gotExtra)} για παλιές οφειλές' : 'εντός του μήνα'),
         StatCard(label: 'Συνολικές οφειλές', value: eur(sum.owed), color: c.exp, sub: 'μαζί με τις παλιές'),
       ]),
+      if (watch) _MonthStory(app: app, sum: sum),
       HfTabs(items: items, current: tab, onSelect: (k) => app.setTab('rent', k)),
       if (tab == 'decl')
         _DeclPanel(app: app)
@@ -122,7 +125,7 @@ class RentPage extends StatelessWidget {
         Wrap(spacing: 8, runSpacing: 8, children: [
           if (!(leftGone && led.balance <= 0.005)) smallBtn(context, '💶 Πληρωμή', () => payTenant(app, t), primary: true, color: c.inc),
           smallBtn(context, '📒 Καρτέλα', () => app.openTenant(strOf(t['id']))),
-          leftGone ? smallBtn(context, '↩ Ακύρωση αποχώρησης', () => unleaveTenant(context, app, t)) : smallBtn(context, '🚪 Αποχώρηση', () => openLeave(context, app, t)),
+          if (!db.isLocked(t)) leftGone ? smallBtn(context, '↩ Ακύρωση αποχώρησης', () => unleaveTenant(context, app, t)) : smallBtn(context, '🚪 Αποχώρηση', () => openLeave(context, app, t)),
         ]),
       ]),
     );
@@ -130,6 +133,31 @@ class RentPage extends StatelessWidget {
 }
 
 String jsNumS(num n) => n == n.roundToDouble() ? n.toInt().toString() : '$n';
+
+/// Για το μέλος που παρακολουθεί ενοίκια: ο μήνας με απλά λόγια
+class _MonthStory extends StatelessWidget {
+  const _MonthStory({required this.app, required this.sum});
+  final AppState app;
+  final ({double expect, double got, double gotExtra, double owed}) sum;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf, m = monthsGen[now.month - 1];
+    final rent = round2(sum.got - sum.gotExtra), left = round2(sum.expect - rent);
+    final old = round2(sum.owed - (left > 0 ? left : 0));
+    return Panel(
+      color: c.brandSoft,
+      padding: const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        BoldText(sum.expect == 0 ? 'Αυτόν τον μήνα δεν περιμένουμε ενοίκιο.'
+            : left > 0.005 ? 'Τα ενοίκια $m: περιμένουμε <b>${eur(sum.expect)}</b>, ήρθαν <b>${eur(rent)}</b>, άρα λείπουν <b>${eur(left)}</b>.'
+            : 'Τα ενοίκια $m, <b>${eur(sum.expect)}</b>, πληρώθηκαν όλα ✓'),
+        if (old > 0.005) Padding(padding: const EdgeInsets.only(top: 6), child: BoldText('Μένουν και <b>${eur(old)}</b> από προηγούμενους μήνες. Η «οφειλή» είναι όσα έπρεπε να έχουν πληρωθεί και δεν πληρώθηκαν.')),
+        const SizedBox(height: 6),
+        Text('Μόλις πληρώσει κάποιος, πατήστε «Πληρωμή» και γράψτε πόσα και πότε. Δεν μετράει στα δικά σας έσοδα.', style: TextStyle(color: c.ink2)),
+      ]),
+    );
+  }
+}
 
 class TenantView extends StatelessWidget {
   const TenantView({super.key, required this.app, required this.t});
@@ -153,8 +181,8 @@ class TenantView extends StatelessWidget {
         Flexible(child: NameText('🏠 ${t['name']}', style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800))),
       ]), [
         smallBtn(context, '💶 Πληρωμή', () => payTenant(app, t), primary: true, color: c.inc),
-        smallBtn(context, '✎ Στοιχεία', () => openTenantForm(context, app, t)),
-        gone ? smallBtn(context, '↩ Ακύρωση αποχώρησης', () => unleaveTenant(context, app, t)) : smallBtn(context, '🚪 Αποχώρηση', () => openLeave(context, app, t)),
+        if (!db.isLocked(t)) smallBtn(context, '✎ Στοιχεία', () => openTenantForm(context, app, t)),
+        if (!db.isLocked(t)) gone ? smallBtn(context, '↩ Ακύρωση αποχώρησης', () => unleaveTenant(context, app, t)) : smallBtn(context, '🚪 Αποχώρηση', () => openLeave(context, app, t)),
       ]),
       Wrap(spacing: 12, children: [
         StatCard(label: 'Τρέχουσα κατάσταση', valueWidget: balanceText(context, led.balance, size: 22)),
@@ -169,7 +197,7 @@ class TenantView extends StatelessWidget {
         Panel(
           color: c.brandSoft,
           padding: const EdgeInsets.all(14),
-          child: BoldText('<b>${now.year}:</b> ενοίκια συμβολαίου ${eur(ys.contract)} · πληρωμές ενοικίου <b>${eur(ys.rent)}</b>${ys.extra != 0 ? ' · και <b>${eur(ys.extra)}</b> για παλιές οφειλές' : ''}. Για τον λογιστή ισχύουν τα ενοίκια του συμβολαίου (Ενοίκια › Για τη δήλωση).'),
+          child: BoldText('<b>${now.year}:</b> ενοίκια συμβολαίου ${eur(ys.contract)} · πληρωμές ενοικίου <b>${eur(ys.rent)}</b>${ys.extra != 0 ? ' · και <b>${eur(ys.extra)}</b> για παλιές οφειλές' : ''}.${db.isLocked(t) ? '' : ' Για τον λογιστή ισχύουν τα ενοίκια του συμβολαίου (Ενοίκια › Για τη δήλωση).'}'),
         ),
       if (truthy(t['note'])) Panel(color: c.warnSoft, padding: const EdgeInsets.all(14), child: Text(strOf(t['note']))),
       Panel(
@@ -206,7 +234,7 @@ class TenantView extends StatelessWidget {
         ),
       ),
       if (led.later.isNotEmpty) Text('Υπάρχουν και ${led.later.length} πληρωμές με μελλοντική ημερομηνία, που έχουν αφαιρεθεί ήδη από την οφειλή.', style: TextStyle(color: c.ink3)),
-      Panel(title: '📎 Έγγραφα · μισθωτήριο, αποδείξεις κ.λπ.', child: AttBlock.of(app, t)),
+      if (!db.isLocked(t)) Panel(title: '📎 Έγγραφα · μισθωτήριο, αποδείξεις κ.λπ.', child: AttBlock.of(app, t)),
     ]);
   }
 }

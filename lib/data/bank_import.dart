@@ -101,6 +101,17 @@ Iterable<(RegExp, String, _Concept, bool)> _shopsOf(BankRow r) {
   return _shops.where((x) => x.$3.type == r.type && !(r.kind == BankKind.person && x.$3 == _market) && x.$1.hasMatch(s));
 }
 
+/// Η κατηγορία της εφαρμογής για ένα γνωστό κατάστημα μέσα σε ελεύθερο κείμενο, ή κενό
+String shopCategory(Db db, String text, String type) {
+  final s = normS(text);
+  for (final (re, _, c, _) in _shops) {
+    if (c.type != type || !re.hasMatch(s)) continue;
+    final name = RegExp(c.cat);
+    return strOf(db.formCats(type, '').where((x) => name.hasMatch(normS(x['name']))).firstOrNull?['id']);
+  }
+  return '';
+}
+
 /// Το κατάστημα ή το πρόσωπο, χωρίς κωδικούς συναλλαγής («Spotify P00AA11» → «spotify»). Κενό αν δεν μένει κάτι σταθερό.
 String bankKey(BankRow r) => _keys[r] ??= _bankKey(r);
 final _keys = Expando<String>();

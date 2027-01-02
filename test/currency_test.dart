@@ -49,6 +49,17 @@ void main() {
       expect(head(dbWith([acc('a', 'GBP', 100)], {'rates': {'GBP': .87}})), contains('1 € = 0,87 £'));
     });
 
+    test('Excel: οι κινήσεις σε λίρες δεν γράφονται με €', () {
+      final db = dbWith([acc('a', 'GBP', 100)..['moves'] = [<String, dynamic>{'id': 'm1', 'date': '2026-12-05', 'amount': 20, 'text': 'x', 'kind': 'in'}]], {'rates': {'GBP': .87}});
+      final row = db.summaryBook(2026, 'money').sheets.firstWhere((s) => s.name == 'Κινήσεις λογαριασμών').rows.last;
+      expect(row.first, contains('(£)'));
+      expect([(row[3] as XC).s, (row[4] as XC).s], ['num', 'num']);
+    });
+
+    test('λογαριασμός που φαίνεται μόνο εν μέρει δεν βγάζει κάρτα νομίσματος', () {
+      expect(dbWith([acc('a', 'EUR', 100), acc('b', 'GBP', 80)..['limited'] = true]).usedCurrencies(), ['EUR']);
+    });
+
     test('ισοτιμία: κόμμα, τελεία, χιλιάδες, λάθη', () {
       expect(parseRate('0,87', 'GBP'), .87);
       expect(parseRate('0.87', 'GBP'), .87);

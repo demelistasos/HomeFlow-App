@@ -101,7 +101,7 @@ class RecurringPage extends StatelessWidget {
         sub: '${db.freqText(r)}${active && nd != null ? ' · επόμενο: ${ymLabel(nd)}' : ''}${truthy(r['person']) ? ' · ${r['person']}' : ''}',
         amount: '${income ? '+' : '−'} ${r['variable'] == true ? '≈ ' : ''}${eur(numOf(r['amount']))}',
         amountColor: income ? c.inc : c.exp,
-        actions: [
+        actions: db.isLocked(r) ? const [] : [
           smallBtn(context, '✎ Αλλαγή', () => openRecDialog(context, app, r: r)),
           if (active) smallBtn(context, 'Διακοπή', () => _stop(context, db, r)),
           if (!active) smallBtn(context, '▶ Συνέχεια', () => app.resumeRec(r)),
@@ -138,7 +138,7 @@ class RecurringPage extends StatelessWidget {
 
   Widget _polRow(BuildContext context, J p) {
     final c = context.hf;
-    final next = strOf(p['next']);
+    final next = strOf(p['next']), locked = app.db!.isLocked(p);
     final dd = next.isEmpty ? null : daysUntil(next);
     final every = truthy(p['every']) ? numOf(p['every']).toInt() : 12;
     final info = [strOf(p['company']), if (truthy(p['number'])) 'αρ. ${p['number']}', every == 12 ? 'μία φορά τον χρόνο' : every == 1 ? 'κάθε μήνα' : 'κάθε $every μήνες'].where((x) => x.isNotEmpty).join(' · ');
@@ -157,11 +157,11 @@ class RecurringPage extends StatelessWidget {
                 TextSpan(text: shortDate(next), style: TextStyle(fontWeight: FontWeight.w800, color: dd! < 0 ? c.exp : dd <= 30 ? c.warn : null)),
                 if (dd < 0) const TextSpan(text: ' (έληξε)') else if (dd <= 30) TextSpan(text: ' (σε $dd μέρες)'),
               ]), style: const TextStyle(fontSize: 15)),
-        Padding(padding: const EdgeInsets.only(top: 6), child: AttBlock.of(app, p)),
+        if (!locked) Padding(padding: const EdgeInsets.only(top: 6), child: AttBlock.of(app, p)),
       ]),
       amount: truthy(p['amount']) ? eur(numOf(p['amount'])) : null,
       amountColor: c.exp,
-      actions: [
+      actions: locked ? const [] : [
         smallBtn(context, '✎ Αλλαγή', () => openPolForm(context, app, p)),
         smallBtn(context, '✓ Πληρωμή', () => openPolPay(context, app, p), primary: true),
       ],

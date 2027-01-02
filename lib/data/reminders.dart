@@ -191,7 +191,7 @@ extension Reminders on Db {
       }
     }
     // υπόλοιπα λογαριασμών πάνω από 2 μήνες παλιά
-    final accs = accounts.where((a) => a['archived'] != true && listOf(a['history']).isNotEmpty).toList();
+    final accs = accounts.where((a) => a['archived'] != true && !isLimited(a) && listOf(a['history']).isNotEmpty).toList();
     if (accs.isNotEmpty) {
       final dates = accs.map((a) => accBalanceAt(a)!.date).toList()..sort();
       final lastDate = dates.last;
@@ -206,8 +206,11 @@ extension Reminders on Db {
     if (backup != null) {
       final u = backup.usb;
       if (u == null) {
-        out.add(Reminder(sort: 60, cls: 'wait', icon: '🔌', text: 'Αντίγραφο σε USB', sub: 'Δεν έχει οριστεί ακόμα USB για τα αντίγραφα',
-            acts: [const Act('Επιλογή USB', 'bk-choose', {'k': 'usb'}, true)]));
+        // όχι από την πρώτη μέρα, όταν δεν υπάρχει ακόμα τίποτα να χαθεί
+        if (transactions.length > 20) {
+          out.add(Reminder(sort: 60, cls: 'wait', icon: '🔌', text: 'Αντίγραφο σε USB', sub: 'Δεν έχει οριστεί ακόμα USB για τα αντίγραφα',
+              acts: [const Act('Επιλογή USB', 'bk-choose', {'k': 'usb'}, true)]));
+        }
       } else {
         final days = u.last != null ? _daysSince(u.last!) : 999;
         if (days >= 7) {

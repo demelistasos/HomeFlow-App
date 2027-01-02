@@ -7,6 +7,7 @@ import '../../app/state.dart';
 import '../../core/format.dart';
 import '../../data/currency.dart';
 import '../../data/db.dart';
+import '../../data/model.dart';
 import '../../data/phase4.dart';
 import '../../data/tx.dart';
 import '../charts.dart';
@@ -43,6 +44,13 @@ class MoneyPage extends StatelessWidget {
             ]),
           ]),
         ),
+      ]);
+    }
+    // μέλος που βλέπει μόνο ό,τι το αφορά: ούτε σύνολα ούτε υπόλοιπα
+    if (accs.every(db.isLimited)) {
+      return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
+        pageHead(context, const Text('Λογαριασμοί'), [smallBtn(context, '+ 💵 Μετρητά', () => newCashAccount(context, app))]),
+        Panel(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final a in accs) _accRow(context, db, a)])),
       ]);
     }
     final t = db.moneyTotals(), t0 = db.moneyTotals('${now.year}-01-01');
@@ -266,6 +274,16 @@ class MoneyPage extends StatelessWidget {
           const TextSpan(text: ' από πριν'),
         ]),
     ];
+    if (db.isLimited(a)) {
+      return RowItem(
+        icon: kindLabel(a['kind'] as String?).$3,
+        onTap: () => openAccView(context, app, a),
+        title: Text(db.accLabel(a), style: const TextStyle(fontWeight: FontWeight.w700)),
+        sub: 'Μόνο όσα σας αφορούν',
+        amount: money(db.seenSum(a), cur),
+        actions: [smallBtn(context, '📒 Κινήσεις', () => openAccView(context, app, a), primary: true)],
+      );
+    }
     return RowItem(
       icon: kindLabel(a['kind'] as String?).$3,
       onTap: () => openAccView(context, app, a),

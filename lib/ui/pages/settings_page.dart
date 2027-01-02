@@ -1,7 +1,5 @@
-// HomeFlow · Ρυθμίσεις (εμφάνιση και πρόσωπα, PIN, κατηγορίες, τα δεδομένα μου, έκδοση)
-import 'dart:convert';
+// HomeFlow · Ρυθμίσεις (εμφάνιση, PIN, μέλη, κατηγορίες, τα δεδομένα μου, έκδοση)
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -15,8 +13,10 @@ import '../../data/reminders.dart';
 import '../../data/storage.dart';
 import '../forms3.dart';
 import '../notice_panel.dart';
+import '../persons_list.dart';
 import '../theme.dart';
 import '../exports.dart';
+import '../feedback.dart';
 import '../files.dart';
 import '../update_ui.dart';
 import '../widgets.dart';
@@ -33,8 +33,8 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final cloud = app.cloud;
     final items = [
-      const TabItem('general', 'Εμφάνιση & πρόσωπα', icon: '🎨'),
-      if (cloud != null) const TabItem('family', 'Οικογένεια', icon: '👪'),
+      const TabItem('general', 'Εμφάνιση', icon: '🎨'),
+      const TabItem('family', 'Μέλη', icon: '👥'),
       const TabItem('exp', 'Κατηγορίες εξόδων', icon: '📂'),
       const TabItem('inc', 'Κατηγορίες εσόδων', icon: '💶'),
       const TabItem('data', 'Τα δεδομένα μου', icon: '💾'),
@@ -48,7 +48,7 @@ class SettingsPage extends StatelessWidget {
       ...switch (cur) {
         'data' => _data(context),
         'version' => _version(context),
-        'family' => [FamilyPanel(app: app, cloud: cloud!)],
+        'family' => [if (cloud != null) FamilyPanel(app: app, cloud: cloud) else PersonsPanel(app: app)],
         'exp' => [CategoriesPanel(app: app, type: 'expense')],
         'inc' => [CategoriesPanel(app: app, type: 'income')],
         _ => _general(context),
@@ -108,22 +108,6 @@ class SettingsPage extends StatelessWidget {
               app.db!.settings['callMe'] = v.trim();
               app.changed();
               app.toast(v.trim().isNotEmpty ? 'Προσφώνηση: «${v.trim()}».' : 'Χαιρετισμός χωρίς όνομα.');
-            },
-          ),
-        ]),
-      ),
-      Panel(
-        title: '👪 Πρόσωπα',
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(app.memberPersons.isEmpty ? 'Οι επιλογές στο πεδίο «Για ποιον» της καταχώρησης. Χωρίστε με κόμμα.' : 'Τα πρόσωπα και οι λογαριασμοί της οικογένειας είναι μαζί, σε μία λίστα.', style: TextStyle(color: c.ink3)),
-          const SizedBox(height: 8),
-          if (app.memberPersons.isNotEmpty) OutlinedButton(onPressed: () => app.setTab('settings', 'family'), child: const Text('Άνοιγμα της λίστας'))
-          else SaveField(
-            value: [for (final p in (app.db!.settings['persons'] as List?) ?? const []) strOf(p)].join(', '),
-            onSave: (v) {
-              app.db!.settings['persons'] = v.split(',').map((x) => x.trim()).where((x) => x.isNotEmpty).toList();
-              app.changed();
-              app.toast('Τα πρόσωπα αποθηκεύτηκαν.');
             },
           ),
         ]),
@@ -365,7 +349,7 @@ class SettingsPage extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             isDesktop
-                ? 'Αυτή η δοκιμαστική έκδοση έχει δικό της φάκελο, για να μην αγγίζει ποτέ το αρχείο του παλιού HomeFlow. '
+                ? 'Τα δεδομένα αποθηκεύονται σε αυτόν τον φάκελο του υπολογιστή σας. '
                     'Κάθε μέρα κρατιέται αντίγραφο στον φάκελο «$backupDirName» (τα τελευταία $keepBackups).'
                 : 'Τα δεδομένα είναι μόνο σε αυτή τη συσκευή. Κάθε μέρα κρατιέται αντίγραφο (τα τελευταία $keepBackups). '
                     'Για αντίγραφο σε άλλη θέση, πατήστε «Αποθήκευση αντιγράφου».',
@@ -375,15 +359,15 @@ class SettingsPage extends StatelessWidget {
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (Platform.isWindows || Platform.isMacOS) OutlinedButton(onPressed: () => st.openFolder(st.dataDir), child: const GText('📂 Άνοιγμα φακέλου')),
-            if (isDesktop) OutlinedButton(onPressed: () => _changeFolder(context), child: const Text('Αλλαγή φακέλου…')),
-            OutlinedButton(onPressed: () => _export(context), child: const GText('💾 Αποθήκευση αντιγράφου…')),
+            if (isDesktop && st.profile == null) OutlinedButton(onPressed: () => _changeFolder(context), child: const Text('Αλλαγή φακέλου…')),
+            OutlinedButton(onPressed: () => exportCopy(app), child: const GText('💾 Αποθήκευση αντιγράφου…')),
             OutlinedButton(onPressed: () => _import(context), child: const GText('📂 Άνοιγμα αρχείου NIKOnomy…')),
             OutlinedButton(onPressed: () => exportTx(app, app.db!.transactions, 'Όλες οι κινήσεις', 'NIKOnomy-όλες-οι-κινήσεις.xlsx'), child: const GText('📊 Όλες οι κινήσεις για Excel')),
           ]),
           if (truthy(s['importNote'])) Padding(padding: const EdgeInsets.only(top: 10), child: Text('Εισαγωγή από ${truthy(s['importedFrom']) ? strOf(s['importedFrom']) : 'Excel'}. ${strOf(s['importNote'])}', style: TextStyle(color: c.ink3))),
         ]),
       ),
-      if (isDesktop)
+      if (isDesktop && st.profile == null)
         Panel(
           title: '🛟 Δεύτερο αντίγραφο',
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -421,7 +405,7 @@ class SettingsPage extends StatelessWidget {
       Panel(
         title: '🧹 Ξεκίνημα από την αρχή',
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Αδειάζει όλα τα στοιχεία από αυτή τη συσκευή και ξαναρχίζετε σαν την πρώτη φορά. Πρώτα κρατιέται αντίγραφο, για να μπορείτε να τα ξαναφέρετε.', style: TextStyle(color: c.ink3)),
+          Text('Αδειάζει όλα τα στοιχεία από αυτή τη συσκευή και ξαναρχίζετε σαν την πρώτη φορά. Κρατιέται αντίγραφο για να τα ξαναφέρετε, εκτός αν ζητήσετε να σβηστούν οριστικά.', style: TextStyle(color: c.ink3)),
           const SizedBox(height: 12),
           OutlinedButton(onPressed: () => _reset(context), style: OutlinedButton.styleFrom(foregroundColor: c.exp), child: const Text('Εκκαθάριση δεδομένων…')),
         ]),
@@ -491,16 +475,6 @@ class SettingsPage extends StatelessWidget {
     app.toast('Τα δεδομένα είναι τώρα στο $dir');
   }
 
-  Future<void> _export(BuildContext context) async {
-    final bytes = Uint8List.fromList(utf8.encode(jsonEncode(app.db!.data)));
-    try {
-      final uri = await FilePicker.saveFile(fileName: 'NIKOnomy-αντίγραφο-${todayStr()}.json', bytes: bytes, mimeType: 'application/json', dialogTitle: 'Αποθήκευση αντιγράφου');
-      if (uri != null) app.toast('Το αντίγραφο αποθηκεύτηκε ✓');
-    } catch (e) {
-      app.toast('Δεν αποθηκεύτηκε: $e');
-    }
-  }
-
   Future<void> _import(BuildContext context) async {
     final f = await FilePicker.pickFile(dialogTitle: 'Επιλέξτε αρχείο NIKOnomy', type: FileType.custom, allowedExtensions: ['json']);
     if (f == null || !context.mounted) return;
@@ -520,7 +494,7 @@ class SettingsPage extends StatelessWidget {
   Future<void> _reset(BuildContext context) async {
     final c = context.hf, n = app.db!.transactions.length, hasPin = app.pinCfg != null;
     final ctl = TextEditingController();
-    var sure = false, busy = false;
+    var sure = false, busy = false, everything = false;
     String? err;
     final go = await showDialog<bool>(
       context: context, animationStyle: motionStyle(context),
@@ -542,9 +516,16 @@ class SettingsPage extends StatelessWidget {
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 line('<b>Αδειάζουν:</b> ${n == 1 ? 'η 1 κίνηση' : 'οι $n κινήσεις'}, οι κατηγορίες, όλες οι ενότητες${hasPin ? ', οι ρυθμίσεις και το PIN' : ' και οι ρυθμίσεις'}.'),
-                line('<b>Μένουν:</b> αντίγραφο με όσα έχετε τώρα, τα παλιότερα αντίγραφα, τα συνημμένα και οι μηνιαίες συνόψεις. Αν αλλάξετε γνώμη, τα ξαναφέρνετε από την πρώτη οθόνη ή από τις Ρυθμίσεις.'),
+                if (everything)
+                  line('<b>Σβήνονται οριστικά:</b> και τα αντίγραφα, τα συνημμένα και οι μηνιαίες συνόψεις αυτής της συσκευής. Δεν γυρίζουν πίσω.${isDesktop ? ' Αντίγραφα σε cloud ή USB μένουν.' : ''}')
+                else
+                  line('<b>Μένουν:</b> αντίγραφο με όσα έχετε τώρα, τα παλιότερα αντίγραφα, τα συνημμένα και οι μηνιαίες συνόψεις. Αν αλλάξετε γνώμη, τα ξαναφέρνετε από την πρώτη οθόνη ή από τις Ρυθμίσεις.'),
                 if (app.sync?.on ?? false)
-                  line('<b>Η οικογένεια δεν επηρεάζεται.</b> Αδειάζει μόνο αυτή η συσκευή και σταματάει εδώ ο συγχρονισμός. Οι άλλες συσκευές συνεχίζουν κανονικά.'),
+                  line('<b>Η ομάδα δεν επηρεάζεται.</b> Αδειάζει μόνο αυτή η συσκευή και σταματάει εδώ ο συγχρονισμός. Οι άλλες συσκευές συνεχίζουν κανονικά.'),
+                CheckboxListTile(
+                  value: everything, onChanged: (v) => set(() { everything = v ?? false; sure = false; }), contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading, title: const Text('Να σβηστούν και τα αντίγραφα και τα συνημμένα'),
+                ),
                 if (hasPin) const SizedBox(height: 8),
                 if (hasPin)
                   TextField(controller: ctl, autofocus: true, obscureText: true, maxLength: 4, keyboardType: TextInputType.number, onSubmitted: (_) => ok(),
@@ -552,24 +533,32 @@ class SettingsPage extends StatelessWidget {
                 else
                   CheckboxListTile(
                     value: sure, onChanged: (v) => set(() => sure = v ?? false), contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading, title: const Text('Ναι, θέλω να ξεκινήσω από την αρχή'),
+                    controlAffinity: ListTileControlAffinity.leading, title: Text(everything ? 'Ναι, να σβηστούν όλα οριστικά' : 'Ναι, θέλω να ξεκινήσω από την αρχή'),
                   ),
               ]),
             ),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Ακύρωση')),
-            FilledButton(onPressed: busy || !(hasPin || sure) ? null : ok, style: FilledButton.styleFrom(backgroundColor: c.exp), child: const Text('Εκκαθάριση')),
+            FilledButton(onPressed: busy || !(hasPin || sure) ? null : ok, style: FilledButton.styleFrom(backgroundColor: c.exp), child: Text(everything ? 'Οριστική διαγραφή' : 'Εκκαθάριση')),
           ],
         );
       }),
     );
     if (go != true) return;
-    app.toast(await app.resetAll() ?? 'Όλα άδειασαν. Κρατήθηκε αντίγραφο με όσα είχατε.');
+    app.toast(await app.resetAll(everything: everything) ?? (everything ? 'Όλα σβήστηκαν από αυτή τη συσκευή.' : 'Όλα άδειασαν. Κρατήθηκε αντίγραφο με όσα είχατε.'));
   }
 
   // ---------- Έκδοση ----------
-  List<Widget> _version(BuildContext context) => [Panel(title: '🔄 Έκδοση', child: VersionPanelBody(app: app))];
+  List<Widget> _version(BuildContext context) => [
+        Panel(title: '🔄 Έκδοση', child: VersionPanelBody(app: app)),
+        if (feedbackEnabled)
+          Panel(title: '✉️ Σχόλια', child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('Κάτι δεν δουλεύει ή σας μπερδεύει; Γράψτε μας. Δεν στέλνεται τίποτα από τα στοιχεία σας.'),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: () => openFeedback(context), child: const Text('Στείλτε μας σχόλια')),
+          ])),
+      ];
 }
 
 Future<bool> _confirm(BuildContext context, String title, String body) async =>

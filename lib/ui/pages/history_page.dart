@@ -58,7 +58,7 @@ class HistoryPage extends StatelessWidget {
             ],
           ),
         ),
-      Text('«—» σημαίνει ότι το παλιό Excel δεν είχε αυτό το σύνολο για εκείνη τη χρονιά.', style: TextStyle(color: c.ink3, fontSize: 14)),
+      if (rev.any((r) => r.src == 'Excel')) Text('«—» σημαίνει ότι το παλιό Excel δεν είχε αυτό το σύνολο για εκείνη τη χρονιά.', style: TextStyle(color: c.ink3, fontSize: 14)),
     ]);
   }
 }

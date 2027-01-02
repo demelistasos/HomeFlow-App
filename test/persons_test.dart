@@ -13,6 +13,11 @@ void main() {
     expect(memberNames({'a': 'Νίκος'}, ['Νίκος Α', 'Νίκος Β'], {}), {'a': 'Νίκος'});
     expect(memberNames({'a': 'Νίκος', 'b': 'Νίκος Β'}, ['Νίκος'], {}), {'a': 'Νίκος', 'b': 'Νίκος Β'});
   });
+  test('η αλλαγή ονόματος πάει παντού όπου γράφεται, και μόνο εκεί', () {
+    final d = {'transactions': [{'person': 'Γιοργος', 'note': 'Γιοργος'}, {'person': 'Μαρία'}], 'accounts': [{'moves': [{'person': 'Γιοργος'}]}]};
+    renamePerson(d, 'Γιοργος', 'Γιώργος');
+    expect(d, {'transactions': [{'person': 'Γιώργος', 'note': 'Γιοργος'}, {'person': 'Μαρία'}], 'accounts': [{'moves': [{'person': 'Γιώργος'}]}]});
+  });
   test('ισχύει ό,τι όρισε ο admin', () {
     expect(memberNames({'a': 'Μπαμπάς'}, ['Νίκος'], {'a': 'Νίκος'}), {'a': 'Νίκος'});
   });
