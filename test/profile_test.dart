@@ -25,7 +25,7 @@ class FakeCloud extends Cloud {
   Future<void> load() async {}
   String? deleteError;
   @override
-  Future<String?> deleteAccount(String password) async => deleteError;
+  Future<String?> deleteAccount(String password, {String code = ''}) async => deleteError;
   @override
   Future<String?> signOut() async { become(null); return null; }
 
@@ -167,10 +167,10 @@ void main() {
     await start();
     await be('dad', 'admin');
     await be(null);
-    app.switchFamily();
-    expect(app.cloud, isNotNull);
+    app.withoutAccount();
+    expect((app.cloud != null, app.familyOn), (true, true));
     await be('kid', 'member');
-    app.switchFamily();
+    app.withoutAccount();
     expect(app.cloud, isNotNull);
   });
 

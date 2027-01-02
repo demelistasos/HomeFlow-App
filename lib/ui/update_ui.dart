@@ -113,32 +113,6 @@ class UpdateBar extends StatelessWidget {
   }
 }
 
-/// 5 γρήγορα πατήματα στον αριθμό έκδοσης ανοίγουν ή κλείνουν τα «Μέλη», όσο δοκιμάζεται.
-class FamilySwitch extends StatefulWidget {
-  const FamilySwitch({super.key, required this.app, required this.child});
-  final AppState app;
-  final Widget child;
-  @override
-  State<FamilySwitch> createState() => _FamilySwitchState();
-}
-
-class _FamilySwitchState extends State<FamilySwitch> {
-  int _taps = 0;
-  DateTime _last = DateTime(0);
-
-  void _tap() {
-    final t = DateTime.now();
-    _taps = t.difference(_last) < const Duration(seconds: 1) ? _taps + 1 : 1;
-    _last = t;
-    if (_taps < 5) return;
-    _taps = 0;
-    widget.app.switchFamily();
-  }
-
-  @override
-  Widget build(BuildContext context) => GestureDetector(behavior: HitTestBehavior.opaque, onTap: _tap, child: widget.child);
-}
-
 /// Ρυθμίσεις → Έκδοση
 class VersionPanelBody extends StatelessWidget {
   const VersionPanelBody({super.key, required this.app, this.from = channel});
@@ -149,7 +123,7 @@ class VersionPanelBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.hf;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      FamilySwitch(app: app, child: Text('NIKOnomy έκδοση $appVersion', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18))),
+      Text('NIKOnomy έκδοση $appVersion', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
       const SizedBox(height: 6),
       Text(
         from == 'play'
