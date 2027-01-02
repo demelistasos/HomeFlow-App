@@ -1,5 +1,8 @@
 // NIKOnomy · Σύνδεση: βγαίνει πριν από την εφαρμογή, όπου είναι ανοιχτοί οι λογαριασμοί (όπως στο OBOLOS)
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../app/cloud.dart';
 import '../../app/state.dart';
@@ -17,54 +20,88 @@ class LoginScreen extends StatefulWidget {
   State<LoginScreen> createState() => _LoginScreenState();
 }
 
+/// [confirm]: περιμένει τον κωδικό της εγγραφής, [forgot]: ζητάει το email, [reset]: κωδικός από το email και νέος κωδικός πρόσβασης
+enum _Step { login, confirm, forgot, reset }
+
 class _LoginScreenState extends State<LoginScreen> {
-  final email = TextEditingController(), username = TextEditingController(), pass = TextEditingController(), again = TextEditingController();
+  final code = TextEditingController(), email = TextEditingController(), username = TextEditingController(), pass = TextEditingController(), again = TextEditingController();
   late bool remember = widget.cloud.remember;
   bool signUp = false, hide = true, busy = false;
   String? msg;
+  _Step step = _Step.login;
+  Timer? _pause;
 
   @override
-  void dispose() { for (final c in [email, username, pass, again]) { c.dispose(); } super.dispose(); }
+  void dispose() { _pause?.cancel(); for (final c in [code, email, username, pass, again]) { c.dispose(); } super.dispose(); }
+
+  bool get _newPass => signUp || step == _Step.reset;
+  bool get _emailOnly => signUp || step != _Step.login || email.text.contains('@');
 
   String? _problem() {
     final who = email.text.trim();
-    if (signUp || who.contains('@') ? !RegExp(r'^\S+@\S+\.\S+$').hasMatch(who) : who.isEmpty) return signUp || who.contains('@') ? 'Γράψτε σωστά το email σας.' : 'Γράψτε το email ή το username σας.';
+    if (_emailOnly ? !RegExp(r'^\S+@\S+\.\S+$').hasMatch(who) : who.isEmpty) return _emailOnly ? 'Γράψτε σωστά το email σας.' : 'Γράψτε το email ή το username σας.';
+    if (step == _Step.forgot) return null;
+    if (step != _Step.login && code.text.length != 6) return 'Γράψτε τα 6 ψηφία από το email.';
+    if (step == _Step.confirm) return null;
     if (signUp) { if (usernameProblem(username.text) case final p?) return p; }
     if (pass.text.isEmpty) return 'Γράψτε τον κωδικό σας.';
-    if (signUp) { if (newPasswordProblem(pass.text) case final p?) return p; }
-    if (signUp && pass.text != again.text) return 'Οι δύο κωδικοί δεν είναι ίδιοι.';
+    if (_newPass) { if (newPasswordProblem(pass.text) case final p?) return p; }
+    if (_newPass && pass.text != again.text) return 'Οι δύο κωδικοί δεν είναι ίδιοι.';
     return null;
   }
+
+  void _show(_Step s) => setState(() {
+        step = s;
+        msg = null;
+        code.clear();
+        if (s == _Step.login) signUp = false;
+        if (s == _Step.confirm) return; // ο κωδικός πρόσβασης χρειάζεται ακόμα
+        pass.clear();
+        again.clear();
+      });
+
+  /// Η Supabase δέχεται ένα email το λεπτό για κάθε διεύθυνση
+  void _sent() { _pause?.cancel(); _pause = Timer(const Duration(seconds: 60), () { if (mounted) setState(() => _pause = null); }); }
 
   Future<void> _go() async {
     if (busy) return;
     if (_problem() case final p?) { setState(() => msg = p); return; }
     setState(() { busy = true; msg = null; });
-    final app = widget.app, cloud = widget.cloud;
+    final app = widget.app, cloud = widget.cloud, isNew = signUp;
     cloud.remember = remember;
-    final err = await (signUp ? cloud.signUp(email.text, username.text, pass.text) : cloud.signIn(email.text, pass.text));
+    final err = await switch (step) {
+      _Step.login => signUp ? cloud.signUp(email.text, username.text, pass.text) : cloud.signIn(email.text, pass.text),
+      _Step.forgot => cloud.sendCode(email.text, signUp: false),
+      _ => cloud.useCode(email.text, code.text, pass.text, signUp: step == _Step.confirm),
+    };
+    if (err == null && (step == _Step.forgot || cloud.waitsForEmail)) {
+      if (!mounted) return;
+      _sent();
+      _show(step == _Step.forgot ? _Step.reset : _Step.confirm);
+      setState(() => busy = false);
+      return;
+    }
     await app.follow();
     // χωρίς οικογένεια ακόμα: κατευθείαν εκεί που τη φτιάχνει ή γράφει τον κωδικό πρόσκλησης
     if (err == null && app.db != null && cloud.loaded && cloud.familyId == null) app.go('settings', tab: 'family');
     // στην εγγραφή δεν λέμε ποια υπάρχουν· αν ήταν πιασμένο, η βάση έδωσε το κοντινότερο ελεύθερο
     final got = cloud.username;
-    if (signUp && err == null && got != null && got != username.text.trim().toLowerCase()) app.toast('Το username που γράψατε το έχει άλλος. Πήρατε το «$got» και αλλάζει από τα «Μέλη».');
+    if (isNew && err == null && got != null && got != username.text.trim().toLowerCase()) app.toast('Το username που γράψατε το έχει άλλος. Πήρατε το «$got» και αλλάζει από τα «Μέλη».');
     if (!mounted) return;
-    setState(() { busy = false; msg = err; if (cloud.waitsForEmail) signUp = false; });
+    setState(() { busy = false; msg = err; });
   }
 
-  Future<void> _forgot() => showDialog<void>(
-        context: context, animationStyle: motionStyle(context),
-        builder: (ctx) => AlertDialog(
-          title: const Text('Ξέχασα τον κωδικό'),
-          content: const Text('Η αλλαγή κωδικού με email δεν είναι έτοιμη ακόμα. Όσα έχετε περάσει μένουν σε αυτή τη συσκευή.'),
-          actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('Εντάξει'))],
-        ),
-      );
+  Future<void> _resend() async {
+    setState(() { busy = true; msg = null; });
+    final err = await widget.cloud.sendCode(email.text, signUp: step == _Step.confirm);
+    if (!mounted) return;
+    if (err == null) _sent();
+    setState(() { busy = false; msg = err; if (err == null) code.clear(); });
+  }
 
   Widget _secret(TextEditingController ctl, String label, {bool last = false}) => TextField(
         controller: ctl, obscureText: hide, enableSuggestions: false, autocorrect: false, maxLength: 72,
-        autofillHints: [signUp ? AutofillHints.newPassword : AutofillHints.password],
+        autofillHints: [_newPass ? AutofillHints.newPassword : AutofillHints.password],
         textInputAction: last ? TextInputAction.done : TextInputAction.next,
         decoration: InputDecoration(
           labelText: label, counterText: '', prefixIcon: const Icon(Icons.lock_outline),
@@ -92,19 +129,35 @@ class _LoginScreenState extends State<LoginScreen> {
                 Panel(
                   child: AutofillGroup(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      SegmentedButton<bool>(
+                      if (step == _Step.login) SegmentedButton<bool>(
                         showSelectedIcon: false,
                         segments: const [ButtonSegment(value: false, label: Text('Σύνδεση')), ButtonSegment(value: true, label: Text('Εγγραφή'))],
                         selected: {signUp},
                         onSelectionChanged: busy ? null : (s) => setState(() { signUp = s.first; msg = null; }),
-                      ),
+                      ) else ...[
+                        Text(step == _Step.confirm ? 'Επιβεβαίωση email' : 'Νέος κωδικός', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 8),
+                        Text(switch (step) {
+                          _Step.forgot => 'Γράψτε το email του λογαριασμού σας και θα σας στείλουμε έναν κωδικό με 6 ψηφία.',
+                          _Step.confirm => 'Στείλαμε έναν κωδικό με 6 ψηφία στο ${email.text.trim()}. Κοιτάξτε και στα ανεπιθύμητα. Αν είχατε ήδη λογαριασμό με αυτό το email, δεν θα έρθει: γυρίστε στη σύνδεση και πατήστε «Ξέχασα τον κωδικό».',
+                          _ => 'Αν υπάρχει λογαριασμός με το ${email.text.trim()}, στείλαμε εκεί έναν κωδικό με 6 ψηφία. Κοιτάξτε και στα ανεπιθύμητα.',
+                        }, style: TextStyle(color: c.ink3)),
+                      ],
                       const SizedBox(height: 18),
-                      TextField(
+                      if (step == _Step.login || step == _Step.forgot) TextField(
                         controller: email, keyboardType: TextInputType.emailAddress, autofillHints: const [AutofillHints.username, AutofillHints.email],
-                        autocorrect: false, maxLength: 200, textInputAction: TextInputAction.next,
-                        decoration: InputDecoration(labelText: signUp ? 'Email' : 'Email ή username', counterText: '', prefixIcon: const Icon(Icons.person_outline)),
+                        autocorrect: false, maxLength: 200, textInputAction: step == _Step.forgot ? TextInputAction.done : TextInputAction.next,
+                        decoration: InputDecoration(labelText: signUp || step == _Step.forgot ? 'Email' : 'Email ή username', counterText: '', prefixIcon: const Icon(Icons.person_outline)),
+                        onSubmitted: step == _Step.forgot ? (_) => _go() : null,
+                      ) else TextField(
+                        controller: code, autofocus: true, keyboardType: TextInputType.number, autofillHints: const [AutofillHints.oneTimeCode],
+                        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+                        textInputAction: step == _Step.confirm ? TextInputAction.done : TextInputAction.next,
+                        style: const TextStyle(fontSize: 22, letterSpacing: 6, fontWeight: FontWeight.w700),
+                        decoration: const InputDecoration(labelText: 'Κωδικός από το email', prefixIcon: Icon(Icons.mark_email_read_outlined)),
+                        onSubmitted: step == _Step.confirm ? (_) => _go() : null,
                       ),
-                      if (signUp) ...[
+                      if (signUp && step == _Step.login) ...[
                         const SizedBox(height: 12),
                         TextField(
                           controller: username, autocorrect: false, enableSuggestions: false, maxLength: 30, textInputAction: TextInputAction.next,
@@ -112,10 +165,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ],
                       const SizedBox(height: 12),
-                      _secret(pass, 'Κωδικός', last: !signUp),
-                      if (signUp) Padding(padding: const EdgeInsets.only(top: 6), child: Text(passwordHint, style: TextStyle(color: c.ink3))),
-                      if (signUp) ...[const SizedBox(height: 12), _secret(again, 'Επανάληψη κωδικού', last: true)],
-                      Material(
+                      if (step == _Step.login || step == _Step.reset) ...[
+                        _secret(pass, step == _Step.reset ? 'Νέος κωδικός πρόσβασης' : 'Κωδικός', last: !_newPass),
+                        if (_newPass) Padding(padding: const EdgeInsets.only(top: 6), child: Text(passwordHint, style: TextStyle(color: c.ink3))),
+                        if (_newPass) ...[const SizedBox(height: 12), _secret(again, 'Επανάληψη κωδικού', last: true)],
+                      ],
+                      if (step == _Step.login) Material(
                         type: MaterialType.transparency,
                         child: CheckboxListTile(
                           contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
@@ -124,14 +179,22 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       if (msg != null) Padding(
                         padding: const EdgeInsets.only(bottom: 12),
-                        child: Text(msg!, style: TextStyle(color: widget.cloud.waitsForEmail ? c.ink : c.exp, fontWeight: FontWeight.w700)),
+                        child: Text(msg!, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700)),
                       ),
                       FilledButton(
                         onPressed: busy ? null : _go,
                         style: FilledButton.styleFrom(padding: const EdgeInsets.all(16)),
-                        child: Text(busy ? 'Λίγο ακόμα…' : signUp ? 'Δημιουργία λογαριασμού' : 'Είσοδος', style: const TextStyle(fontSize: 17)),
+                        child: Text(busy ? 'Λίγο ακόμα…' : switch (step) {
+                          _Step.login => signUp ? 'Δημιουργία λογαριασμού' : 'Είσοδος',
+                          _Step.confirm => 'Επιβεβαίωση',
+                          _Step.forgot => 'Στείλτε μου κωδικό',
+                          _Step.reset => 'Αλλαγή και είσοδος',
+                        }, style: const TextStyle(fontSize: 17)),
                       ),
-                      if (!signUp) TextButton(onPressed: busy ? null : _forgot, child: const Text('Ξέχασα τον κωδικό')),
+                      if (step == _Step.confirm || step == _Step.reset)
+                        TextButton(onPressed: busy || _pause != null ? null : _resend, child: Text(_pause == null ? 'Στείλτε μου άλλον κωδικό' : 'Άλλος κωδικός: σε ένα λεπτό')),
+                      if (step != _Step.login) TextButton(onPressed: busy ? null : () => _show(_Step.login), child: const Text('Πίσω στη σύνδεση'))
+                      else if (!signUp) TextButton(onPressed: busy ? null : () => _show(_Step.forgot), child: const Text('Ξέχασα τον κωδικό')),
                     ]),
                   ),
                 ),

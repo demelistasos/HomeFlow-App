@@ -51,7 +51,7 @@ typedef Refused = ({String key, String why});
 
 class Cloud extends ChangeNotifier {
   Cloud(this.storage, {String url = cloudUrl, String key = cloudKey})
-      : _db = SupabaseClient(url, key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit)) {
+      : _url = url, _key = key, _db = SupabaseClient(url, key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit)) {
     _sub = _db.auth.onAuthStateChange.listen((s) {
       if (s.session != null) { storage.setCfg(_cfgKey, remember ? jsonEncode(s.session!.toJson()) : null); }
       if (s.event == AuthChangeEvent.signedOut) { storage.setCfg(_cfgKey, null); username = null; _clear(); }
@@ -64,6 +64,7 @@ class Cloud extends ChangeNotifier {
   bool get remember => storage.cfg('remember') != false;
   set remember(bool v) => storage.setCfg('remember', v ? null : false);
   final Storage storage;
+  final String _url, _key;
   final SupabaseClient _db;
   late final StreamSubscription<AuthState> _sub;
 
@@ -72,7 +73,7 @@ class Cloud extends ChangeNotifier {
   List<Invite> invites = [];
   /// Έχει διαβαστεί η ομάδα (αλλιώς δεν ξέρουμε αν υπάρχει)
   bool loaded = false;
-  /// Ο λογαριασμός φτιάχτηκε και περιμένει το πάτημα στο email
+  /// Ο λογαριασμός υπάρχει και περιμένει τον κωδικό από το email
   bool waitsForEmail = false;
 
   String? get userId => _db.auth.currentUser?.id;
@@ -104,7 +105,7 @@ class Cloud extends ChangeNotifier {
   void _clear() { familyId = null; familyName = null; members = []; invites = []; loaded = false; _keepNames(); }
 
   @override
-  void dispose() { _sub.cancel(); _db.dispose(); super.dispose(); }
+  void dispose() { _sub.cancel(); _db.dispose(); _byCode?.dispose(); super.dispose(); }
 
   /// Στο άνοιγμα: συνεχίζει με την προηγούμενη σύνδεση
   Future<void> restore() async {
@@ -126,8 +127,40 @@ class Cloud extends ChangeNotifier {
   // ---------- λογαριασμός ----------
   Future<String?> signUp(String email, String username, String password) => _try(() async {
         final r = await _db.auth.signUp(email: email.trim(), password: password, data: {'username': username.trim().toLowerCase()});
+        _dropCode();
         waitsForEmail = r.session == null;
-        if (waitsForEmail) return 'Σας στείλαμε email. Πατήστε τον σύνδεσμο που έχει μέσα και μετά συνδεθείτε εδώ.';
+        if (!waitsForEmail) await load();
+        return null;
+      });
+
+  SupabaseClient? _byCode;
+  void _dropCode() { _byCode?.dispose(); _byCode = null; }
+
+  /// Στέλνει εξαψήφιο κωδικό. Δεν λέει αν υπάρχει λογαριασμός με αυτό το email. [signUp]: για νέο λογαριασμό, αλλιώς για νέο κωδικό πρόσβασης.
+  Future<String?> sendCode(String email, {required bool signUp}) => _try(() async {
+        _dropCode();
+        signUp ? await _db.auth.resend(type: OtpType.signup, email: email.trim()) : await _db.auth.resetPasswordForEmail(email.trim());
+        return null;
+      });
+
+  /// Ο κωδικός από το email δείχνει ότι το email είναι δικό του, και τότε μπαίνει ο κωδικός πρόσβασης που έγραψε τώρα.
+  /// Και στην εγγραφή: αλλιώς, αν είχε προλάβει άλλος να γραφτεί με ξένο email, θα ίσχυε ο κωδικός εκείνου.
+  /// Σε χωριστή σύνδεση, για να μην ανοίξει η εφαρμογή πριν τελειώσει. Ο κωδικός από το email ισχύει μία φορά: αν
+  /// κάτι δεν πάει καλά μετά, η σύνδεση μένει για την επόμενη προσπάθεια.
+  Future<String?> useCode(String email, String code, String password, {required bool signUp}) => _try(() async {
+        var c = _byCode;
+        if (c == null) {
+          c = SupabaseClient(_url, _key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit, autoRefreshToken: false));
+          try {
+            await c.auth.verifyOTP(email: email.trim(), token: code.trim(), type: signUp ? OtpType.signup : OtpType.recovery);
+          } catch (_) { await c.dispose(); rethrow; }
+          _byCode = c;
+        }
+        try { await c.auth.updateUser(UserAttributes(password: password)); } on AuthException catch (e) { if (e.code != 'same_password') rethrow; }
+        await c.auth.signOut(scope: SignOutScope.others); // οι άλλες συσκευές ζητούν πια τον νέο κωδικό
+        await _db.auth.signInWithPassword(email: email.trim(), password: password);
+        try { await c.auth.signOut(scope: SignOutScope.local); } catch (_) {/* λήγει μόνη της */}
+        _dropCode();
         await load();
         return null;
       });
@@ -136,7 +169,15 @@ class Cloud extends ChangeNotifier {
   Future<String?> signIn(String emailOrUsername, String password) => _try(() async {
         final who = emailOrUsername.trim();
         if (who.contains('@')) {
-          await _db.auth.signInWithPassword(email: who, password: password);
+          try {
+            await _db.auth.signInWithPassword(email: who, password: password);
+          } on AuthException catch (e) {
+            if (e.code != 'email_not_confirmed') rethrow;
+            try { await _db.auth.resend(type: OtpType.signup, email: who); } on AuthException catch (e) { if (e.code != 'over_email_send_rate_limit') rethrow; } // μόλις στάλθηκε
+            _dropCode();
+            waitsForEmail = true;
+            return null;
+          }
         } else {
           final r = (await _db.functions.invoke('login', body: {'username': who.toLowerCase(), 'password': password})).data as Map;
           await _db.auth.setSession('${r['refresh_token']}', accessToken: '${r['access_token']}');
@@ -300,7 +341,7 @@ String cloudError(Object e) {
   }
   if (e is FunctionException) {
     return switch (e.status) {
-      400 || 401 => 'Το username ή ο κωδικός δεν είναι σωστά.',
+      400 || 401 => 'Το username ή ο κωδικός δεν είναι σωστά. Αν δεν έχετε επιβεβαιώσει ακόμα το email σας, συνδεθείτε με αυτό.',
       429 => 'Έγιναν πολλές προσπάθειες. Ξαναδοκιμάστε σε 15 λεπτά, ή συνδεθείτε με το email σας.',
       _ => 'Η σύνδεση με username δεν λειτουργεί αυτή τη στιγμή. Συνδεθείτε με το email σας.',
     };
@@ -308,7 +349,8 @@ String cloudError(Object e) {
   final code = e is AuthException ? e.code : e is PostgrestException ? e.message : null;
   return switch (code) {
     'invalid_credentials' => 'Το email ή ο κωδικός δεν είναι σωστά.',
-    'email_not_confirmed' => 'Πατήστε πρώτα τον σύνδεσμο στο email που σας στείλαμε.',
+    'email_not_confirmed' => 'Δεν έχει επιβεβαιωθεί το email. Συνδεθείτε με αυτό, για να σας στείλουμε κωδικό.',
+    'otp_expired' => 'Ο κωδικός από το email δεν είναι σωστός ή έχει λήξει.',
     'user_already_exists' || 'email_exists' => 'Υπάρχει ήδη λογαριασμός με αυτό το email. Πατήστε «Σύνδεση».',
     'weak_password' => 'Ο κωδικός είναι πολύ εύκολος. $passwordHint',
     'email_address_invalid' || 'validation_failed' => 'Το email δεν είναι σωστό.',

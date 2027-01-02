@@ -24,6 +24,13 @@ class FakeCloud extends Cloud {
   FakeCloud(super.storage) : super(url: 'http://127.0.0.1:9', key: 'x');
   bool on = false;
   final log = <String>[];
+  /// Με επιβεβαίωση email: η εγγραφή και η πρώτη σύνδεση ζητούν κωδικό
+  bool confirms = false;
+  @override
+  Future<String?> sendCode(String email, {required bool signUp}) => _ok('code $email $signUp');
+  @override
+  Future<String?> useCode(String email, String code, String password, {required bool signUp}) async =>
+      code == '123456' ? _ok('use $email $password $signUp', () { on = loaded = true; waitsForEmail = false; }) : 'Ο κωδικός από το email δεν είναι σωστός ή έχει λήξει.';
   @override
   bool get signedIn => on;
   @override
@@ -34,13 +41,13 @@ class FakeCloud extends Cloud {
   @override
   Future<String?> refresh() async => null;
   @override
-  Future<String?> signUp(String email, String username, String password) => _ok('signUp $email', () { on = true; loaded = true; this.username = username == 'nikos' ? 'nikos2' : username; });
+  Future<String?> signUp(String email, String username, String password) => _ok('signUp $email', () { if (waitsForEmail = confirms) return; on = true; loaded = true; this.username = username == 'nikos' ? 'nikos2' : username; });
   @override
   Future<String?> setUsername(String name) => _ok('username $name', () => username = name);
   @override
   Future<String?> changePassword(String now, String next) async => now == 'Palios-12345' ? null : 'Ο τωρινός κωδικός δεν είναι σωστός.';
   @override
-  Future<String?> signIn(String email, String password) => _ok('signIn $email', () { on = true; loaded = true; });
+  Future<String?> signIn(String email, String password) => _ok('signIn $email', () { if (waitsForEmail = confirms) return; on = true; loaded = true; });
   @override
   Future<String?> signOut() => _ok('signOut', () { on = false; loaded = false; members = []; familyId = null; });
   @override
@@ -456,13 +463,14 @@ void main() {
       db.recurring.removeRange(1, db.recurring.length);
       for (final x in [db.tenants.single, db.taxes.single, db.cars.single, db.recurring.single]) { x['limited'] = true; }
       for (final x in [...db.taxes.single['installments'] as List, ...db.cars.single['services'] as List, ...db.cars.single['km'] as List]) { (x as Map)['limited'] = true; }
+      final now = DateTime.now(), month = '${now.year}-${'${now.month}'.padLeft(2, '0')}'; // η οθόνη δείχνει τον τωρινό μήνα
       db.transactions..clear()..addAll([
-        {'id': 'p1', 'type': 'income', 'amount': 200, 'date': '2026-12-03', 'categoryId': 'x_rent', 'tenantId': 'ten_a', 'limited': true},
-        {'id': 'k1', 'type': 'income', 'amount': 20, 'date': '2026-12-04', 'categoryId': 'x_pension'},
+        {'id': 'p1', 'type': 'income', 'amount': 200, 'date': '$month-01', 'categoryId': 'x_rent', 'tenantId': 'ten_a', 'limited': true},
+        {'id': 'k1', 'type': 'income', 'amount': 20, 'date': '$month-01', 'categoryId': 'x_pension'},
       ]);
       expect(db.generateRecurring(), 0);
-      expect(db.sum(db.txIn(2026, 12, type: 'income')), 20); // το ενοίκιο δεν είναι δικό του έσοδο
-      expect(db.yearAgg(2026).mInc[11], 20);
+      expect(db.sum(db.txIn(now.year, now.month, type: 'income')), 20); // το ενοίκιο δεν είναι δικό του έσοδο
+      expect(db.yearAgg(now.year).mInc[now.month - 1], 20);
       app.go('rent');
       await t.pumpAndSettle();
       expect(find.textContaining('λείπουν 300,00'), findsOneWidget);
@@ -484,7 +492,7 @@ void main() {
       expect(find.text('Από ποιον λογαριασμό'), findsNothing);
       await shot(t, '$n-view-3');
       await tap(find.textContaining('Αποθήκευση').last);
-      expect(db.tenantMonthStatus(db.tenants.single, '2026-12').cls, 'ok');
+      expect(db.tenantMonthStatus(db.tenants.single, month).cls, 'ok');
       expect(db.transactions.last.containsKey('accountId'), isFalse);
 
       app.go('tax');
@@ -589,15 +597,73 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
+  testWidgets('ξέχασα τον κωδικό: κωδικός στο email, νέος κωδικός πρόσβασης, είσοδος', (t) async {
+    final (_, cloud) = await open(t, const Size(400, 1000));
+    await t.pumpAndSettle();
+    Future<void> tap(String s) async { await t.ensureVisible(find.text(s)); await t.tap(find.text(s)); await t.pump(); await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); await t.pumpAndSettle(); }
+    Future<void> type(String l, String s) => t.enterText(find.widgetWithText(TextField, l), s);
+    await type('Email ή username', 'nikos');
+    await tap('Ξέχασα τον κωδικό');
+    await tap('Στείλτε μου κωδικό'); // με username δεν γίνεται
+    expect(find.text('Γράψτε σωστά το email σας.'), findsOneWidget);
+    await type('Email', 'admin@example.com');
+    await shot(t, 'forgot-1');
+    await tap('Στείλτε μου κωδικό');
+    expect(cloud.log, ['code admin@example.com false']);
+    await tap('Αλλαγή και είσοδος');
+    expect(find.text('Γράψτε τα 6 ψηφία από το email.'), findsOneWidget);
+    await type('Κωδικός από το email', '00 0000');
+    await type('Νέος κωδικός πρόσβασης', 'eykolos');
+    await tap('Αλλαγή και είσοδος');
+    expect(find.textContaining('τουλάχιστον 12'), findsOneWidget);
+    await type('Νέος κωδικός πρόσβασης', 'Neos-1234567');
+    await type('Επανάληψη κωδικού', 'Neos-1234567');
+    await tap('Αλλαγή και είσοδος');
+    expect(find.textContaining('δεν είναι σωστός ή έχει λήξει'), findsOneWidget);
+    await shot(t, 'forgot-2');
+    // νέος κωδικός στο email, το νωρίτερο σε ένα λεπτό
+    await tap('Άλλος κωδικός: σε ένα λεπτό');
+    expect(cloud.log, hasLength(1));
+    await t.pump(const Duration(seconds: 61));
+    await tap('Στείλτε μου άλλον κωδικό');
+    expect(cloud.log, hasLength(2));
+    await type('Κωδικός από το email', '123456');
+    await tap('Αλλαγή και είσοδος');
+    expect(cloud.log.last, 'use admin@example.com Neos-1234567 false');
+    expect(find.byType(LoginScreen), findsNothing);
+    await t.pump(const Duration(seconds: 61));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('επιβεβαίωση email: στην εγγραφή, και αργότερα από τη σύνδεση', (t) async {
+    final (_, cloud) = await open(t, const Size(400, 1000));
+    await t.pumpAndSettle();
+    cloud.confirms = true;
+    Future<void> tap(String s) async { await t.ensureVisible(find.text(s)); await t.tap(find.text(s)); await t.pump(); await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50))); await t.pumpAndSettle(); }
+    Future<void> type(String l, String s) => t.enterText(find.widgetWithText(TextField, l), s);
+    await tap('Εγγραφή');
+    await type('Email', 'admin@example.com');
+    await type('Username', 'maria');
+    await type('Κωδικός', 'Dokimi-12345');
+    await type('Επανάληψη κωδικού', 'Dokimi-12345');
+    await tap('Δημιουργία λογαριασμού');
+    expect(find.text('Επιβεβαίωση email'), findsOneWidget);
+    await shot(t, 'confirm');
+    await tap('Πίσω στη σύνδεση');
+    await type('Κωδικός', 'Dokimi-12345');
+    await tap('Είσοδος');
+    await type('Κωδικός από το email', '123456');
+    await tap('Επιβεβαίωση');
+    expect(cloud.log, ['signUp admin@example.com', 'signIn admin@example.com', 'use admin@example.com Dokimi-12345 true']);
+    expect(find.byType(LoginScreen), findsNothing);
+    expect(t.takeException(), isNull);
+  });
+
   testWidgets('σύνδεση στο άνοιγμα, αποσύνδεση, και άνοιγμα χωρίς ίντερνετ', (t) async {
     final (app, fake) = await open(t, const Size(400, 1000), pin: {'hash': 'x'});
     await t.pumpAndSettle();
     expect(find.byType(LoginScreen), findsOneWidget); // πρώτα σύνδεση, μετά PIN
     expect(find.byType(LockScreen), findsNothing);
-    await t.tap(find.text('Ξέχασα τον κωδικό'));
-    await t.pumpAndSettle();
-    await t.tap(find.text('Εντάξει'));
-    await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'Email ή username'), 'admin@example.com');
     await t.enterText(find.widgetWithText(TextField, 'Κωδικός'), 'Dokimi-12345');
     await t.tap(find.text('Να με θυμάσαι'));

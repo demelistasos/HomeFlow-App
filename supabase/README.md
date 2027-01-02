@@ -3,6 +3,7 @@
 - `migrations/`: πίνακες και κανόνες. Περνούν στο project NIKOnomy με τη σειρά τους (ποια έχουν περάσει: `supabase migration list`).
 - `tests/access_test.sql`: ποιος βλέπει και αλλάζει τι.
 - `functions/login/`: σύνδεση με username. Μόνο αυτή ξέρει ποιο email έχει ένα username, και ανεβαίνει με `verify_jwt = false`. Δοκιμές: `node --test supabase/functions/login/handler_test.ts`.
+- `templates/`: τα email με τον εξαψήφιο κωδικό, για την επιβεβαίωση της εγγραφής και για το «Ξέχασα τον κωδικό». Ο κωδικός γράφεται μέσα στην εφαρμογή. Στο κανονικό project μπαίνουν με το χέρι (Authentication → Emails), αφού οριστεί δικός μας αποστολέας (SMTP): πριν από αυτό η Supabase στέλνει μόνο στην ομάδα του project και δεν αφήνει αλλαγή στα κείμενα. Το «Confirm email» ανοίγει τελευταίο, όταν έχουν όλοι έκδοση που ζητάει κωδικό. Τοπικά τα email δεν φεύγουν, φαίνονται στο http://127.0.0.1:54324.
 - Διαγραφή: `delete_account` (ο καθένας τον δικό του, όσα πέρασε μένουν στην ομάδα) και `delete_household` (μόνο ο admin, σβήνει οριστικά ομάδα, εγγραφές και ιστορικό). Θέλουν σύνδεση με κωδικό τα τελευταία 5 λεπτά.
 
 Τοπικά, με Docker και [Supabase CLI](https://supabase.com/docs/guides/local-development):

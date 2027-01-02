@@ -15,6 +15,7 @@ import 'package:homeflow/data/model.dart';
 import 'package:homeflow/data/tx.dart';
 import 'package:homeflow/data/phase3.dart';
 import 'package:homeflow/data/phase4.dart';
+import 'package:supabase/supabase.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -24,17 +25,70 @@ void main() {
   final dirs = <Directory>[];
   Storage store() { final d = Directory.systemTemp.createTempSync('nk-cloud-'); dirs.add(d); return Storage.at(d.path); }
   Cloud open(Storage s) => Cloud(s, url: 'http://127.0.0.1:54321', key: key!);
+  /// Ο τελευταίος κωδικός που «έφτασε» στο email (Mailpit, η παγίδα του supabase start), μετά από [after] μηνύματα
+  Future<String> mail(String to, {int after = 0}) async {
+    Future<dynamic> get(String p) async => jsonDecode(await (await (await HttpClient().getUrl(Uri.parse('http://127.0.0.1:54324/api/v1/$p'))).close()).transform(utf8.decoder).join());
+    for (var i = 0; i < 50; i++) {
+      final l = (await get('search?query=to:$to') as Map)['messages'] as List;
+      if (l.length > after) return RegExp(r'>(\d{6})<').firstMatch('${(await get('message/${(l.first as Map)['ID']}') as Map)['HTML']}')![1]!;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    throw 'δεν ήρθε email στο $to';
+  }
+  /// Εγγραφή μέχρι το τέλος: και ο κωδικός από το email
+  Future<String?> register(Cloud c, String email, String username, String password) async =>
+      await c.signUp(email, username, password) ?? await c.useCode(email, await mail(email), password, signUp: true);
   tearDownAll(() { for (final d in dirs) { d.deleteSync(recursive: true); } });
+
+  test('κωδικοί στο email: επιβεβαίωση και «ξέχασα τον κωδικό»', skip: key == null ? 'χρειάζεται supabase start' : false, () async {
+    final to = 'mail$run@example.com', sc = store(), other = open(store()), c = open(sc);
+    // κάποιος γράφεται με ξένο email· μετά ο αληθινός κάτοχος
+    expect(await other.signUp(to, '', 'Xenos-123456'), isNull);
+    expect((other.waitsForEmail, other.signedIn), (true, false));
+    await Future<void>.delayed(const Duration(milliseconds: 1100)); // ένα email το δευτερόλεπτο
+    expect(await c.signUp(to, '', 'Dikos-123456'), isNull);
+    final k = await mail(to, after: 1);
+    expect(await c.useCode(to, k == '000000' ? '000001' : '000000', 'Dikos-123456', signUp: true), contains('δεν είναι σωστός'));
+    expect(c.signedIn, isFalse);
+    expect(await c.useCode(to, k, 'Dikos-123456', signUp: true), isNull);
+    expect((c.signedIn, c.email), (true, to));
+    expect(await other.signIn(to, 'Xenos-123456'), contains('δεν είναι σωστά')); // ο ξένος κωδικός δεν ισχύει
+    // «ξέχασα τον κωδικό»: ίδια απάντηση και για email που δεν υπάρχει
+    final d = open(store());
+    expect(await d.sendCode('kaneis$run@example.com', signUp: false), isNull);
+    expect(await d.sendCode(to, signUp: false), isNull);
+    final f = await mail(to, after: 2);
+    expect(await d.useCode(to, f, 'eykolos', signUp: false), contains('πολύ εύκολος'));
+    expect(d.signedIn, isFalse); // όχι μέσα πριν μπει ο νέος κωδικός
+    expect(await d.useCode(to, f, 'Neos-1234567', signUp: false), isNull); // ο ίδιος κωδικός, δεύτερη προσπάθεια
+    expect(d.signedIn, isTrue);
+    expect(await other.signIn(to, 'Dikos-123456'), contains('δεν είναι σωστά'));
+    // η παλιά συσκευή δεν ανανεώνει πια τη σύνδεσή της
+    final old = SupabaseClient('http://127.0.0.1:54321', key!, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit));
+    await expectLater(old.auth.setSession('${(jsonDecode(sc.cfg('cloudSession') as String) as Map)['refresh_token']}'), throwsA(isA<AuthException>()));
+    await old.dispose();
+    expect(await other.useCode(to, f, 'Kleftis-12345', signUp: false), contains('έχει λήξει')); // μία φορά
+    // λογαριασμός που δεν επιβεβαιώθηκε: η σύνδεση στέλνει νέον κωδικό
+    final late = 'late$run@example.com';
+    expect(await other.signUp(late, '', 'Dokimi-12345'), isNull);
+    await mail(late);
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    expect(await other.signIn(late, 'Dokimi-12345'), isNull);
+    expect((other.waitsForEmail, other.signedIn), (true, false));
+    expect(await other.useCode(late, await mail(late, after: 1), 'Dokimi-12345', signUp: true), isNull);
+    expect(other.signedIn, isTrue);
+    for (final x in [other, c, d]) { x.dispose(); }
+  });
 
   test('από τον λογαριασμό ως την αποχώρηση, με δύο συσκευές', skip: key == null ? 'χρειάζεται supabase start' : false, () async {
     final sa = store(), a = open(sa), b = open(store());
     // λογαριασμός
     expect(await a.signIn('dad$run@example.com', 'lathos-kodikos'), contains('δεν είναι σωστά'));
-    expect(await a.signUp('dad$run@example.com', 'Dad.$run', 'Dokimi-12345'), isNull);
+    expect(await register(a, 'dad$run@example.com', 'Dad.$run', 'Dokimi-12345'), isNull);
     expect(a.signedIn, isTrue);
     expect(a.familyId, isNull);
     expect(await b.signUp('dad$run@example.com', '', 'Dokimi-12345'), contains('Υπάρχει ήδη'));
-    expect(await b.signUp('mum$run@example.com', '', 'Dokimi-12345'), isNull);
+    expect(await register(b, 'mum$run@example.com', '', 'Dokimi-12345'), isNull);
     // username: το δικό του, μοναδικό, και σύνδεση με αυτό
     expect(a.username, 'dad.$run');
     expect(b.username, 'mum$run');
@@ -111,7 +165,7 @@ void main() {
     expect(await a.deleteFamily('Dokimi-12345'), isNull);
     expect(await a.deleteAccount('Dokimi-12345'), isNull);
     expect(await a.signOut(), isNull);
-    expect(await b.signUp('mum$run@example.com', '', 'Dokimi-12345'), isNull); // το email ελευθερώθηκε
+    expect(await register(b, 'mum$run@example.com', '', 'Dokimi-12345'), isNull); // το email ελευθερώθηκε
     for (final c in [a, a2, b]) { c.dispose(); }
   });
 
@@ -136,14 +190,14 @@ void main() {
     final (a, ca, sa) = await device(demo: true);
     final (b, cb, sb) = await device();
     final (c, cc, sc) = await device();
-    expect(await ca.signUp('sync-a$run@example.com', '', 'Dokimi-12345'), isNull);
+    expect(await register(ca, 'sync-a$run@example.com', '', 'Dokimi-12345'), isNull);
     expect(await ca.createFamily('Συγχρονισμός', 'Μπαμπάς'), isNull);
     await sa.startUpload();
     expect((sa.status, sa.waiting), (SyncStatus.ok, 0));
     expect(await sa.look(), hasLength(recordsOf(a.db!.data).length));
 
     for (final (cl, s, name, all) in [(cb, sb, 'Μαμά', true), (cc, sc, 'Παιδί', false)]) {
-      expect(await cl.signUp('sync-$name$run@example.com'.replaceAll('Μαμά', 'b').replaceAll('Παιδί', 'c'), '', 'Dokimi-12345'), isNull);
+      expect(await register(cl, 'sync-$name$run@example.com'.replaceAll('Μαμά', 'b').replaceAll('Παιδί', 'c'), '', 'Dokimi-12345'), isNull);
       expect(await cl.join((await ca.invite(seesAll: all)).code!, name), isNull);
       await s.startFrom(await s.look());
       expect((s.status, s.waiting), (SyncStatus.ok, 0));
@@ -303,7 +357,7 @@ void main() {
     }
     Future<void> until(bool Function() ok) async { for (var i = 0; i < 100 && !ok(); i++) { await Future<void>.delayed(const Duration(milliseconds: 50)); } }
     final (a, ca, sa) = await device(demo: true);
-    expect(await ca.signUp('auto-a$run@example.com', '', 'Dokimi-12345'), isNull);
+    expect(await register(ca, 'auto-a$run@example.com', '', 'Dokimi-12345'), isNull);
     await a.follow();
     await a.claimDevice(true);
     expect(await ca.createFamily('Αυτόματα', 'Μπαμπάς'), isNull);
@@ -311,7 +365,7 @@ void main() {
     await sa.startUpload();
     final n = (await sa.look()).length;
     final (b, cb, sb) = await device();
-    expect(await cb.signUp('auto-b$run@example.com', '', 'Dokimi-12345'), isNull);
+    expect(await register(cb, 'auto-b$run@example.com', '', 'Dokimi-12345'), isNull);
     expect(await cb.join((await ca.invite(seesAll: true)).code!, 'Μαμά'), isNull);
     await until(() => sb.status == SyncStatus.ok);
     expect((sb.on, sb.status, sb.waiting), (true, SyncStatus.ok, 0));
