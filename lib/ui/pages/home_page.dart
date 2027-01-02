@@ -156,7 +156,7 @@ class HomePage extends StatelessWidget {
       if (app.sync case final sync? when sync.news.isNotEmpty) NewsStrip(app: app, sync: sync),
       LayoutBuilder(builder: (ctx, bc) => bc.maxWidth >= 820
           ? IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [Expanded(flex: 3, child: balanceCard), const SizedBox(width: 14), Expanded(flex: 2, child: attnCard)]))
-          : Column(children: [balanceCard, attnCard])),
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [balanceCard, attnCard])),
       HfTabs(items: items, current: cur, onSelect: (k) => app.setTab('home', k)),
       body,
     ]);
