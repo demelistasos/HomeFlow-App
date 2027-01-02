@@ -17,7 +17,7 @@ void main() {
       final app = AppState(Storage.at(dir.path));
       await tester.pumpWidget(MaterialApp(theme: buildTheme(Hf.light), home: Scaffold(body: VersionPanelBody(app: app, from: from))));
       expect(find.textContaining(text), findsOneWidget);
-      expect(find.text('Έλεγχος για νέα έκδοση'), from == '' ? findsOneWidget : findsNothing);
+      expect(find.text('Έλεγχος για νέα έκδοση'), from == '' && !Platform.isMacOS ? findsOneWidget : findsNothing);
     });
   }
 }
