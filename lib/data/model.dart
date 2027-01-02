@@ -230,12 +230,12 @@ extension Model on Db {
       for (final t in transactions)
         if (t['accountId'] == a['id'] && t['planned'] != true)
           AccRow(strOf(t['date']), strOf(t['created']), amount: t['type'] == 'expense' ? -paidOf(t) : paidOf(t),
-              text: '${catName(t['categoryId'])}${truthy(t['note']) ? ' – ${t['note']}' : ''}', kind: strOf(t['type']), tx: t),
+              textOf: () => '${catName(t['categoryId'])}${truthy(t['note']) ? ' – ${t['note']}' : ''}', kind: strOf(t['type']), tx: t),
     ];
     // ίδια σειρά με το sort της JavaScript (σταθερό)
     final idx = {for (var i = 0; i < rows.length; i++) rows[i]: i};
     rows.sort((x, y) {
-      final c = '${x.date}|${x.created}'.compareTo('${y.date}|${y.created}');
+      final c = x.key.compareTo(y.key);
       if (c != 0) return c;
       final s = (x.snap != null ? -1 : 0) - (y.snap != null ? -1 : 0);
       return s != 0 ? s : idx[x]!.compareTo(idx[y]!);
@@ -263,9 +263,7 @@ extension Model on Db {
 
   ({String date, double balance})? accBalanceAt(J a, [String? date]) {
     if (isLimited(a)) return null;
-    final rows = accTimeline(a).where((r) => date == null || le(r.date, date)).toList();
-    if (rows.isEmpty) return null;
-    return (date: rows.last.date, balance: rows.last.bal);
+    return balanceIn(accTimeline(a), date);
   }
 
   // ======================= αυτοκίνητα, χωράφι, ασφάλειες =======================
@@ -320,11 +318,20 @@ class TenantStatus {
 }
 
 class AccRow {
-  AccRow(this.date, this.created, {this.snap, this.amount = 0, this.text = '', this.kind = '', this.move, this.tx});
-  final String date, created, text, kind;
+  AccRow(this.date, this.created, {this.snap, this.amount = 0, String text = '', String Function()? textOf, this.kind = '', this.move, this.tx}) : _text = textOf ?? (() => text);
+  final String date, created, kind;
+  final String Function() _text;
+  /// Φτιάχνεται μόνο όταν φαίνεται: τα υπόλοιπα περνούν όλες τις κινήσεις χωρίς να το χρειάζονται
+  late final String text = _text();
   final J? snap, move, tx;
   final double amount;
   double bal = 0;
   bool started = false;
-  String get key => '$date|$created';
+  late final String key = '$date|$created';
+}
+
+/// Το υπόλοιπο στο τέλος μιας μέρας (ή το τελευταίο), από έτοιμη χρονολογική σειρά
+({String date, double balance})? balanceIn(List<AccRow> rows, [String? date]) {
+  for (final r in rows.reversed) { if (date == null || le(r.date, date)) return (date: r.date, balance: r.bal); }
+  return null;
 }

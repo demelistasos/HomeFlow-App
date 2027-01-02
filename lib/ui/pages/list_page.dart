@@ -30,7 +30,7 @@ class _ListPageState extends State<ListPage> {
   @override
   void dispose() { qCtl.dispose(); super.dispose(); }
 
-  void _set(VoidCallback fn) { fn(); f.limit = 200; app.refresh(); }
+  void _set(VoidCallback fn) { fn(); app.refresh(); }
 
   /// Ημερομηνία για πίνακα: «Πέμ 1/10» (το έτος μόνο αν είναι άλλο από το φίλτρο)
   String tableDate(J t) {
@@ -61,7 +61,6 @@ class _ListPageState extends State<ListPage> {
           };
       sorted = [...rows]..sort((a, b) => cmp(a, b) * sortDir);
     }
-    final shown = sorted.take(f.limit).toList();
     final ym = '${f.year != 0 ? f.year : 'όλα'}${f.month != 0 ? '-${pad(f.month)}' : ''}';
 
     Widget dd<T>(T value, List<(T, String)> items, ValueChanged<T> on, String tip, {bool fill = false}) => Tooltip(
@@ -87,7 +86,7 @@ class _ListPageState extends State<ListPage> {
     final yearDd = dd<int>(f.year, [for (final y in years) (y, '$y'), (0, 'Όλες οι χρονιές')], (v) => _set(() => f.year = v), 'Χρονιά');
     final monthDd = dd<int>(f.month, [(0, 'Όλοι οι μήνες'), for (var i = 1; i <= 12; i++) (i, months[i - 1])], (v) => _set(() => f.month = v), 'Μήνας', fill: narrow);
 
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 18, 20, 100), children: [
+    final top = [
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, alignment: WrapAlignment.spaceBetween, children: [
         const Text('Κινήσεις', style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800)),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -127,14 +126,28 @@ class _ListPageState extends State<ListPage> {
         _card(context, 'Κινήσεις που βρέθηκαν', int0(rows.length), c.ink),
       ]),
       const SizedBox(height: 14),
-      if (rows.isEmpty)
-        const Panel(child: EmptyNote('Δεν βρέθηκαν κινήσεις με αυτά τα φίλτρα.'))
-      else
-        LayoutBuilder(builder: (ctx, bc) => bc.maxWidth >= 820 ? _table(context, db, shown) : Panel(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8), child: Column(children: [
-              for (final t in shown) TxRow(db: db, t: t, onTap: () => app.hooks?.openTx('', id: strOf(t['id']))),
-            ]))),
-      if (rows.length > shown.length)
-        Center(child: OutlinedButton(onPressed: () => setState(() => f.limit += 200), child: Text('Δείτε περισσότερες (${rows.length - shown.length} ακόμα)'))),
+      if (rows.isEmpty) const Panel(child: EmptyNote('Δεν βρέθηκαν κινήσεις με αυτά τα φίλτρα.')),
+    ];
+    // οι γραμμές φτιάχνονται καθώς κυλάει η σελίδα: όλες μαζί, με χιλιάδες κινήσεις, καθυστερούσαν
+    return CustomScrollView(slivers: [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+        sliver: SliverToBoxAdapter(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: top)),
+      ),
+      if (rows.isNotEmpty)
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          sliver: SliverLayoutBuilder(builder: (ctx, sc) {
+            final wide = sc.crossAxisExtent >= 820;
+            return PanelSliver(
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: wide ? 6 : 8),
+              sliver: wide
+                  ? SliverList.builder(itemCount: sorted.length + 1, itemBuilder: (_, i) => i == 0 ? _head(context) : _row(context, db, sorted[i - 1]))
+                  : SliverList.builder(itemCount: sorted.length, itemBuilder: (_, i) => TxRow(db: db, t: sorted[i], onTap: () => app.hooks?.openTx('', id: strOf(sorted[i]['id'])))),
+            );
+          }),
+        ),
+      const SliverToBoxAdapter(child: SizedBox(height: 100)),
     ]);
   }
 
@@ -149,7 +162,17 @@ class _ListPageState extends State<ListPage> {
         ),
       );
 
-  Widget _table(BuildContext context, Db db, List<J> shown) {
+  /// Οι στήλες του πίνακα: σταθερό πλάτος στην ημερομηνία και στο ποσό, τα υπόλοιπα μοιράζονται τον χώρο
+  Widget _cols(List<Widget> w) => Row(children: [
+        SizedBox(width: 110, child: w[0]),
+        Expanded(flex: 22, child: w[1]),
+        Expanded(flex: 30, child: w[2]),
+        Expanded(flex: 14, child: w[3]),
+        Expanded(flex: 18, child: w[4]),
+        SizedBox(width: 140, child: w[5]),
+      ]);
+
+  Widget _head(BuildContext context) {
     final c = context.hf;
     Widget th(String label, int col, {bool right = false}) {
       final sortable = col == 0 || col == 1 || col == 5;
@@ -169,39 +192,30 @@ class _ListPageState extends State<ListPage> {
       );
     }
 
-    Widget td(Widget w, {bool right = false}) => Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9), child: Align(alignment: right ? Alignment.centerRight : Alignment.centerLeft, child: w));
-    TableRow row(J t) {
-      final income = t['type'] == 'income';
-      final tn = truthy(t['tenantId']) ? db.tenantById(t['tenantId']) : null;
-      final acc = db.accById(strOf(t['accountId']));
-      final cells = [
-        td(Text(tableDate(t))),
-        td(Text('${db.catIcon(t['categoryId'])} ${db.catName(t['categoryId'])}', maxLines: 1, overflow: TextOverflow.ellipsis)),
-        td(Text.rich(TextSpan(children: [
-          TextSpan(text: strOf(t['note'])),
-          if (db.refundText(t).isNotEmpty) TextSpan(text: '${truthy(t['note']) ? ' · ' : ''}${db.refundText(t)}', style: TextStyle(color: c.ink3)),
-          if (t['planned'] == true) TextSpan(text: '  προγραμματισμένο', style: TextStyle(fontSize: 12, color: c.brand, fontWeight: FontWeight.w700)),
-        ]), maxLines: 2, overflow: TextOverflow.ellipsis)),
-        td(GText(tn != null ? '🔑 ${tn['name']}' : strOf(t['person']), maxLines: 1, overflow: TextOverflow.ellipsis)),
-        td(Text([strOf(t['method']), db.accLabel(acc)].where((x) => x.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis)),
-        td(Text('${income ? '+' : '−'} ${eur(numOf(t['amount']))}', style: TextStyle(fontWeight: FontWeight.w800, color: income ? c.inc : c.exp, fontFeatures: const [FontFeature.tabularFigures()])), right: true),
-      ];
-      return TableRow(
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
-        children: [for (final w in cells) TableRowInkWell(onTap: () => app.hooks?.openTx('', id: strOf(t['id'])), child: w)],
-      );
-    }
+    return _cols([th('Ημερομηνία', 0), th('Κατηγορία', 1), th('Σημείωση', 2), th('Πρόσωπο', 3), th('Τρόπος', 4), th('Ποσό', 5, right: true)]);
+  }
 
-    return Panel(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Table(
-        columnWidths: const {0: FixedColumnWidth(110), 1: FlexColumnWidth(2.2), 2: FlexColumnWidth(3), 3: FlexColumnWidth(1.4), 4: FlexColumnWidth(1.8), 5: FixedColumnWidth(140)},
-        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-        children: [
-          TableRow(children: [th('Ημερομηνία', 0), th('Κατηγορία', 1), th('Σημείωση', 2), th('Πρόσωπο', 3), th('Τρόπος', 4), th('Ποσό', 5, right: true)]),
-          for (final t in shown) row(t),
-        ],
-      ),
+  Widget _row(BuildContext context, Db db, J t) {
+    final c = context.hf;
+    Widget td(Widget w, {bool right = false}) => Padding(padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9), child: Align(alignment: right ? Alignment.centerRight : Alignment.centerLeft, child: w));
+    final income = t['type'] == 'income';
+    final tn = truthy(t['tenantId']) ? db.tenantById(t['tenantId']) : null;
+    final acc = db.accById(strOf(t['accountId']));
+    final cells = [
+      td(Text(tableDate(t))),
+      td(Text('${db.catIcon(t['categoryId'])} ${db.catName(t['categoryId'])}', maxLines: 1, overflow: TextOverflow.ellipsis)),
+      td(Text.rich(TextSpan(children: [
+        TextSpan(text: strOf(t['note'])),
+        if (db.refundText(t).isNotEmpty) TextSpan(text: '${truthy(t['note']) ? ' · ' : ''}${db.refundText(t)}', style: TextStyle(color: c.ink3)),
+        if (t['planned'] == true) TextSpan(text: '  προγραμματισμένο', style: TextStyle(fontSize: 12, color: c.brand, fontWeight: FontWeight.w700)),
+      ]), maxLines: 2, overflow: TextOverflow.ellipsis)),
+      td(GText(tn != null ? '🔑 ${tn['name']}' : strOf(t['person']), maxLines: 1, overflow: TextOverflow.ellipsis)),
+      td(Text([strOf(t['method']), db.accLabel(acc)].where((x) => x.isNotEmpty).join(' · '), maxLines: 1, overflow: TextOverflow.ellipsis)),
+      td(Text('${income ? '+' : '−'} ${eur(numOf(t['amount']))}', style: TextStyle(fontWeight: FontWeight.w800, color: income ? c.inc : c.exp, fontFeatures: const [FontFeature.tabularFigures()])), right: true),
+    ];
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
+      child: InkWell(onTap: () => app.hooks?.openTx('', id: strOf(t['id'])), child: _cols(cells)),
     );
   }
 }

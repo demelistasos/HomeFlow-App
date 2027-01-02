@@ -70,7 +70,7 @@ class Panel extends StatelessWidget {
                   color: gradient != null ? null : color == null ? c.paper : c.solid ? Color.alphaBlend(color!, c.paper) : color,
                   gradient: gradient,
                   borderRadius: r,
-                  border: Border.all(color: c.dark || gradient != null ? const Color(0x29FFFFFF) : const Color(0xD9FFFFFF)),
+                  border: Border.all(color: _edge(c.dark || gradient != null)),
                 ),
                 child: title == null
                     ? child
@@ -81,7 +81,7 @@ class Panel extends StatelessWidget {
                       ]),
               ),
               // φωτεινή πάνω άκρη (σαν φως πάνω στο γυαλί)
-              Positioned(left: 0, right: 0, top: 0, height: 22, child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.vertical(top: r.topLeft), gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0, .08, 1], colors: c.dark || gradient != null ? const [Color(0x47FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)] : const [Color(0xF2FFFFFF), Color(0x52FFFFFF), Color(0x00FFFFFF)]))))),
+              Positioned(left: 0, right: 0, top: 0, height: 22, child: IgnorePointer(child: DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.vertical(top: r.topLeft), gradient: _shine(c.dark || gradient != null))))),
             ]),
           ),
         ),
@@ -89,6 +89,61 @@ class Panel extends StatelessWidget {
     );
   }
 }
+
+/// Η ίδια κάρτα για μεγάλες λίστες, που φτιάχνουν μόνο τις γραμμές που φαίνονται.
+/// Χωρίς θόλωμα: πίσω της είναι μόνο το απαλό φόντο, και δεν ξεχωρίζει.
+class PanelSliver extends StatelessWidget {
+  const PanelSliver({super.key, required this.sliver, required this.padding});
+  final Widget sliver;
+  final EdgeInsets padding;
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedSliver(
+      decoration: _GlassDecoration(context.hf),
+      sliver: SliverPadding(padding: padding + const EdgeInsets.all(1), sliver: sliver), // 1: το πλάτος της γραμμής γύρω γύρω
+    );
+  }
+}
+
+/// Η όψη της Panel ζωγραφισμένη μονομιάς: σκιά (μόνο έξω από την κάρτα), χαρτί, γραμμή γύρω και φως στην πάνω άκρη
+class _GlassDecoration extends Decoration {
+  const _GlassDecoration(this.c);
+  final Hf c;
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _GlassPainter(c);
+  @override
+  bool operator ==(Object other) => other is _GlassDecoration && other.c == c;
+  @override
+  int get hashCode => c.hashCode;
+}
+
+class _GlassPainter extends BoxPainter {
+  _GlassPainter(this.c);
+  final Hf c;
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final rect = offset & configuration.size!;
+    final box = RRect.fromRectAndRadius(rect, const Radius.circular(26));
+    final shadows = glassShadow(c);
+    canvas.save();
+    canvas.clipPath(Path()..fillType = PathFillType.evenOdd..addRect(rect.inflate(80))..addRRect(box));
+    for (final s in shadows) { canvas.drawRRect(box.shift(s.offset).inflate(s.spreadRadius), s.toPaint()); }
+    canvas.restore();
+    // μέσα από το γυαλί η σκιά φαίνεται σαν απαλός τόνος
+    canvas.drawRRect(box, Paint()..color = Color.alphaBlend(c.paper, shadows.last.color));
+    final top = Rect.fromLTWH(rect.left, rect.top, rect.width, 22);
+    canvas.save();
+    canvas.clipRRect(box);
+    canvas.drawRect(top, Paint()..shader = _shine(c.dark).createShader(top));
+    canvas.restore();
+    canvas.drawRRect(box.deflate(.5), Paint()..style = PaintingStyle.stroke..color = _edge(c.dark));
+  }
+}
+
+/// Η γραμμή γύρω από την κάρτα, και το φως στην πάνω άκρη της
+Color _edge(bool dark) => dark ? const Color(0x29FFFFFF) : const Color(0xD9FFFFFF);
+LinearGradient _shine(bool dark) => LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0, .08, 1],
+    colors: dark ? const [Color(0x47FFFFFF), Color(0x14FFFFFF), Color(0x00FFFFFF)] : const [Color(0xF2FFFFFF), Color(0x52FFFFFF), Color(0x00FFFFFF)]);
 
 /// Η σκιά των καρτών του «Γυαλιού»
 List<BoxShadow> glassShadow(Hf c) => c.dark
