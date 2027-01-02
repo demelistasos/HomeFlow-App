@@ -1,4 +1,4 @@
-// NIKOnomy · Σύνδεση: βγαίνει πριν από την εφαρμογή, όπου είναι ανοιχτοί οι λογαριασμοί (όπως στο OBOLOS)
+// NIKOnomy · Σύνδεση: βγαίνει πριν από την εφαρμογή, σε όποιον έχει λογαριασμό ή θέλει να φτιάξει
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -9,7 +9,6 @@ import '../../app/state.dart';
 import '../../app/updater.dart';
 import '../../core/credentials.dart';
 import '../theme.dart';
-import '../update_ui.dart';
 import '../widgets.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -198,7 +197,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     ]),
                   ),
                 ),
-                Center(child: FamilySwitch(app: widget.app, child: Padding(padding: const EdgeInsets.all(10), child: Text('έκδοση $appVersion', style: TextStyle(color: c.ink3))))),
+                if (!widget.app.needsAccount) ...[
+                  TextButton(onPressed: busy ? null : widget.app.withoutAccount, child: const Text('Συνέχεια χωρίς λογαριασμό')),
+                  Text('Τα στοιχεία σας μένουν τότε μόνο σε αυτή τη συσκευή. Λογαριασμό φτιάχνετε και αργότερα.', textAlign: TextAlign.center, style: TextStyle(color: c.ink3, fontSize: 14)),
+                ],
+                Padding(padding: const EdgeInsets.all(10), child: Text('έκδοση $appVersion', textAlign: TextAlign.center, style: TextStyle(color: c.ink3))),
               ]),
             ),
           ),

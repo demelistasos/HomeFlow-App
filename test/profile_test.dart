@@ -167,10 +167,10 @@ void main() {
     await start();
     await be('dad', 'admin');
     await be(null);
-    app.switchFamily();
-    expect(app.cloud, isNotNull);
+    app.withoutAccount();
+    expect((app.cloud != null, app.familyOn), (true, true));
     await be('kid', 'member');
-    app.switchFamily();
+    app.withoutAccount();
     expect(app.cloud, isNotNull);
   });
 

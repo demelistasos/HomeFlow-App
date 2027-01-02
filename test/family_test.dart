@@ -567,9 +567,8 @@ void main() {
     });
   }
 
-  testWidgets('χωρίς ενεργοποίηση δεν φαίνεται πουθενά', (t) async {
+  testWidgets('χωρίς λογαριασμό: τίποτα για συγχρονισμό, μόνο τα ονόματα για το «Ποιος»', (t) async {
     await open(t, const Size(400, 1000), cloud: false);
-    expect(find.byTooltip('Το προφίλ μου'), findsNothing);
     expect(find.text('Συγχρονισμός'), findsNothing);
     expect(find.widgetWithText(TextField, 'Νέο όνομα'), findsOneWidget); // μόνο τα ονόματα για το «Ποιος»
   });
@@ -726,37 +725,52 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets('5 πατήματα στον αριθμό έκδοσης ανοίγουν και κλείνουν τα «Μέλη» σε αυτή τη συσκευή', (t) async {
-    final (app, _) = await open(t, const Size(1280, 860), cloud: false, owner: null);
-    Future<void> taps(int n) async {
-      app.go('settings', tab: 'version');
+  for (final (n, size) in [('mobile', const Size(400, 1000)), ('desktop', const Size(1280, 860))]) {
+    testWidgets('$n: χωρίς λογαριασμό η εφαρμογή δουλεύει, και η σύνδεση φαίνεται και είναι προαιρετική', (t) async {
+      final (app, _) = await open(t, size, cloud: false, owner: null);
       await t.pumpAndSettle();
-      for (var i = 0; i < n; i++) { await t.tap(find.textContaining('NIKOnomy έκδοση')); }
-      await t.pump(const Duration(milliseconds: 500));
-    }
-    await taps(4);
-    expect(app.familyOn, isFalse);
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1100)));
-    await taps(5);
-    await t.pumpAndSettle();
-    expect(app.familyOn, isTrue);
-    expect(app.sync!.on, isFalse); // δεν ξεκινάει συγχρονισμό
-    expect(File('${app.storage.configDir}/config.json').readAsStringSync(), contains('"family": true')); // μένει και μετά από επανεκκίνηση
-    // ζητάει σύνδεση, και από εκεί κλείνει με τον ίδιο τρόπο
-    expect(find.byType(LoginScreen), findsOneWidget);
-    await t.ensureVisible(find.textContaining('έκδοση'));
-    for (var i = 0; i < 5; i++) { await t.tap(find.textContaining('έκδοση')); }
-    await t.pump(const Duration(milliseconds: 500));
-    await t.runAsync(app.follow);
-    await t.pump();
-    expect((app.familyOn, app.cloud, app.sync), (false, null, null));
-    expect(find.byType(LoginScreen), findsNothing);
-    expect(find.byType(Shell), findsOneWidget);
-    // το κλείσιμο της σύνδεσης περνάει και από αληθινό isolate
-    for (var i = 0; i < 5; i++) {
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
-      await t.pump(const Duration(seconds: 1));
-    }
-    expect(t.takeException(), isNull);
-  });
+      final had = app.db!.transactions.length;
+      Future<void> settle() async { await t.pump(const Duration(milliseconds: 500)); await t.runAsync(app.follow); await t.pumpAndSettle(); }
+      expect((app.familyOn, app.cloud), (false, null));
+      expect(find.byType(Shell), findsOneWidget);
+      await shot(t, '$n-no-account');
+      // Ρυθμίσεις → Μέλη
+      await t.tap(find.text('Σύνδεση ή εγγραφή'));
+      await settle();
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(app.sync!.on, isFalse); // δεν ξεκινάει συγχρονισμό
+      expect(File('${app.storage.configDir}/config.json').readAsStringSync(), contains('"family": true')); // μένει και μετά από επανεκκίνηση
+      await shot(t, '$n-login-optional');
+      await t.ensureVisible(find.text('Συνέχεια χωρίς λογαριασμό'));
+      await t.tap(find.text('Συνέχεια χωρίς λογαριασμό'));
+      await settle();
+      expect((app.familyOn, app.cloud, app.sync), (false, null, null));
+      expect(find.byType(LoginScreen), findsNothing);
+      expect(app.db!.transactions.length, had);
+      // προφίλ πάνω δεξιά
+      await t.tap(find.byTooltip('Το προφίλ μου'));
+      await t.pumpAndSettle();
+      expect(find.text('Αποσύνδεση'), findsNothing);
+      await shot(t, '$n-no-account-menu');
+      await t.tap(find.text('Σύνδεση ή εγγραφή').last);
+      await settle();
+      expect(find.byType(LoginScreen), findsOneWidget);
+      // στοιχεία που ανήκουν σε λογαριασμό δεν ανοίγουν χωρίς αυτόν
+      app.storage.owner = 'u1';
+      app.cloud!.notifyListeners();
+      app.withoutAccount();
+      await settle();
+      expect(find.byType(LoginScreen), findsOneWidget);
+      expect(app.db, isNull);
+      app.storage.owner = null;
+      app.withoutAccount();
+      await settle();
+      // το κλείσιμο της σύνδεσης περνάει και από αληθινό isolate
+      for (var i = 0; i < 5; i++) {
+        await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await t.pump(const Duration(seconds: 1));
+      }
+      expect(t.takeException(), isNull);
+    });
+  }
 }

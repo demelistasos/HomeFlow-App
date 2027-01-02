@@ -18,6 +18,22 @@ import '../widgets.dart';
 
 String _sees(bool all) => all ? 'Βλέπει όλα' : 'Βλέπει μόνο όσα περνάει';
 
+/// «Μέλη», σε όποιον χρησιμοποιεί την εφαρμογή χωρίς λογαριασμό
+class NoAccountPanel extends StatelessWidget {
+  const NoAccountPanel({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) => Panel(
+        title: '👤 Λογαριασμός',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Με λογαριασμό βλέπετε τα ίδια στοιχεία σε όλες τις συσκευές σας και προσκαλείτε και άλλους. Είναι προαιρετικός: χωρίς αυτόν, τα στοιχεία μένουν μόνο σε αυτή τη συσκευή.', style: TextStyle(color: context.hf.ink3)),
+          const SizedBox(height: 12),
+          FilledButton(onPressed: app.openAccounts, child: const Text('Σύνδεση ή εγγραφή')),
+        ]),
+      );
+}
+
 class FamilyPanel extends StatefulWidget {
   const FamilyPanel({super.key, required this.app, required this.cloud});
   final AppState app;

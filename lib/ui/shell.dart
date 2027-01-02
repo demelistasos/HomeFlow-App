@@ -36,7 +36,7 @@ class Shell extends StatelessWidget {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final page = _page(context);
-    final body = Column(children: [UpdateBar(app: app), if (app.cloud case final cloud?) _TopBar(app: app, cloud: cloud, logo: !wide), Expanded(child: page)]);
+    final body = Column(children: [UpdateBar(app: app), _TopBar(app: app, cloud: app.cloud, logo: !wide), Expanded(child: page)]);
     final shortcuts = <ShortcutActivator, VoidCallback>{
       cmdKey(LogicalKeyboardKey.keyE): () => _newTx(context, 'expense'),
       cmdKey(LogicalKeyboardKey.keyI): () => _newTx(context, 'income'),
@@ -267,24 +267,24 @@ class _Sidebar extends StatelessWidget {
   }
 }
 
-/// Όπου υπάρχουν λογαριασμοί: πάνω δεξιά ποιος είναι συνδεδεμένος, με ρυθμίσεις και αποσύνδεση
+/// Πάνω δεξιά ποιος είναι συνδεδεμένος, με ρυθμίσεις και αποσύνδεση. Χωρίς λογαριασμό ([cloud] null), από εδώ συνδέεται.
 class _TopBar extends StatelessWidget {
   const _TopBar({required this.app, required this.cloud, required this.logo});
   final AppState app;
-  final Cloud cloud;
+  final Cloud? cloud;
   final bool logo;
 
   Future<void> _signOut() async {
-    final e = await cloud.signOut();
+    final e = await cloud!.signOut();
     if (e != null) app.toast(e);
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: cloud,
+        listenable: cloud ?? app,
         builder: (context, _) {
-          final c = context.hf;
-          final email = cloud.email ?? '', name = cloud.me?.name ?? '';
+          final c = context.hf, cloud = this.cloud;
+          final email = cloud?.email ?? '', name = cloud?.me?.name ?? '';
           final who = name.isNotEmpty ? name : email;
           return Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 14, 0),
@@ -299,20 +299,24 @@ class _TopBar extends StatelessWidget {
                 tooltip: 'Το προφίλ μου',
                 position: PopupMenuPosition.under,
                 padding: EdgeInsets.zero,
-                onSelected: (v) => v == 'out' ? _signOut() : app.go('settings'),
+                onSelected: (v) => switch (v) { 'out' => _signOut(), 'in' => app.openAccounts(), _ => app.go('settings') },
                 itemBuilder: (_) => [
                   if (who.isNotEmpty) ...[
                     PopupMenuItem(
                       enabled: false,
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
-                        if (cloud.username case final u?) Text(u, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.ink3)),
+                        if (cloud?.username case final u?) Text(u, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.ink3)),
                         if (name.isNotEmpty && email.isNotEmpty) Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.ink3)),
                       ]),
                     ),
                     const PopupMenuDivider(),
                   ],
-                  for (final (v, icon, label) in const [('settings', Icons.tune_rounded, 'Ρυθμίσεις'), ('out', Icons.logout_rounded, 'Αποσύνδεση')])
+                  for (final (v, icon, label) in [
+                    if (cloud == null) ('in', Icons.login_rounded, 'Σύνδεση ή εγγραφή'),
+                    ('settings', Icons.tune_rounded, 'Ρυθμίσεις'),
+                    if (cloud != null) ('out', Icons.logout_rounded, 'Αποσύνδεση'),
+                  ])
                     PopupMenuItem(value: v, child: Row(children: [Icon(icon, size: 22, color: c.ink2), const SizedBox(width: 12), Text(label)])),
                 ],
                 child: Padding(

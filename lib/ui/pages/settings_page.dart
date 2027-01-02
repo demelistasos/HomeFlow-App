@@ -48,7 +48,7 @@ class SettingsPage extends StatelessWidget {
       ...switch (cur) {
         'data' => _data(context),
         'version' => _version(context),
-        'family' => [if (cloud != null) FamilyPanel(app: app, cloud: cloud) else PersonsPanel(app: app)],
+        'family' => [if (cloud != null) FamilyPanel(app: app, cloud: cloud) else ...[NoAccountPanel(app: app), PersonsPanel(app: app)]],
         'exp' => [CategoriesPanel(app: app, type: 'expense')],
         'inc' => [CategoriesPanel(app: app, type: 'income')],
         _ => _general(context),

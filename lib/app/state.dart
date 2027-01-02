@@ -65,7 +65,7 @@ class AppState extends ChangeNotifier {
   /// Αλλάζει όταν ανοίγουν άλλα στοιχεία: μαζί φεύγει κάθε παράθυρο που έδειχνε τα προηγούμενα
   GlobalKey<NavigatorState> navKey = GlobalKey<NavigatorState>();
   UiHooks? hooks;
-  /// Λογαριασμός και ομάδα (null: δεν έχει ενεργοποιηθεί σε αυτή την έκδοση)
+  /// Λογαριασμός και ομάδα (null: χρησιμοποιεί την εφαρμογή χωρίς λογαριασμό)
   Cloud? get cloud => _cloud;
   Cloud? _cloud;
   set cloud(Cloud? c) { _cloud?.removeListener(follow); _cloud = c?..addListener(follow); follow(); }
@@ -517,32 +517,31 @@ class AppState extends ChangeNotifier {
 
   // ---------- ομάδα ----------
   static const _familyKey = 'family';
-  /// Αν έχει λογαριασμούς αυτή η συσκευή (σύνδεση στο άνοιγμα και «Μέλη»): με --dart-define=CLOUD=true,
-  /// ή με 5 πατήματα στον αριθμό έκδοσης, που τους ανοίγουν και τους κλείνουν παντού.
-  bool get familyOn => storage.cfg(_familyKey) as bool? ?? cloudEnabled;
+  /// Τα στοιχεία αυτής της συσκευής ανήκουν σε λογαριασμό: χωρίς σύνδεση δεν ανοίγουν
+  bool get needsAccount => storage.owner != null || storage.deviceSyncUser != null;
+  /// Ζητάει σύνδεση στο άνοιγμα. Ο λογαριασμός είναι προαιρετικός: όποιος δεν τον θέλει έχει τα στοιχεία μόνο στη συσκευή του.
+  bool get familyOn => storage.cfg(_familyKey) as bool? ?? (cloudEnabled || needsAccount);
 
-  /// Ανοίγει ή κλείνει τους λογαριασμούς. Δεν ανεβάζει τίποτα: ο συγχρονισμός ξεκινάει μόνο από το κουμπί του.
-  void switchFamily() {
-    if (cloud == null) {
-      storage.setCfg(_familyKey, true);
-      final c = Cloud(storage);
-      cloud = c;
-      (sync = Sync(this, c)).start();
-      toast('Οι λογαριασμοί άνοιξαν σε αυτή τη συσκευή.');
-    } else if (storage.owner != null && storage.owner != cloud!.sessionUser) {
-      // αλλιώς όποιος κρατάει τη συσκευή θα άνοιγε τα στοιχεία του χωρίς κωδικό
-      toast('Για να κλείσουν, συνδεθείτε με τον λογαριασμό που έχει τα στοιχεία αυτής της συσκευής.');
-    } else if ((sync?.on ?? false) && cloud!.hasSession) {
-      toast('Διακόψτε πρώτα τον συγχρονισμό, από την καρτέλα «Μέλη».');
-    } else {
-      storage.setCfg(_familyKey, false);
-      final c = cloud, s = sync;
-      cloud = null;
-      sync = null;
-      // αφού φύγουν οι οθόνες που τα ακούνε
-      WidgetsBinding.instance.addPostFrameCallback((_) { s?.dispose(); c?.dispose(); });
-      toast('Οι λογαριασμοί έκλεισαν σε αυτή τη συσκευή.');
-    }
+  /// «Σύνδεση ή εγγραφή». Δεν ανεβάζει τίποτα: ο διαχειριστής ξεκινάει τον συγχρονισμό μόνο από το κουμπί του.
+  void openAccounts() {
+    if (cloud != null) return;
+    storage.setCfg(_familyKey, true);
+    final c = Cloud(storage);
+    cloud = c;
+    (sync = Sync(this, c)).start();
+    notifyListeners();
+  }
+
+  /// «Συνέχεια χωρίς λογαριασμό», από την οθόνη της σύνδεσης. Όχι αν τα στοιχεία ανήκουν σε λογαριασμό:
+  /// αλλιώς όποιος κρατάει τη συσκευή θα τα άνοιγε χωρίς κωδικό.
+  void withoutAccount() {
+    final c = cloud, s = sync;
+    if (c == null || needsAccount || c.sessionUser != null) return;
+    storage.setCfg(_familyKey, false);
+    cloud = null;
+    sync = null;
+    // αφού φύγουν οι οθόνες που τα ακούνε
+    WidgetsBinding.instance.addPostFrameCallback((_) { s?.dispose(); c.dispose(); });
     notifyListeners();
   }
 
