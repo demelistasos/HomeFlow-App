@@ -94,7 +94,7 @@ BEGIN
             VALUE "FileDescription", "NIKOnomy" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "HomeFlow" "\0"
-            VALUE "LegalCopyright", "HomeFlow" "\0"
+            VALUE "LegalCopyright", "Stilvon Apps" "\0"
             VALUE "OriginalFilename", "HomeFlow.exe" "\0"
             VALUE "ProductName", "HomeFlow" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

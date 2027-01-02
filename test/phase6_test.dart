@@ -79,6 +79,8 @@ void main() {
     expect(releaseFromTag('x/y', '0.2.4', '0.2.4'), isNull);
   });
 
+  test('οι νέες εκδόσεις έρχονται από τον χώρο του Stilvon Apps', () => expect(updateRepo, 'Stilvon/nikonomy'));
+
   test('αποτυπώματα SHA256SUMS.txt', () {
     final h = 'a' * 64, h2 = 'B' * 64;
     expect(parseSums('$h  HomeFlow-Windows-0.2.1.zip\r\n$h2 *HomeFlow-Android-0.2.1.apk\nσκουπίδια'), {
