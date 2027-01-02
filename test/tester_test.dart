@@ -100,8 +100,10 @@ void main() {
   });
 
   test('σχόλια: το έτοιμο email έχει μόνο έκδοση και σύστημα', () {
+    expect(feedbackUri(system: 'x').path, 'stilvonapps@gmail.com');
+    final email = feedbackEmail;
     feedbackEmail = 'sxolia@example.com';
-    addTearDown(() => feedbackEmail = '');
+    addTearDown(() => feedbackEmail = email);
     final u = feedbackUri(system: 'Android 14');
     expect(u.scheme, 'mailto');
     expect(u.path, 'sxolia@example.com');
@@ -111,7 +113,8 @@ void main() {
   });
 
   testWidgets('σχόλια: χωρίς διεύθυνση δεν φαίνεται κουμπί, με διεύθυνση ανοίγει από τη Βοήθεια', (t) async {
-    addTearDown(() => feedbackEmail = '');
+    final email = feedbackEmail;
+    addTearDown(() => feedbackEmail = email);
     await open(t, const Size(360, 740));
     Future<void> help() async {
       await t.tap(find.text('Περισσότερα'));
@@ -120,6 +123,7 @@ void main() {
       await t.tap(find.text('Βοήθεια'));
       await t.pump(const Duration(seconds: 1));
     }
+    feedbackEmail = '';
     await help();
     expect(find.textContaining('Στείλτε μας σχόλια', findRichText: true), findsNothing);
     await t.tap(find.byTooltip('Κλείσιμο'));

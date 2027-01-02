@@ -10,9 +10,9 @@ import '../app/updater.dart' show appVersion;
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Το email που δέχεται τα σχόλια. Όσο είναι κενό, το κουμπί δεν φαίνεται πουθενά.
+/// Το email που δέχεται τα σχόλια. Αν είναι κενό, το κουμπί δεν φαίνεται πουθενά.
 @visibleForTesting
-String feedbackEmail = const String.fromEnvironment('FEEDBACK_EMAIL');
+String feedbackEmail = const String.fromEnvironment('FEEDBACK_EMAIL', defaultValue: 'stilvonapps@gmail.com');
 
 bool get feedbackEnabled => feedbackEmail.isNotEmpty;
 
