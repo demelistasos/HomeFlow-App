@@ -8,8 +8,9 @@ import 'package:homeflow/data/storage.dart';
 import 'package:homeflow/ui/theme.dart';
 import 'package:homeflow/ui/update_ui.dart';
 
+// το κείμενο στο κενό αλλάζει ανά σύστημα (Windows, Mac, Android): εδώ μόνο ό,τι λένε όλα
 void main() {
-  for (final (from, text) in const [('play', 'έρχονται από το Google Play'), ('link', 'σας στέλνουμε εμείς το νέο αρχείο'), ('', 'κουμπί «Κατέβασμα»')]) {
+  for (final (from, text) in const [('play', 'έρχονται από το Google Play'), ('link', 'σας στέλνουμε εμείς το νέο αρχείο'), ('', 'Τα στοιχεία σας δεν αλλάζουν')]) {
     testWidgets('Ρυθμίσεις → Έκδοση, CHANNEL=$from', (tester) async {
       final dir = Directory.systemTemp.createTempSync('hf-channel-');
       addTearDown(() => dir.deleteSync(recursive: true));
