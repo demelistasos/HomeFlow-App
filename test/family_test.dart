@@ -20,6 +20,7 @@ import 'package:homeflow/ui/forms3.dart';
 import 'package:homeflow/ui/pages/login_screen.dart';
 import 'package:homeflow/ui/pages/start_screens.dart';
 import 'package:homeflow/ui/shell.dart';
+import 'package:supabase/supabase.dart' show AuthRetryableFetchException;
 
 class FakeCloud extends Cloud {
   FakeCloud(super.storage) : super(url: 'http://127.0.0.1:9', key: 'x');
@@ -103,6 +104,15 @@ class FakeCloud extends Cloud {
 }
 
 void main() {
+  test('λάθος του server δεν λέγεται «χωρίς ίντερνετ»', () {
+    const offline = 'Δεν υπάρχει σύνδεση στο ίντερνετ. Ξαναδοκιμάστε σε λίγο.';
+    // όπως το στέλνει η Supabase όταν το Gmail δεν δέχεται τα στοιχεία του SMTP
+    final mail = cloudError(AuthRetryableFetchException(message: '{"code":500,"error_code":"unexpected_failure","msg":"Error sending recovery email"}', statusCode: '500'));
+    expect(mail, startsWith('Το email δεν στάλθηκε.'));
+    expect(cloudError(AuthRetryableFetchException(message: '', statusCode: '503')), startsWith('Η υπηρεσία δεν απαντάει σωστά'));
+    expect(cloudError(AuthRetryableFetchException(message: 'SocketException: Failed host lookup')), offline);
+  });
+
   setUpAll(() async {
     clock = () => DateTime(2026, 12, 29, 10); // τα ψεύτικα στοιχεία είναι του Δεκεμβρίου 2026
     await (FontLoader('Commissioner')..addFont(rootBundle.load('assets/fonts/Commissioner.ttf'))).load();

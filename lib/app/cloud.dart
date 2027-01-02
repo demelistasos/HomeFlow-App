@@ -336,6 +336,12 @@ bool isOffline(Object e) => e is SocketException || e is HandshakeException || e
 
 /// Τα λάθη σε απλά ελληνικά
 String cloudError(Object e) {
+  // έφτασε στον server και απέτυχε εκεί: η βιβλιοθήκη δίνει το ίδιο είδος λάθους και όταν λείπει το ίντερνετ, αλλά χωρίς αριθμό
+  if (e is AuthRetryableFetchException && e.statusCode != null) {
+    return e.message.contains(RegExp(r'sending .*email', caseSensitive: false))
+        ? 'Το email δεν στάλθηκε. Δεν φταίει η σύνδεσή σας, το πρόβλημα είναι στην αποστολή. Ξαναδοκιμάστε αργότερα.'
+        : 'Η υπηρεσία δεν απαντάει σωστά αυτή τη στιγμή. Δεν φταίει η σύνδεσή σας. Ξαναδοκιμάστε σε λίγο.';
+  }
   if (isOffline(e)) {
     return 'Δεν υπάρχει σύνδεση στο ίντερνετ. Ξαναδοκιμάστε σε λίγο.';
   }
