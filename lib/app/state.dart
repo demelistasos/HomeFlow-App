@@ -786,8 +786,7 @@ class AppState extends ChangeNotifier {
       ..month = month
       ..cat = cat
       ..type = type
-      ..q = q
-      ..limit = 200;
+      ..q = q;
     go('list', tab: type);
   }
 

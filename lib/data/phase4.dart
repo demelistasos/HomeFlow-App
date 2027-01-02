@@ -168,11 +168,12 @@ extension Phase4 on Db {
   List<J> cashAccounts() => accounts.where((a) => a['archived'] != true && a['kind'] == 'cash' && a['currency'] == 'EUR').toList();
   List<J> zeroAccounts() => accounts.where((a) => a['archived'] != true && !isLimited(a) && (lastBal(a)?.balance ?? 0).abs() < 0.005).toList();
 
-  MoneyTot moneyTotals([String? date]) {
+  /// [lines]: οι έτοιμες σειρές των λογαριασμών, όταν ζητιούνται πολλές ημερομηνίες μαζί
+  MoneyTot moneyTotals([String? date, Map<J, List<AccRow>>? lines]) {
     final by = <String, double>{};
     for (final a in accounts) {
       if (a['archived'] == true) continue;
-      final b = date != null ? balAt(a, date) : lastBal(a)?.balance;
+      final b = lines != null ? balanceIn(lines[a] ?? const [], date)?.balance : date != null ? balAt(a, date) : lastBal(a)?.balance;
       if (b == null) continue;
       by[accCur(a)] = (by[accCur(a)] ?? 0) + b;
     }
@@ -183,12 +184,13 @@ extension Phase4 on Db {
   List<({String s, double v})> moneyChartPts() {
     final dates = [for (final a in accounts) ...[for (final h in listOf(a['history'])) strOf(h['date']), for (final m in listOf(a['moves'])) strOf(m['date'])]]..sort();
     if (dates.isEmpty) return [];
-    final pts = <({String s, double v})>[];
-    var s = dates.first.substring(0, 7);
-    final end = curYM();
-    for (var g = 0; le(s, end) && g < 240; s = addMonths(s, 1), g++) { pts.add((s: s, v: moneyTotals('$s-${pad(lastDay(s))}').all)); }
-    final show = pts.length > 12 ? pts.sublist(pts.length - 12) : pts;
-    return show.length < 2 ? [] : show;
+    // μόνο οι μήνες που φαίνονται, και κάθε λογαριασμός διαβάζεται μία φορά
+    final end = curYM(), first = dates.first.substring(0, 7), from = addMonths(end, -11);
+    final lines = Map<J, List<AccRow>>.identity()..addAll({for (final a in openAccounts) if (!isLimited(a)) a: accTimeline(a)});
+    final pts = <({String s, double v})>[
+      for (var s = lt(first, from) ? from : first; le(s, end); s = addMonths(s, 1)) (s: s, v: moneyTotals('$s-${pad(lastDay(s))}', lines).all),
+    ];
+    return pts.length < 2 ? [] : pts;
   }
 
   /// Ανά τράπεζα (σε €), από το μεγαλύτερο

@@ -1,5 +1,7 @@
 // HomeFlow · Κινήσεις, πάγια, υπενθυμίσεις, φίλτρα και αναζήτηση
 // (αντίστοιχο των form.js, list.js, recurring.js, search.js και μέρους των model.js, accounts.js, extras.js)
+import 'dart:typed_data';
+
 import '../core/format.dart';
 import 'currency.dart';
 import 'db.dart';
@@ -11,16 +13,17 @@ const accKindsPay = ['current', 'cash', 'deposit', 'other'];
 
 /// Πεζά, χωρίς τόνους, «ς» → «σ» (για αναζήτηση)
 String normS(dynamic s) {
-  const from = 'άέήίόύώϊϋΐΰ', to = 'αεηιουωιυιυ';
-  final b = StringBuffer();
-  for (final ch in strOf(s).toLowerCase().runes.map(String.fromCharCode)) {
-    final i = from.indexOf(ch);
-    b.write(i >= 0 ? to[i] : ch == 'ς' ? 'σ' : ch);
-  }
-  // τόνοι στα λατινικά (é, ü κ.λπ.)
-  return b.toString().replaceAllMapped(RegExp('[àáâãäå]'), (_) => 'a').replaceAllMapped(RegExp('[èéêë]'), (_) => 'e').replaceAllMapped(RegExp('[ìíîï]'), (_) => 'i')
-      .replaceAllMapped(RegExp('[òóôõö]'), (_) => 'o').replaceAllMapped(RegExp('[ùúûü]'), (_) => 'u');
+  final t = strOf(s).toLowerCase();
+  final out = Uint16List(t.length);
+  for (var i = 0; i < t.length; i++) { final c = t.codeUnitAt(i); out[i] = c < 0x80 ? c : _plain[c] ?? c; }
+  return String.fromCharCodes(out);
 }
+
+/// Τονισμένα ελληνικά, τελικό σίγμα και τονισμένα λατινικά (é, ü κ.λπ.) → απλό γράμμα
+final _plain = () {
+  const from = 'άέήίόύώϊϋΐΰςàáâãäåèéêëìíîïòóôõöùúûü', to = 'αεηιουωιυιυσaaaaaaeeeeiiiiooooouuuu';
+  return {for (var i = 0; i < from.length; i++) from.codeUnitAt(i): to.codeUnitAt(i)};
+}();
 
 const _gr2lat = {'α': 'a', 'β': 'v', 'γ': 'g', 'δ': 'd', 'ε': 'e', 'ζ': 'z', 'η': 'i', 'θ': 'th', 'ι': 'i', 'κ': 'k', 'λ': 'l', 'μ': 'm', 'ν': 'n', 'ξ': 'ks', 'ο': 'o', 'π': 'p', 'ρ': 'r', 'σ': 's', 'τ': 't', 'υ': 'i', 'φ': 'f', 'χ': 'h', 'ψ': 'ps', 'ω': 'o'};
 
@@ -35,9 +38,8 @@ class ListFilter {
   int year = now.year; // 0 = όλες οι χρονιές
   int month = 0; // 0 = όλοι οι μήνες
   String type = 'all', cat = '', q = '';
-  int limit = 200;
   bool get any => cat.isNotEmpty || q.isNotEmpty || type != 'all' || month != 0;
-  void clear() { cat = ''; q = ''; type = 'all'; month = 0; limit = 200; }
+  void clear() { cat = ''; q = ''; type = 'all'; month = 0; }
 }
 
 /// Ό,τι γράφει η φόρμα κίνησης
@@ -471,6 +473,9 @@ extension TxLogic on Db {
 
   List<J> filteredList(ListFilter f) {
     final qt = normS(f.q.trim()).split(RegExp(r'\s+')).where((x) => x.isNotEmpty).toList();
+    // ένα ποσό έχει μόνο ψηφία και σημεία: χωρίς τέτοιο στην αναζήτηση, δεν χρειάζεται να γραφτεί για κάθε κίνηση
+    final nums = qt.any((x) => RegExp(r'^[0-9.,\-]+$').hasMatch(x));
+    final names = qt.isEmpty ? const <String, String>{} : {for (final c in categories) strOf(c['id']): normS(c['name'])};
     final out = countedTx.where((t) {
       if (f.year != 0 && yOf(t) != f.year) return false;
       if (f.month != 0 && mOf(t) != f.month) return false;
@@ -478,7 +483,8 @@ extension TxLogic on Db {
       if (f.cat.isNotEmpty && t['categoryId'] != f.cat) return false;
       if (qt.isNotEmpty) {
         final tn = truthy(t['tenantId']) ? tenantById(t['tenantId']) : null;
-        final hay = normS([catName(t['categoryId']), t['note'], t['person'], t['method'], tn?['name'] ?? '', numFmt(numOf(t['amount'])), jsNum(t['amount']).replaceAll('.', ',')].map(strOf).join(' '));
+        final amt = nums ? ' ${numFmt(numOf(t['amount']))} ${jsNum(t['amount']).replaceAll('.', ',')}' : '';
+        final hay = '${names[t['categoryId']] ?? normS(catName(t['categoryId']))} ${normS('${strOf(t['note'])} ${strOf(t['person'])} ${strOf(t['method'])} ${strOf(tn?['name'])}')}$amt';
         if (!qt.every(hay.contains)) return false;
       }
       return true;
@@ -514,11 +520,12 @@ extension TxLogic on Db {
     final sk = toks.map(skel).toList();
     final nq0 = normS(q);
     final qLat = RegExp('[a-z]').hasMatch(nq0), qGr = RegExp('[α-ω]').hasMatch(nq0);
+    final lat = RegExp('[a-z]'), gr = RegExp('[α-ω]');
     bool hit(String text) {
       final h = normS(text);
       if (toks.every(h.contains)) return true;
       // ελληνικά ↔ λατινικά μόνο όταν το κείμενο έχει το «άλλο» αλφάβητο (π.χ. «μαρια» → Maria)
-      if (!((qGr && RegExp('[a-z]').hasMatch(h)) || (qLat && RegExp('[α-ω]').hasMatch(h)))) return false;
+      if (!((qGr && lat.hasMatch(h)) || (qLat && gr.hasMatch(h)))) return false;
       final hs = skel(text);
       return sk.every((t) => t.length >= 3 && hs.contains(t));
     }
@@ -566,8 +573,10 @@ extension TxLogic on Db {
     }
     // κινήσεις: κείμενο, κατηγορία, ποσό
     final txs = <J>[];
+    final nums = toks.any((x) => RegExp(r'^[0-9.,\-]+$').hasMatch(x));
     for (final t in transactions) {
-      final hay = '${catName(t['categoryId'])} ${strOf(t['note'])} ${strOf(t['person'])} ${strOf(t['method'])} ${numFmt(numOf(t['amount']))} ${jsNum(t['amount']).replaceAll('.', ',')} ${dateLabel(t)} ${months[mOf(t) - 1]} ${strOf(tenantById(strOf(t['tenantId']))?['name'])}';
+      final amt = nums ? '${numFmt(numOf(t['amount']))} ${jsNum(t['amount']).replaceAll('.', ',')}' : '';
+      final hay = '${catName(t['categoryId'])} ${strOf(t['note'])} ${strOf(t['person'])} ${strOf(t['method'])} $amt ${dateLabel(t)} ${months[mOf(t) - 1]} ${strOf(tenantById(strOf(t['tenantId']))?['name'])}';
       if (hit(hay)) txs.add(t);
     }
     txs.sort((a, b) => strOf(b['date']).compareTo(strOf(a['date'])));
