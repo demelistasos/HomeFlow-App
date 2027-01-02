@@ -18,7 +18,7 @@ const personalSettings = {
 };
 
 /// Ρυθμίσεις που είναι κοινές για όλη την οικογένεια. Ό,τι δεν είναι εδώ, δεν μοιράζεται.
-const sharedSettings = {'persons', 'memberPersons', 'personWas', 'methods', 'rentCategoryId', 'taxCategoryId', 'usdPerEur', 'migrations'};
+const sharedSettings = {'persons', 'memberPersons', 'personWas', 'methods', 'rentCategoryId', 'taxCategoryId', 'usdPerEur', 'rates', 'migrations'};
 
 /// Λίστες με εγγραφές, και ποιες λίστες μέσα τους ταξιδεύουν χωριστά (με το πεδίο που τις ξεχωρίζει)
 const _lists = <String, Map<String, String>>{
