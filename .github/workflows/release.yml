@@ -1,7 +1,9 @@
 # HomeFlow (Flutter) · Νέα έκδοση σε κάθε αλλαγή στο main
 # Ένα app για όλα: Windows, Android (εδώ), iPhone/iPad και Mac (αργότερα, θέλουν Mac και λογαριασμό Apple)
 # Έλεγχοι → Windows (zip) + Android (APK) → «αποτυπώματα» SHA256SUMS.txt → GitHub Release v0.2.N
-# Η εφαρμογή ελέγχει τα releases του repo και προτείνει την ενημέρωση (lib/app/updater.dart).
+# Κάθε έκδοση βγαίνει σε δύο χώρους:
+#   · RELEASES_REPO (Stilvon Apps, δημόσιο, μόνο οι εκδόσεις): από εκεί κατεβάζουν όλοι, και εκεί κοιτάει η εφαρμογή (lib/app/updater.dart)
+#   · αυτό το αποθετήριο: για όσες παλιές εκδόσεις κοιτάνε ακόμα εδώ, και για το «Τι άλλαξε» της επόμενης
 #
 # Κάθε αλλαγή στο main περνάει μόνο από ελέγχους. Νέα έκδοση βγαίνει ΜΟΝΟ όταν ζητηθεί:
 #   · GitHub → Actions → «Έκδοση» → Run workflow, ή
@@ -13,6 +15,9 @@
 #   ANDROID_KEY_ALIAS
 #   ANDROID_KEY_PASSWORD
 # Χωρίς αυτά η έκδοση βγαίνει μόνο για Windows.
+# Υποχρεωτικό για έκδοση:
+#   RELEASES_TOKEN   κλειδί του λογαριασμού Stilvon Apps, μόνο για το RELEASES_REPO (Contents: read and write).
+#                    Όχι κλειδί προσωπικού λογαριασμού: το GitHub δείχνει τον κάτοχό του ως συντάκτη της έκδοσης.
 name: Έκδοση
 
 on:
@@ -31,6 +36,7 @@ permissions:
 env:
   FLUTTER_VERSION: 3.50.3
   HF_VERSION: 0.2.${{ github.run_number }}
+  RELEASES_REPO: stilvonapps/nikonomy
 
 jobs:
   test:
@@ -55,6 +61,14 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/release-')
     runs-on: windows-latest
     steps:
+      # πριν από το χτίσιμο, για να μη βγει έκδοση που δεν μπορεί να ανέβει
+      - name: Έλεγχος του χώρου των εκδόσεων
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then echo "::error::Λείπει το RELEASES_TOKEN"; exit 1; fi
+          [ "$(gh api "repos/$RELEASES_REPO" --jq .permissions.push)" = true ] || { echo "::error::Το RELEASES_TOKEN δεν γράφει στο $RELEASES_REPO"; exit 1; }
       - uses: actions/checkout@v5
       - name: Flutter ${{ env.FLUTTER_VERSION }}
         shell: bash
@@ -62,7 +76,7 @@ jobs:
           git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter --version
-      - run: flutter build windows --release --build-name=${{ env.HF_VERSION }} --build-number=${{ github.run_number }} --dart-define=HF_VERSION=${{ env.HF_VERSION }} --dart-define=HF_REPO=${{ github.repository }}
+      - run: flutter build windows --release --build-name=${{ env.HF_VERSION }} --build-number=${{ github.run_number }} --dart-define=HF_VERSION=${{ env.HF_VERSION }} --dart-define=HF_REPO=${{ env.RELEASES_REPO }}
       - name: Zip
         shell: pwsh
         run: |
@@ -103,7 +117,7 @@ jobs:
           echo "$KS" | base64 -d > android/app/upload.jks
           printf 'storeFile=upload.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > android/key.properties
       - if: steps.key.outputs.ok == 'true'
-        run: flutter build apk --release --build-name=${{ env.HF_VERSION }} --build-number=${{ github.run_number }} --dart-define=HF_VERSION=${{ env.HF_VERSION }} --dart-define=HF_REPO=${{ github.repository }}
+        run: flutter build apk --release --build-name=${{ env.HF_VERSION }} --build-number=${{ github.run_number }} --dart-define=HF_VERSION=${{ env.HF_VERSION }} --dart-define=HF_REPO=${{ env.RELEASES_REPO }}
       - if: steps.key.outputs.ok == 'true'
         run: mv build/app/outputs/flutter-apk/app-release.apk "HomeFlow-Android-${HF_VERSION}.apk"
       - if: steps.key.outputs.ok == 'true'
@@ -126,7 +140,8 @@ jobs:
         run: sha256sum HomeFlow-* > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Release
         env:
-          GH_TOKEN: ${{ github.token }}
+          RELEASES_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          CODE_TOKEN: ${{ github.token }}
           CHANGES: ${{ inputs.changes }}
         run: |
           # οι γραμμές «- …» εμφανίζονται στη μπάρα ενημέρωσης της εφαρμογής (changesOf στο updater.dart)
@@ -134,11 +149,15 @@ jobs:
             printf '%s\n' "$CHANGES" | tr ';' '\n' | sed 's/^ */- /' > notes.md
           else
             prev=$(git describe --tags --match 'v[0-9]*' --abbrev=0 2>/dev/null || true)
-            git log --no-merges --format='- %s' ${prev:+"$prev"..}HEAD | head -20 > notes.md
+            git log --no-merges --format='- %s' ${prev:+"$prev"..}HEAD | head -20 | sed -E 's/ \(#[0-9]+\)$//' > notes.md
           fi
           printf '\nWindows: ενημερώνεται μόνο του από την εφαρμογή. Android: κατεβάστε το APK, αν υπάρχει.\n' >> notes.md
           cat notes.md
-          gh release create "v${HF_VERSION}" HomeFlow-* SHA256SUMS.txt \
+          GH_TOKEN="$RELEASES_TOKEN" gh release create "v${HF_VERSION}" HomeFlow-* SHA256SUMS.txt \
+            --repo "$RELEASES_REPO" \
+            --title "NIKOnomy ${HF_VERSION}" \
+            --notes-file notes.md
+          GH_TOKEN="$CODE_TOKEN" gh release create "v${HF_VERSION}" HomeFlow-* SHA256SUMS.txt \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "NIKOnomy ${HF_VERSION}" \
             --notes-file notes.md
