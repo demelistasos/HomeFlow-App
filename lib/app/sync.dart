@@ -1,4 +1,4 @@
-// NIKOnomy · Συγχρονισμός: τα ίδια οικονομικά σε όλες τις συσκευές της οικογένειας
+// NIKOnomy · Συγχρονισμός: τα ίδια οικονομικά σε όλες τις συσκευές της ομάδας
 //
 // Η εφαρμογή γράφει πάντα πρώτα στο αρχείο της συσκευής. Εδώ κρατάμε χωριστά ένα «είδωλο»: τι είχε η βάση
 // την τελευταία φορά που μιλήσαμε. Ό,τι διαφέρει το αρχείο από το είδωλο είναι δικές μας αλλαγές που περιμένουν,
@@ -30,14 +30,14 @@ enum SyncStatus {
 }
 
 class _Saved {
-  _Saved({required this.family, required this.user, this.full = true, this.importing = false, this.before});
+  _Saved({required this.family, required this.user, this.scope = 'all', this.importing = false, this.before});
   _Saved.of(Map<String, dynamic> j)
-      : family = '${j['family']}', user = '${j['user']}', full = j['full'] == true, importing = j['importing'] == true,
+      : family = '${j['family']}', user = '${j['user']}', scope = j['scope'] as String? ?? (j['full'] == true ? 'all' : ''), importing = j['importing'] == true,
         before = j['before'] as String?, cursor = (j['cursor'] as num).toInt(), seen = (j['seen'] as num?)?.toInt(),
         mirror = (j['mirror'] as Map).cast<String, String>().map(MapEntry.new), dead = {for (final k in j['dead'] as List) '$k'};
   final String family, user;
-  /// Έβλεπα όλα ή μόνο τα δικά μου
-  bool full;
+  /// Τι μου επιτρεπόταν να βλέπω (Member.scope)
+  String scope;
   /// Η πρώτη αποστολή δεν έχει τελειώσει
   bool importing;
   /// Αντίγραφο με όσα είχε η συσκευή πριν
@@ -49,7 +49,7 @@ class _Saved {
   Records mirror = {};
   /// Κινήσεις από πάγια που ξέρουμε ότι σβήστηκαν
   Set<String> dead = {};
-  Map<String, dynamic> toJson() => {'family': family, 'user': user, 'full': full, 'importing': importing, 'before': before, 'cursor': cursor, 'seen': seen, 'mirror': mirror, 'dead': dead.toList()};
+  Map<String, dynamic> toJson() => {'family': family, 'user': user, 'scope': scope, 'importing': importing, 'before': before, 'cursor': cursor, 'seen': seen, 'mirror': mirror, 'dead': dead.toList()};
 }
 
 class Sync extends ChangeNotifier {
@@ -72,21 +72,40 @@ class Sync extends ChangeNotifier {
   _Saved? _st;
   Records? _base;
   bool _busy = false, _again = false, _allowDeletes = false, _disposed = false;
+  Future<void> _current = Future.value();
   Timer? _tick, _soon;
-  File get _file => File('${app.storage.configDir}${Platform.pathSeparator}sync.json');
+  File get _file => app.storage.syncFile;
 
   @override
   void dispose() { _disposed = true; _tick?.cancel(); _soon?.cancel(); cloud.removeListener(_cloudChanged); super.dispose(); }
 
   // ---------- άνοιγμα ----------
   Future<void> start({bool timers = true}) async {
-    try {
-      if (_file.existsSync()) _st = _Saved.of((jsonDecode(_file.readAsStringSync()) as Map).cast<String, dynamic>());
-    } catch (e) { debugPrint('sync: $e'); /* χαλασμένο είδωλο: ξεκινάει ξανά ο χρήστης, δεν μαντεύουμε */ }
-    if (on) status = SyncStatus.working;
+    _read();
     if (timers) _tick = Timer.periodic(every, (_) => run());
     await cloud.restore();
     await run();
+  }
+
+  /// Κλείνουν τα στοιχεία αυτού του λογαριασμού. Ο συγχρονισμός τους μένει γραμμένος για όταν ξανανοίξουν.
+  void close() {
+    _st = null;
+    _base = null;
+    _news = [];
+    _last = null;
+    lastOk = null;
+    _allowDeletes = false;
+    _soon?.cancel();
+    _set(SyncStatus.off);
+  }
+
+  Future<void> reopen() async { close(); _read(); await _idle(); await run(); }
+
+  void _read() {
+    try {
+      if (_file.existsSync()) _st = _Saved.of((jsonDecode(_file.readAsStringSync()) as Map).cast<String, dynamic>());
+    } catch (e) { debugPrint('sync: $e'); /* χαλασμένο είδωλο: ξεκινάει ξανά ο χρήστης, δεν μαντεύουμε */ }
+    if (on) _set(SyncStatus.working);
   }
 
   /// Μετά από κάθε αποθήκευση στη συσκευή
@@ -97,15 +116,55 @@ class Sync extends ChangeNotifier {
     _soon = Timer(wait, run);
   }
 
-  void _cloudChanged() { if (on && status == SyncStatus.signedOut && cloud.signedIn) poke(Duration.zero); }
+  void _cloudChanged() {
+    if (!on) { _startAlone(); return; }
+    if (status == SyncStatus.signedOut && cloud.signedIn) poke(Duration.zero);
+  }
 
   void _set(SyncStatus s) { if (_disposed || status == s) return; status = s; notifyListeners(); }
 
   // ---------- έναρξη σε αυτή τη συσκευή ----------
-  /// Τι έχει ήδη η οικογένεια στη βάση. Πετάει λάθος χωρίς ίντερνετ.
+  /// Τι έχει ήδη η ομάδα στη βάση. Πετάει λάθος χωρίς ίντερνετ.
   Future<List<CloudRecord>> look() => cloud.pull(cloud.familyId!, 0);
 
-  bool get _full { final m = cloud.me; return m != null && (m.admin || m.seesAll); }
+  String get _scope => cloud.me?.scope ?? '';
+
+  static const _stoppedKey = 'syncStopped';
+  String get _who => '${cloud.familyId}/${cloud.userId}';
+  List<String> get _stopped => [for (final x in (app.storage.cfg(_stoppedKey) as List?) ?? const []) '$x'];
+  void _setStopped(String who, bool v) {
+    final l = [for (final x in _stopped) if (x != who) x, if (v) who];
+    app.storage.setCfg(_stoppedKey, l.isEmpty ? null : l);
+  }
+
+  /// Μέλος σε συσκευή χωρίς δικά του στοιχεία: κατεβαίνουν μόνα τους όσα του επιτρέπονται.
+  /// Ο admin ξεκινάει πάντα ο ίδιος. Όποιος έχει ήδη στοιχεία εδώ, ή τον σταμάτησε, ερωτάται από την «Έναρξη».
+  bool get startsAlone {
+    final me = cloud.me;
+    return !on && identical(app.cloud, cloud) && app.opened && cloud.signedIn && cloud.familyId != null && me != null && !me.admin &&
+        !_stopped.contains(_who) && (app.db == null ? app.loadError == null && app.storage.listResets().isEmpty : isUntouched(app.db!.data));
+  }
+
+  bool _starting = false;
+  Future<void> _startAlone() async {
+    if (_disposed || _starting || on || !identical(app.cloud, cloud)) return;
+    _starting = true;
+    try {
+      if (!cloud.signedIn && cloud.hasSession) await cloud.restore();
+      if (_disposed || !startsAlone) return;
+      final who = _who, rows = await look();
+      // ο διαχειριστής δεν έχει ανεβάσει ακόμα, ή άλλαξε κάτι όσο περιμέναμε: ξαναδοκιμάζει σε λίγο
+      if (_disposed || !startsAlone || _who != who || !rows.any((r) => !r.deleted) || (app.navKey.currentState?.canPop() ?? false)) return;
+      if (app.db == null) await app.startFresh();
+      if (_disposed || !startsAlone || _who != who) return;
+      await startFrom(rows, keep: false);
+      if (on) app.toast('Κατέβηκαν τα οικονομικά της ομάδας που μπορείτε να βλέπετε.');
+    } catch (e) {
+      debugPrint('sync: $e');
+    } finally {
+      _starting = false;
+    }
+  }
 
   /// Ο admin ανεβάζει για πρώτη φορά όσα έχει αυτή η συσκευή
   Future<void> startUpload() async {
@@ -114,13 +173,17 @@ class Sync extends ChangeNotifier {
     await run();
   }
 
-  /// Η συσκευή δείχνει πια τα οικονομικά της οικογένειας. Όσα είχε μένουν σε αντίγραφο.
-  Future<void> startFrom(List<CloudRecord> rows) async {
+  /// Η συσκευή δείχνει πια τα οικονομικά της ομάδας. Όσα είχε μένουν σε αντίγραφο.
+  /// [keep]: false όταν δεν είχε τίποτα
+  Future<void> startFrom(List<CloudRecord> rows, {bool keep = true}) async {
+    if (on) return;
+    final open = app.db, who = _who;
     await app.persist();
-    final st = _Saved(family: cloud.familyId!, user: cloud.userId!, full: _full, before: app.storage.keepBeforeSync());
+    if (on || open == null || !identical(app.db, open) || _who != who) return; // στο μεταξύ άνοιξε άλλος λογαριασμός
+    final st = _Saved(family: cloud.familyId!, user: cloud.userId!, scope: _scope, before: keep ? app.storage.keepBeforeSync() : null);
     _take(rows, st.mirror, st.dead);
     st.cursor = rows.last.rev;
-    // Οι κατηγορίες έρχονται από την οικογένεια: να μη φτιαχτεί εδώ δεύτερη για το χωράφι
+    // Οι κατηγορίες έρχονται από την ομάδα: να μη φτιαχτεί εδώ δεύτερη για το χωράφι
     final d = _build(st.mirror, {...app.db!.settings, 'basicCats': true});
     app.db = Db({'app': 'HomeFlow', 'version': 1, ...d});
     _use(st);
@@ -128,11 +191,12 @@ class Sync extends ChangeNotifier {
     await run();
   }
 
-  void _use(_Saved st) { _st = st; _news = []; _last = null; _base = null; _allowDeletes = false; _set(SyncStatus.working); app.refresh(); }
+  void _use(_Saved st) { _st = st; _setStopped('${st.family}/${st.user}', false); _news = []; _last = null; _base = null; _allowDeletes = false; _set(SyncStatus.working); app.refresh(); }
 
   /// Σταματάει μόνο σε αυτή τη συσκευή. Όσα φαίνονται μένουν εδώ.
   void stop({bool note = false}) {
     if (!on) return;
+    _setStopped('${_st!.family}/${_st!.user}', true); // να μην ξαναρχίσει μόνος του
     _st = null;
     _base = null;
     _news = [];
@@ -141,7 +205,7 @@ class Sync extends ChangeNotifier {
     try { if (_file.existsSync()) _file.deleteSync(); } catch (e) { debugPrint('sync: $e'); }
     _set(SyncStatus.off);
     app.refresh();
-    if (note) app.toast('Ο συγχρονισμός με την οικογένεια σταμάτησε σε αυτή τη συσκευή.');
+    if (note) app.toast('Ο συγχρονισμός με την ομάδα σταμάτησε σε αυτή τη συσκευή.');
   }
 
   /// Σταματάει και ξαναφέρνει όσα είχε η συσκευή πριν
@@ -152,12 +216,13 @@ class Sync extends ChangeNotifier {
   }
 
   // ---------- πολλές διαγραφές μαζί ----------
-  Future<void> confirmDeletes() { _allowDeletes = true; return run(); }
+  Future<void> confirmDeletes() { _allowDeletes = true; return now(); }
   Future<void> undoDeletes() async {
-    if (_st == null || _busy) return;
+    await _idle();
+    if (_st == null) return;
     if (!_absorb(const [], refused: {for (final c in _pending()) if (c.after == null) c.key: null})) return;
     await _saveAll();
-    await run();
+    await now();
   }
 
   // ---------- τα νέα για τον admin ----------
@@ -206,8 +271,8 @@ class Sync extends ChangeNotifier {
     if (first || app.locked || app.page == activityPage.key) return; // όσα έγιναν όσο ήταν κλειστή φαίνονται στην Αρχική
     final ids = {for (final a in fresh) a.id}, shown = [for (final a in news) if (ids.contains(a.id)) a];
     if (shown.isEmpty) return;
-    final t = describe(shown.first, app.db!)!, who = {for (final a in shown) a.user};
-    app.toast(shown.length == 1 ? '${who.first}: ${t.what}. ${t.detail}' : '${who.join(', ')}: ${shown.length} νέα στα οικονομικά της οικογένειας', wait: true, open: () => app.go(activityPage.key));
+    final t = describe(shown.first, app.db!)!, who = {for (final a in shown) cloud.nameNow(a.userId, a.user)};
+    app.toast(shown.length == 1 ? '${who.first}: ${t.what}. ${t.detail}' : '${who.join(', ')}: ${shown.length} νέα στα οικονομικά της ομάδας', wait: true, open: () => app.go(activityPage.key));
   }
 
   // ---------- δεδομένα ↔ είδωλο ----------
@@ -276,7 +341,7 @@ class Sync extends ChangeNotifier {
     }
     st.mirror = mirror;
     st.dead = dead;
-    if (rows.isNotEmpty) st.cursor = rows.last.rev;
+    if (rows.isNotEmpty && rows.last.rev > st.cursor) st.cursor = rows.last.rev;
     _base = base;
     return true;
   }
@@ -295,10 +360,20 @@ class Sync extends ChangeNotifier {
   }
 
   // ---------- ο κύκλος: παίρνω, στέλνω, ξαναπαίρνω ----------
+  /// Συγχρονισμός που ζήτησε ο χρήστης: αν τρέχει ήδη ένας, τον περιμένει και ξεκινάει καινούργιο.
+  Future<void> now() async { await _idle(); await run(); }
+
+  Future<void> _idle() async { while (_busy) { await _current; } }
+
   Future<void> run() async {
-    if (_disposed || !on || app.db == null) return;
+    if (!on) return _startAlone();
+    if (_disposed || app.db == null) return;
     if (_busy) { _again = true; return; }
     _busy = true;
+    await (_current = _run());
+  }
+
+  Future<void> _run() async {
     _again = false;
     _soon?.cancel();
     final st = _st!;
@@ -329,12 +404,19 @@ class Sync extends ChangeNotifier {
     if (gone()) return null;
     if (cloud.familyId != st.family) { stop(note: true); return null; }
 
-    final full = _full, fresh = full != st.full;
+    final scope = _scope, fresh = scope != st.scope;
     var rows = await cloud.pull(st.family, fresh ? 0 : st.cursor);
     if (gone()) return null;
+    if (scope != 'all' && !fresh) {
+      // όσα δεν επιτρέπονται πια δεν έρχονται σαν αλλαγή: ρωτάμε για όσα έχει ήδη η συσκευή
+      final mine = [for (final k in st.mirror.keys) if (k.startsWith('transactions/') || k.startsWith('accounts/')) k];
+      final hidden = mine.isEmpty ? const <String>[] : await cloud.hidden(st.family, mine);
+      if (gone()) return null;
+      rows = [for (final k in hidden) (key: k, data: null, deleted: true, rev: 0), ...rows];
+    }
     if (rows.isNotEmpty || fresh) {
       if (!_absorb(rows, fresh: fresh)) { _later(); return null; }
-      st.full = full;
+      st.scope = scope;
       await _saveAll();
       if (gone()) return null;
     }

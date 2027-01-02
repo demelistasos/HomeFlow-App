@@ -1,6 +1,9 @@
 // HomeFlow · Εξαγωγές: συγκεντρωτικό Excel, κινήσεις σε Excel, PDF του μήνα
 // και η αυτόματη σύνοψη στον φάκελο «Μηνιαίες συνόψεις» (κλείσιμο μήνα)
+import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
 
 import '../app/state.dart';
 import '../core/format.dart';
@@ -74,5 +77,16 @@ Future<({String? path, String? error, List<String> copies})> archiveMonthPdf(App
     return app.storage.archiveMonth(bytes, monthPdfName(s));
   } catch (e) {
     return (path: null, error: 'Δεν φτιάχτηκε το PDF: $e', copies: const <String>[]);
+  }
+}
+
+/// Ολόκληρο αντίγραφο των στοιχείων, όπου διαλέξει ο χρήστης
+Future<void> exportCopy(AppState app) async {
+  final bytes = Uint8List.fromList(utf8.encode(jsonEncode(app.db!.data)));
+  try {
+    final uri = await FilePicker.saveFile(fileName: 'NIKOnomy-αντίγραφο-${todayStr()}.json', bytes: bytes, mimeType: 'application/json', dialogTitle: 'Αποθήκευση αντιγράφου');
+    if (uri != null) app.toast('Το αντίγραφο αποθηκεύτηκε ✓');
+  } catch (e) {
+    app.toast('Δεν αποθηκεύτηκε: $e');
   }
 }

@@ -45,7 +45,7 @@ extension Model on Db {
     final have = {for (final t in transactions) if (truthy(t['recurringId'])) '${t['recurringId']}|${recMonth(t)}'};
     var added = 0;
     for (final r in recurring) {
-      if (!truthy(r['active'])) continue;
+      if (!truthy(r['active']) || isLocked(r)) continue;
       var s = strOf(r['from']);
       if (s.length < 7) continue;
       for (var g = 0; le(s, horizon) && g < 400; s = addMonths(s, 1), g++) {
@@ -69,7 +69,16 @@ extension Model on Db {
   }
 
   // ======================= ερωτήματα =======================
-  List<J> txIn(int year, int? month, {String? type, bool? planned = false}) => transactions
+  /// Κάτι που μου άνοιξε ο admin να το βλέπω: δεν αλλάζω τα στοιχεία του, ούτε όσα πέρασαν άλλοι (το βάζει η βάση, limited_data)
+  bool isLocked(J? x) => x?['limited'] == true;
+
+  /// Οι κινήσεις που μετράνε στα δικά μου σύνολα: χωρίς τα ενοίκια που μόνο τα παρακολουθώ, γιατί δεν είναι δικά μου έσοδα
+  Iterable<J> get countedTx {
+    final watch = {for (final t in tenants) if (isLocked(t)) t['id']};
+    return watch.isEmpty ? transactions : transactions.where((t) => !watch.contains(t['tenantId']));
+  }
+
+  List<J> txIn(int year, int? month, {String? type, bool? planned = false}) => countedTx
       .where((t) => yOf(t) == year && (month == null || mOf(t) == month) && (type == null || t['type'] == type) && (planned == null || (t['planned'] == true) == planned))
       .toList();
 
@@ -78,7 +87,7 @@ extension Model on Db {
   /// Σύνολα της χρονιάς ανά κατηγορία και μήνα
   YearAgg yearAgg(int year) {
     final a = YearAgg();
-    for (final t in transactions) {
+    for (final t in countedTx) {
       if (yOf(t) != year) continue;
       final m = mOf(t) - 1;
       final pl = t['planned'] == true;
@@ -99,7 +108,7 @@ extension Model on Db {
 
   /// Σύνολο κατηγορίας για άλλη χρονιά: από κινήσεις ή από το ιστορικό του Excel
   double? categoryYearTotal(String cid, int year) {
-    final list = transactions.where((t) => yOf(t) == year && t['categoryId'] == cid && t['planned'] != true);
+    final list = countedTx.where((t) => yOf(t) == year && t['categoryId'] == cid && t['planned'] != true);
     if (list.isNotEmpty) return sum(list);
     final h = history['$year'];
     if (h is Map && h['categories'] is Map && (h['categories'] as Map)[cid] != null) return numOf((h['categories'] as Map)[cid]);
@@ -246,7 +255,14 @@ extension Model on Db {
     return rows;
   }
 
+  /// Λογαριασμός που ο admin άνοιξε σε αυτό το μέλος: έρχονται μόνο όσα το αφορούν, άρα το υπόλοιπο δεν είναι γνωστό
+  bool isLimited(J a) => isLocked(a);
+
+  /// Το άθροισμα όσων βλέπει το μέλος σε τέτοιον λογαριασμό. Δεν είναι το υπόλοιπο.
+  double seenSum(J a) => round2(accTimeline(a).fold<double>(0, (s, r) => s + r.amount));
+
   ({String date, double balance})? accBalanceAt(J a, [String? date]) {
+    if (isLimited(a)) return null;
     final rows = accTimeline(a).where((r) => date == null || le(r.date, date)).toList();
     if (rows.isEmpty) return null;
     return (date: rows.last.date, balance: rows.last.bal);

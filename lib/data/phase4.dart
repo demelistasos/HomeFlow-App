@@ -83,6 +83,8 @@ class AccMoveDraft {
   AccMoveDraft(this.id, this.k);
   final String id;
   String k, amountStr = '', date = todayStr(), text = '', to = '';
+  /// Σε ποιο μέλος πάνε τα λεφτά: μόνο τότε τα βλέπει, αν έχει περιορισμένη πρόσβαση στον λογαριασμό
+  String person = '';
 }
 
 class AccDraft {
@@ -145,7 +147,7 @@ extension Phase4 on Db {
   List<J> get openAccounts => accounts.where((a) => a['archived'] != true).toList();
   List<J> get closedAccounts => accounts.where((a) => a['archived'] == true).toList();
   List<J> cashAccounts() => accounts.where((a) => a['archived'] != true && a['kind'] == 'cash' && a['currency'] == 'EUR').toList();
-  List<J> zeroAccounts() => accounts.where((a) => a['archived'] != true && (lastBal(a)?.balance ?? 0).abs() < 0.005).toList();
+  List<J> zeroAccounts() => accounts.where((a) => a['archived'] != true && !isLimited(a) && (lastBal(a)?.balance ?? 0).abs() < 0.005).toList();
 
   MoneyTot moneyTotals([String? date]) {
     double e = 0, u = 0;
@@ -279,19 +281,19 @@ extension Phase4 on Db {
     if (_bad(amt) || amt! <= 0) return (error: 'Γράψτε ένα ποσό μεγαλύτερο από 0.', added: const []);
     if (!_isDay(d.date)) return (error: 'Η ημερομηνία δεν είναι σωστή.', added: const []);
     final created = DateTime.now().toUtc().toIso8601String();
-    J mk(double amount, String text, [String? pair]) => {'id': 'm${uid()}', 'date': d.date, 'amount': amount, 'text': text, 'kind': d.k, 'created': created, 'pair': ?pair};
+    J mk(double amount, String text, {String? pair, String person = ''}) => {'id': 'm${uid()}', 'date': d.date, 'amount': amount, 'text': text, 'kind': d.k, 'created': created, 'pair': ?pair, if (person.isNotEmpty) 'person': person};
     final added = <(J, J)>[];
     if (d.k == 'transfer') {
       final b = accounts.where((x) => x['id'] == d.to).firstOrNull;
       if (b == null) return (error: 'Διαλέξτε λογαριασμό προορισμού.', added: const []);
       final pair = 'p${uid()}';
       final t = d.text.isNotEmpty ? ' – ${d.text}' : '';
-      final m1 = mk(-amt, 'Προς ${accLabel(b)}$t', pair), m2 = mk(amt, 'Από ${accLabel(a)}$t', pair);
+      final m1 = mk(-amt, 'Προς ${accLabel(b)}$t', pair: pair), m2 = mk(amt, 'Από ${accLabel(a)}$t', pair: pair, person: d.person);
       _moves(a).add(m1);
       _moves(b).add(m2);
       added..add((a, m1))..add((b, m2));
     } else {
-      final m = mk(d.k == 'in' ? amt : -amt, d.text);
+      final m = mk(d.k == 'in' ? amt : -amt, d.text, person: d.k == 'in' ? d.person : '');
       _moves(a).add(m);
       added.add((a, m));
     }
@@ -515,7 +517,7 @@ extension Phase4 on Db {
     return [
       for (final y in ys)
         () {
-          final tx = transactions.where((t) => yOf(t) == y && t['planned'] != true).toList();
+          final tx = countedTx.where((t) => yOf(t) == y && t['planned'] != true).toList();
           final h = history['$y'] is Map ? history['$y'] as Map : const {};
           final ex = tx.where((t) => t['type'] == 'expense'), inc = tx.where((t) => t['type'] == 'income');
           final e = ex.isNotEmpty ? sum(ex) : (h['expenses'] != null ? numOf(h['expenses']) : null);

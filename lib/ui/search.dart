@@ -7,8 +7,10 @@ import 'package:flutter/services.dart';
 import '../app/state.dart';
 import '../core/keys.dart';
 import '../data/help.dart';
+import '../data/model.dart';
 import '../data/tx.dart';
 import 'bank_dialog.dart';
+import 'excel_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -58,7 +60,7 @@ void runSearchGo(AppState app, SearchGo go) {
       app.hooks?.openTx('', id: a['id'] as String);
     case 'acc':
       app.go('money', tab: a['kind'] as String?);
-      app.hooks?.openP3('acc-bal', {'id': a['id']});
+      app.hooks?.openP3(app.db!.isLimited(app.db!.accById(a['id'] as String?) ?? const {}) ? 'acc-open' : 'acc-bal', {'id': a['id']});
     case 'excel':
       exportSummary(app);
     case 'pdf':
@@ -66,6 +68,9 @@ void runSearchGo(AppState app, SearchGo go) {
     case 'bank':
       final c = app.navKey.currentContext;
       if (c != null) importBankPdf(c, app);
+    case 'excel-in':
+      final c = app.navKey.currentContext;
+      if (c != null) importExcel(c, app);
     case 'help':
       final c = app.navKey.currentContext;
       if (c != null) openHelp(c, a['topic'] as int?, app.hiddenPages);

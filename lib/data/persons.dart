@@ -23,5 +23,13 @@ Map<String, String> memberNames(Map<String, String> members, List<String> person
   return {for (final k in members.keys) k: out[k]!};
 }
 
+/// Αλλάζει το όνομα σε όσα το γράφουν στο «Ποιος»: κινήσεις, πάγια, φόρους, λεφτά που μπήκαν σε λογαριασμό
+void renamePerson(dynamic x, String was, String now) {
+  if (x is List) { for (final e in x) { renamePerson(e, was, now); } }
+  if (x is! Map) return;
+  if (x['person'] == was) x['person'] = now;
+  for (final v in x.values) { renamePerson(v, was, now); }
+}
+
 /// Οι επιλογές στις φόρμες: πρώτα τα μέλη, μετά όσοι δεν έχουν λογαριασμό
 List<String> allPersons(Map<String, String> names, List<String> persons) => {...names.values, ...persons}.toList();

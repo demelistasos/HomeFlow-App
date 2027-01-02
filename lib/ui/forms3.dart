@@ -123,7 +123,15 @@ Widget _field(BuildContext context, String label, Widget child, {double? width})
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [fLabel(context, label), child]),
     );
 
-Widget _row(List<Widget> children) => Wrap(spacing: 20, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.end, children: children);
+/// Πεδία στη σειρά: οι τίτλοι ξεκινούν στο ίδιο ύψος, ακόμα κι όταν ένα πεδίο έχει κουμπιά από κάτω
+Widget _row(List<Widget> children) => Wrap(spacing: 20, runSpacing: 0, crossAxisAlignment: WrapCrossAlignment.start, children: children);
+
+/// Δύο ίσα πεδία που πιάνουν όλο το πλάτος. Στο κινητό, ή με πολύ μεγάλα γράμματα, μπαίνουν το ένα κάτω από το άλλο.
+Widget _pair(Widget a, Widget b) => LayoutBuilder(
+      builder: (ctx, bc) => bc.maxWidth >= MediaQuery.textScalerOf(ctx).scale(480)
+          ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: a), const SizedBox(width: 20), Expanded(child: b)])
+          : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [a, b]),
+    );
 
 Widget _dayBtn(BuildContext context, String date, ValueChanged<String> on, {String empty = 'Διαλέξτε…'}) => OutlinedButton(
       onPressed: () async { final d = await pickDay(context, date.isEmpty ? todayStr() : date); if (d != null) on(d); },
@@ -195,6 +203,7 @@ void runP3(BuildContext context, AppState app, String action, Map<String, dynami
 void payTenant(AppState app, J t) => app.hooks?.openTx('income', preset: app.db!.tenantPayDraft(t));
 
 Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
+  if (viewOnly(app, t)) return Future.value();
   final db = app.db!;
   final d = db.tenantDraft(t);
   final name = TextEditingController(text: d.name), prop = TextEditingController(text: d.property), rent = TextEditingController(text: d.rentStr);
@@ -206,10 +215,10 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
       title: d.id != null ? 'Στοιχεία ενοικιαστή' : 'Νέος ενοικιαστής',
       controllers: [name, prop, rent, due, share, opening, note],
       body: (ctx, set) => [
-        _row([
-          _field(ctx, 'Όνομα ενοικιαστή', _tf(name, hint: 'π.χ. Παπαδόπουλος', autofocus: true), width: 280),
-          _field(ctx, 'Ακίνητο', _tf(prop, hint: 'π.χ. Τρίπολη – κατάστημα'), width: 280),
-        ]),
+        _pair(
+          _field(ctx, 'Όνομα ενοικιαστή', _tf(name, hint: 'π.χ. Παπαδόπουλος', autofocus: true)),
+          _field(ctx, 'Ακίνητο', _tf(prop, hint: 'π.χ. Τρίπολη – κατάστημα')),
+        ),
         _row([
           _field(ctx, 'Μηνιαίο ενοίκιο', AmountField(ctl: rent, big: false, hint: '0,00'), width: 220),
           _field(ctx, 'Ημέρα πληρωμής', _tf(due, number: true, width: 72, suffix: 'κάθε μήνα'), width: 220),
@@ -302,6 +311,7 @@ Future<void> openTenantForm(BuildContext context, AppState app, [J? t]) {
 }
 
 Future<void> openLeave(BuildContext context, AppState app, J t) {
+  if (viewOnly(app, t)) return Future.value();
   final db = app.db!;
   var end = curYM();
   final prev = addMonths(curYM(), -1);
@@ -338,6 +348,7 @@ Future<void> openLeave(BuildContext context, AppState app, J t) {
 }
 
 Future<void> unleaveTenant(BuildContext context, AppState app, J t) async {
+  if (viewOnly(app, t)) return;
   if (!await confirmBox(context, 'Να ακυρωθεί η αποχώρηση: ${t['name']};', body: 'Το ενοίκιο θα χρεώνεται ξανά κάθε μήνα.')) return;
   t['end'] = '';
   app.changed();
@@ -474,6 +485,7 @@ Future<void> openPbill(BuildContext context, AppState app, J cfg, [J? bill]) {
 
 // ======================= εφορία =======================
 Future<void> openTaxForm(BuildContext context, AppState app, [J? t]) {
+  if (viewOnly(app, t)) return Future.value();
   final db = app.db!;
   final d = TaxDraft()..year = app.taxYear;
   if (t != null) {
@@ -571,6 +583,7 @@ Future<void> openTaxPay(BuildContext context, AppState app, J t, int k) {
 }
 
 Future<void> unpayTax(BuildContext context, AppState app, J t, int k) async {
+  if (viewOnly(app, app.db!.instOf(t)[k])) return;
   final i = app.db!.instOf(t)[k];
   if (!await confirmBox(context, 'Να αναιρεθεί η πληρωμή αυτής της δόσης;', body: truthy(i['txId']) ? 'Θα διαγραφεί και από τα έξοδα.' : '')) return;
   app.db!.taxUnpay(t, k);
@@ -592,6 +605,7 @@ Future<void> payOverdueTaxes(BuildContext context, AppState app) async {
 
 // ======================= οφειλές με άλλους =======================
 Future<void> openPersonForm(BuildContext context, AppState app, [J? p]) {
+  if (viewOnly(app, p)) return Future.value();
   final db = app.db!;
   final name = TextEditingController(text: strOf(p?['name'])), note = TextEditingController(text: strOf(p?['note']));
   return _show(
@@ -622,6 +636,7 @@ Future<void> openPersonForm(BuildContext context, AppState app, [J? p]) {
 }
 
 Future<void> openPentry(BuildContext context, AppState app, J p, String dir, [J? e]) {
+  if (viewOnly(app, e)) return Future.value();
   final db = app.db!;
   var d = e != null ? strOf(e['dir']) : dir;
   var date = e != null ? strOf(e['date']) : todayStr();
@@ -700,6 +715,7 @@ Future<void> openKm(BuildContext context, AppState app, J c) {
 }
 
 Future<void> openService(BuildContext context, AppState app, J c, [J? s]) {
+  if (viewOnly(app, s)) return Future.value();
   final db = app.db!;
   final d = db.serviceDraft(c, s);
   final work = TextEditingController(text: d.work), km = TextEditingController(text: d.kmStr), next = TextEditingController(text: d.nextStr), cost = TextEditingController();
@@ -761,6 +777,7 @@ Future<void> openService(BuildContext context, AppState app, J c, [J? s]) {
 }
 
 Future<void> openCarForm(BuildContext context, AppState app, [J? car]) {
+  if (viewOnly(app, car)) return Future.value();
   final db = app.db!;
   final d = db.carDraft(car);
   final brand = TextEditingController(text: d.brand), model = TextEditingController(text: d.model), name = TextEditingController(text: d.name);
@@ -775,7 +792,7 @@ Future<void> openCarForm(BuildContext context, AppState app, [J? car]) {
       body: (ctx, set) {
         final c = ctx.hf;
         return [
-          _row([
+          _pair(
             _field(
               ctx,
               'Μάρκα',
@@ -788,10 +805,9 @@ Future<void> openCarForm(BuildContext context, AppState app, [J? car]) {
                   return TextField(controller: ctl, focusNode: focus, decoration: const InputDecoration(hintText: 'π.χ. Kia'));
                 },
               ),
-              width: 260,
             ),
-            _field(ctx, 'Μοντέλο', _tf(model, hint: 'π.χ. XCeed'), width: 260),
-          ]),
+            _field(ctx, 'Μοντέλο', _tf(model, hint: 'π.χ. XCeed')),
+          ),
           _field(ctx, 'Όνομα (προαιρετικά· αν μείνει κενό: μάρκα και μοντέλο)', _tf(name, hint: 'π.χ. Το Kia του μπαμπά')),
           _row([
             _field(ctx, 'Πινακίδα', _tf(plate, hint: 'ΙΚΑ 1234', upper: true), width: 180),

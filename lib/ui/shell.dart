@@ -6,6 +6,7 @@ import 'update_ui.dart';
 import 'exports.dart';
 import 'package:flutter/services.dart';
 
+import '../app/cloud.dart';
 import '../app/state.dart';
 import '../core/keys.dart';
 import 'pages/activity_page.dart';
@@ -35,7 +36,7 @@ class Shell extends StatelessWidget {
   Widget build(BuildContext context) {
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final page = _page(context);
-    final body = Column(children: [UpdateBar(app: app), Expanded(child: page)]);
+    final body = Column(children: [UpdateBar(app: app), if (app.cloud case final cloud?) _TopBar(app: app, cloud: cloud, logo: !wide), Expanded(child: page)]);
     final shortcuts = <ShortcutActivator, VoidCallback>{
       cmdKey(LogicalKeyboardKey.keyE): () => _newTx(context, 'expense'),
       cmdKey(LogicalKeyboardKey.keyI): () => _newTx(context, 'income'),
@@ -264,6 +265,70 @@ class _Sidebar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Όπου υπάρχουν λογαριασμοί: πάνω δεξιά ποιος είναι συνδεδεμένος, με ρυθμίσεις και αποσύνδεση
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.app, required this.cloud, required this.logo});
+  final AppState app;
+  final Cloud cloud;
+  final bool logo;
+
+  Future<void> _signOut() async {
+    final e = await cloud.signOut();
+    if (e != null) app.toast(e);
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: cloud,
+        builder: (context, _) {
+          final c = context.hf;
+          final email = cloud.email ?? '', name = cloud.me?.name ?? '';
+          final who = name.isNotEmpty ? name : email;
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 14, 0),
+            child: Row(children: [
+              if (logo) ...[
+                ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset('assets/logo.png', width: 28, height: 28)),
+                const SizedBox(width: 8),
+                const Wordmark(size: 17),
+              ],
+              const Spacer(),
+              PopupMenuButton<String>(
+                tooltip: 'Το προφίλ μου',
+                position: PopupMenuPosition.under,
+                padding: EdgeInsets.zero,
+                onSelected: (v) => v == 'out' ? _signOut() : app.go('settings'),
+                itemBuilder: (_) => [
+                  if (who.isNotEmpty) ...[
+                    PopupMenuItem(
+                      enabled: false,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(who, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, color: c.ink)),
+                        if (cloud.username case final u?) Text(u, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.ink3)),
+                        if (name.isNotEmpty && email.isNotEmpty) Text(email, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, color: c.ink3)),
+                      ]),
+                    ),
+                    const PopupMenuDivider(),
+                  ],
+                  for (final (v, icon, label) in const [('settings', Icons.tune_rounded, 'Ρυθμίσεις'), ('out', Icons.logout_rounded, 'Αποσύνδεση')])
+                    PopupMenuItem(value: v, child: Row(children: [Icon(icon, size: 22, color: c.ink2), const SizedBox(width: 12), Text(label)])),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: CircleAvatar(
+                    radius: 20, backgroundColor: c.brand, foregroundColor: c.dark ? c.bg : Colors.white,
+                    child: who.isEmpty
+                        ? const Icon(Icons.person_rounded, size: 22)
+                        : Text(who.characters.first.toUpperCase(), textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                  ),
+                ),
+              ),
+            ]),
+          );
+        },
+      );
 }
 
 class _SaveLine extends StatelessWidget {

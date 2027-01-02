@@ -14,6 +14,7 @@ import 'app/updater.dart';
 import 'data/storage.dart';
 import 'ui/forms.dart';
 import 'ui/opening.dart';
+import 'ui/pages/login_screen.dart';
 import 'ui/pages/start_screens.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -31,7 +32,7 @@ Future<void> main(List<String> args) async {
   final storage = await Storage.open();
   installErrorLog(storage.configDir);
   final app = AppState(storage);
-  if (cloudEnabled) app.cloud = Cloud(storage);
+  if (app.familyOn) app.cloud = Cloud(storage);
   await app.init();
   if (app.cloud case final cloud?) (app.sync = Sync(app, cloud)).start();
   runApp(HomeFlowApp(app: app, opening: true));
@@ -122,21 +123,29 @@ class _HomeFlowAppState extends State<HomeFlowApp> with WidgetsBindingObserver {
   }
 }
 
-/// Το PIN σκεπάζει ΟΛΗ την εφαρμογή, μαζί με όσα παράθυρα είναι ανοιχτά.
+/// Η σύνδεση και το PIN σκεπάζουν ΟΛΗ την εφαρμογή, μαζί με όσα παράθυρα είναι ανοιχτά.
 /// Από κάτω όλα μένουν όπως ήταν, ώστε μια μισογραμμένη φόρμα να μη χαθεί.
 class _Gate extends StatelessWidget {
   const _Gate({required this.app, required this.child});
   final AppState app;
   final Widget child;
   @override
-  Widget build(BuildContext context) {
-    final shut = app.db != null && app.locked;
-    return Stack(fit: StackFit.expand, children: [
-      Offstage(offstage: shut, child: ExcludeFocus(excluding: shut, child: TickerMode(enabled: !shut, child: child))),
-      if (shut)
-        HeroControllerScope.none(
-          child: Navigator(onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => LockScreen(app: app))),
-        ),
-    ]);
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: app.cloud ?? app,
+        builder: (context, _) {
+          final cloud = app.cloud;
+          // χωρίς ίντερνετ αρκεί η σύνδεση που θυμάται η συσκευή
+          final login = app.ready && cloud != null && cloud.sessionUser == null;
+          // ποτέ τα στοιχεία άλλου λογαριασμού, ούτε για μια στιγμή
+          final wait = app.ready && !login && !app.opened, shut = login || wait || (app.db != null && app.locked);
+          return Stack(fit: StackFit.expand, children: [
+            Offstage(offstage: shut, child: ExcludeFocus(excluding: shut, child: TickerMode(enabled: !shut, child: child))),
+            if (shut)
+              HeroControllerScope.none(
+                key: ValueKey((login, wait)),
+                child: Navigator(onGenerateRoute: (_) => PageRouteBuilder<void>(pageBuilder: (_, _, _) => login ? LoginScreen(app: app, cloud: cloud) : wait ? (cloud == null ? const Scaffold() : OpeningProfile(app: app, cloud: cloud)) : LockScreen(app: app))),
+              ),
+          ]);
+        },
+      );
 }

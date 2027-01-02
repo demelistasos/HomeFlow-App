@@ -28,7 +28,7 @@ class HomePage extends StatelessWidget {
       ..sort((a, b) { final t = strOf(a['type']).compareTo(strOf(b['type'])); return t != 0 ? t : numOf(b['amount']).compareTo(numOf(a['amount'])); });
     final tE = db.sum(exp), tI = db.sum(inc), bal = round2(tI - tE);
     double ytdE = 0, ytdI = 0;
-    for (final t in db.transactions) {
+    for (final t in db.countedTx) {
       if (yOf(t) == year && mOf(t) <= month && t['planned'] != true) { if (t['type'] == 'expense') { ytdE += numOf(t['amount']); } else { ytdI += numOf(t['amount']); } }
     }
     final isCurrent = year == now.year && month == now.month;
