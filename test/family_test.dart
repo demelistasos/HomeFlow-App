@@ -796,7 +796,7 @@ void main() {
     expect(app.storage.hasDeviceData, isTrue);
 
     // χωρίς ίντερνετ, με σύνδεση που θυμάται η συσκευή
-    app.storage.setCfg('cloudSession', '{"user": {"id": "u1"}}');
+    app.storage.session = '{"user": {"id": "u1"}}';
     await t.runAsync(app.follow);
     await t.pumpAndSettle();
     expect(find.byType(LoginScreen), findsNothing);
