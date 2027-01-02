@@ -465,14 +465,13 @@ void main() {
       db.recurring.removeRange(1, db.recurring.length);
       for (final x in [db.tenants.single, db.taxes.single, db.cars.single, db.recurring.single]) { x['limited'] = true; }
       for (final x in [...db.taxes.single['installments'] as List, ...db.cars.single['services'] as List, ...db.cars.single['km'] as List]) { (x as Map)['limited'] = true; }
-      final now = DateTime.now(), month = '${now.year}-${'${now.month}'.padLeft(2, '0')}'; // η οθόνη δείχνει τον τωρινό μήνα
       db.transactions..clear()..addAll([
-        {'id': 'p1', 'type': 'income', 'amount': 200, 'date': '$month-01', 'categoryId': 'x_rent', 'tenantId': 'ten_a', 'limited': true},
-        {'id': 'k1', 'type': 'income', 'amount': 20, 'date': '$month-01', 'categoryId': 'x_pension'},
+        {'id': 'p1', 'type': 'income', 'amount': 200, 'date': '2026-12-03', 'categoryId': 'x_rent', 'tenantId': 'ten_a', 'limited': true},
+        {'id': 'k1', 'type': 'income', 'amount': 20, 'date': '2026-12-04', 'categoryId': 'x_pension'},
       ]);
       expect(db.generateRecurring(), 0);
-      expect(db.sum(db.txIn(now.year, now.month, type: 'income')), 20); // το ενοίκιο δεν είναι δικό του έσοδο
-      expect(db.yearAgg(now.year).mInc[now.month - 1], 20);
+      expect(db.sum(db.txIn(2026, 12, type: 'income')), 20); // το ενοίκιο δεν είναι δικό του έσοδο
+      expect(db.yearAgg(2026).mInc[11], 20);
       app.go('rent');
       await t.pumpAndSettle();
       expect(find.textContaining('λείπουν 300,00'), findsOneWidget);
@@ -494,7 +493,7 @@ void main() {
       expect(find.text('Από ποιον λογαριασμό'), findsNothing);
       await shot(t, '$n-view-3');
       await tap(find.textContaining('Αποθήκευση').last);
-      expect(db.tenantMonthStatus(db.tenants.single, month).cls, 'ok');
+      expect(db.tenantMonthStatus(db.tenants.single, '2026-12').cls, 'ok');
       expect(db.transactions.last.containsKey('accountId'), isFalse);
 
       app.go('tax');
