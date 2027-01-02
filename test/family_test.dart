@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeflow/app/cloud.dart';
 import 'package:homeflow/app/state.dart';
+import 'package:homeflow/core/format.dart';
 import 'package:homeflow/app/sync.dart';
 import 'package:homeflow/data/activity.dart';
 import 'package:homeflow/data/storage.dart';
@@ -96,6 +97,7 @@ class FakeCloud extends Cloud {
 
 void main() {
   setUpAll(() async {
+    clock = () => DateTime(2026, 12, 29, 10); // τα ψεύτικα στοιχεία είναι του Δεκεμβρίου 2026
     await (FontLoader('Commissioner')..addFont(rootBundle.load('assets/fonts/Commissioner.ttf'))).load();
     await (FontLoader('MaterialIcons')..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'))).load();
   });
