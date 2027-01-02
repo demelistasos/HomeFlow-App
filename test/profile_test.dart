@@ -25,7 +25,7 @@ class FakeCloud extends Cloud {
   Future<void> load() async {}
   String? deleteError;
   @override
-  Future<String?> deleteAccount(String password) async => deleteError;
+  Future<String?> deleteAccount(String password, {String code = ''}) async => deleteError;
   @override
   Future<String?> signOut() async { become(null); return null; }
 

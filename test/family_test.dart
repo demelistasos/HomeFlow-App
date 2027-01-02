@@ -46,8 +46,22 @@ class FakeCloud extends Cloud {
   Future<String?> signUp(String email, String username, String password) => _ok('signUp $email', () { if (waitsForEmail = confirms) return; on = true; loaded = true; this.username = username == 'nikos' ? 'nikos2' : username; });
   @override
   Future<String?> setUsername(String name) => _ok('username $name', () => username = name);
+  bool second = false, missing = false;
   @override
-  Future<String?> changePassword(String now, String next) async => now == 'Palios-12345' ? null : 'Ο τωρινός κωδικός δεν είναι σωστός.';
+  bool get secondStep => second;
+  @override
+  bool get needsCode => missing;
+  @override
+  Future<String?> enterCode(String code) async => code == '123456' ? _ok('code', () { missing = false; on = loaded = true; }) : 'Ο 6ψήφιος κωδικός δεν είναι σωστός.';
+  @override
+  Future<({String? id, String key, String uri, String? error})> startSecondStep() async =>
+      (id: 'f1', key: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP', uri: 'otpauth://totp/NIKOnomy:mama@example.com?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=NIKOnomy', error: null);
+  @override
+  Future<String?> finishSecondStep(String id, String code) async => code == '123456' ? _ok('second on', () => second = true) : 'Ο 6ψήφιος κωδικός δεν είναι σωστός.';
+  @override
+  Future<String?> stopSecondStep(String password, String code) async => password == 'Palios-12345' && code == '123456' ? _ok('second off', () => second = false) : 'Ο κωδικός δεν είναι σωστός.';
+  @override
+  Future<String?> changePassword(String now, String next, {String code = ''}) async => now == 'Palios-12345' && (!secondStep || code == '123456') ? null : 'Ο τωρινός κωδικός δεν είναι σωστός.';
   @override
   Future<String?> signIn(String email, String password) => _ok('signIn $email', () { if (waitsForEmail = confirms) return; on = true; loaded = true; });
   @override
@@ -77,9 +91,9 @@ class FakeCloud extends Cloud {
         members = [for (final x in members) x.userId != m.userId ? x : Member(userId: x.userId, name: name, admin: x.admin, seesAll: x.seesAll, accounts: x.accounts, items: x.items, person: person)];
       });
   @override
-  Future<String?> deleteAccount(String password) async => password == 'Palios-12345' ? _ok('delete account') : 'Ο κωδικός δεν είναι σωστός.';
+  Future<String?> deleteAccount(String password, {String code = ''}) async => password == 'Palios-12345' ? _ok('delete account') : 'Ο κωδικός δεν είναι σωστός.';
   @override
-  Future<String?> deleteFamily(String password) async => password == 'Palios-12345' ? _ok('delete family', () { members = []; familyId = familyName = null; }) : 'Ο κωδικός δεν είναι σωστός.';
+  Future<String?> deleteFamily(String password, {String code = ''}) async => password == 'Palios-12345' ? _ok('delete family', () { members = []; familyId = familyName = null; }) : 'Ο κωδικός δεν είναι σωστός.';
   final sent = <String>[];
   List<Activity> acts = [];
   @override
@@ -264,6 +278,71 @@ void main() {
       expect(find.textContaining('τωρινός κωδικός δεν'), findsOneWidget);
       await fill('Palios-12345', 'Neos-1234567');
       expect(find.byType(AlertDialog), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final (n, size) in [('mobile', const Size(400, 1000)), ('small', const Size(320, 640)), ('desktop', const Size(1280, 860))]) {
+    testWidgets('$n: δεύτερο βήμα στη σύνδεση', (t) async {
+      final (app, cloud) = await open(t, size, signedIn: true);
+      await cloud.createFamily('Οικογένεια', 'Τάσος');
+      await t.pumpAndSettle();
+      Future<void> tap(Finder f) async { await t.ensureVisible(f); await t.pumpAndSettle(); await t.tap(f); await t.pumpAndSettle(); }
+      Finder inDialog(Finder f) => find.descendant(of: find.byType(AlertDialog), matching: f);
+      final code = find.widgetWithText(TextField, 'Κωδικός από το κινητό');
+      await t.scrollUntilVisible(find.text('Άνοιγμα…'), 200, scrollable: find.byType(Scrollable).last);
+      await shot(t, '$n-2fa-0');
+      await tap(find.text('Άνοιγμα…'));
+      expect(find.text('JBSW Y3DP EHPK 3PXP JBSW Y3DP EHPK 3PXP'), findsOneWidget);
+      await shot(t, '$n-2fa-1');
+      await tap(inDialog(find.text('Άνοιγμα')));
+      expect(cloud.second, isFalse);
+      await t.enterText(code, '111111');
+      await tap(inDialog(find.text('Άνοιγμα')));
+      expect(find.textContaining('δεν είναι σωστός'), findsOneWidget);
+      await t.enterText(code, '123456');
+      await tap(inDialog(find.text('Άνοιγμα')));
+      expect((cloud.second, find.byType(AlertDialog).evaluate().length), (true, 0));
+      await t.pump(const Duration(seconds: 9));
+      await t.pumpAndSettle();
+      // από εδώ και πέρα ζητιέται και ο 6ψήφιος όπου ζητιέται ο κωδικός
+      await tap(find.text('Αλλαγή κωδικού'));
+      await t.enterText(find.widgetWithText(TextField, 'Τωρινός κωδικός'), 'Palios-12345');
+      for (final x in ['Νέος κωδικός', 'Επανάληψη νέου κωδικού']) { await t.enterText(find.widgetWithText(TextField, x), 'Neos-1234567'); }
+      await tap(find.text('Αποθήκευση'));
+      expect(find.textContaining('και τα 6 ψηφία'), findsOneWidget);
+      await shot(t, '$n-2fa-2');
+      await t.enterText(code, '123456');
+      await tap(find.text('Αποθήκευση'));
+      expect(find.byType(AlertDialog), findsNothing);
+      await t.pump(const Duration(seconds: 9));
+      await t.pumpAndSettle();
+      // κλείσιμο
+      await tap(find.text('Κλείσιμο…'));
+      await t.enterText(inDialog(find.widgetWithText(TextField, 'Ο κωδικός σας')), 'Palios-12345');
+      await tap(inDialog(find.text('Κλείσιμο')));
+      expect(cloud.second, isTrue);
+      await t.enterText(code, '123456');
+      await shot(t, '$n-2fa-3');
+      await tap(inDialog(find.text('Κλείσιμο')));
+      expect(cloud.second, isFalse);
+      // σύνδεση: όσο λείπει ο κωδικός δεν φαίνεται τίποτα
+      cloud.on = false;
+      cloud.missing = true;
+      await t.runAsync(app.follow);
+      app.changed();
+      await t.pumpAndSettle();
+      expect(find.byType(Shell), findsNothing);
+      expect(find.text('Δεύτερο βήμα'), findsOneWidget);
+      await shot(t, '$n-2fa-4');
+      await t.enterText(code, '111111');
+      await tap(find.text('Είσοδος'));
+      expect(find.textContaining('δεν είναι σωστός'), findsOneWidget);
+      await t.enterText(code, '123456');
+      await tap(find.text('Είσοδος'));
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+      await t.pumpAndSettle();
+      expect(find.byType(Shell), findsOneWidget);
       expect(t.takeException(), isNull);
     });
   }

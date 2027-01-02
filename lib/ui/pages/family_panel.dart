@@ -1,4 +1,5 @@
 // NIKOnomy · Ρυθμίσεις → Ομάδα: λογαριασμός, μέλη, προσκλήσεις
+import 'package:barcode/barcode.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -154,11 +155,36 @@ class _FamilyPanelState extends State<FamilyPanel> {
     if (ok ?? false) app.toast('Ο κωδικός άλλαξε. Οι άλλες συσκευές σας θα ζητήσουν ξανά σύνδεση.');
   }
 
+  Future<void> _startSecond() async {
+    if (busy) return;
+    setState(() { busy = true; msg = null; });
+    final r = await cloud.startSecondStep();
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (r.error != null || r.id == null) { app.toast(r.error ?? 'Κάτι δεν πήγε καλά. Ξαναδοκιμάστε σε λίγο.'); return; }
+    final ok = await showDialog<bool>(context: context, animationStyle: motionStyle(context), barrierDismissible: false, builder: (_) => SecondStepDialog(cloud: cloud, id: r.id!, secret: r.key, uri: r.uri));
+    if (ok ?? false) app.toast('Το δεύτερο βήμα άνοιξε. Οι άλλες συσκευές σας θα ζητήσουν ξανά σύνδεση, και τον κωδικό από το κινητό.');
+  }
+
+  Future<void> _stopSecond() async {
+    final ok = await showDialog<bool>(
+      context: context, animationStyle: motionStyle(context),
+      builder: (_) => _DeleteDialog(
+       second: cloud.secondStep,
+        title: 'Κλείσιμο του δεύτερου βήματος', ok: 'Κλείσιμο',
+        lines: const ['Από εδώ και πέρα η σύνδεση θα ζητάει μόνο τον κωδικό σας.'],
+        run: (password, code, _) => cloud.stopSecondStep(password, code),
+      ),
+    );
+    if (ok ?? false) app.toast('Το δεύτερο βήμα έκλεισε.');
+  }
+
   Future<void> _deleteAccount() async {
     final own = app.storage.profile != null, group = cloud.familyId != null;
     await showDialog<bool>(
       context: context, animationStyle: motionStyle(context),
       builder: (_) => _DeleteDialog(
+        second: cloud.secondStep,
         title: 'Διαγραφή λογαριασμού',
         lines: [
           'Σβήνονται το email, το username και ο κωδικός σας. <b>Δεν αναιρείται.</b>',
@@ -168,7 +194,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
         ],
         wipe: own ? null : 'Να σβηστούν οριστικά και όσα έχει αυτή η συσκευή, με τα αντίγραφα και τα συνημμένα',
         ok: 'Διαγραφή λογαριασμού',
-        run: (password, wipe) => app.deleteAccount(password, wipe: wipe),
+        run: (password, code, wipe) => app.deleteAccount(password, wipe: wipe, code: code),
       ),
     );
   }
@@ -179,6 +205,7 @@ class _FamilyPanelState extends State<FamilyPanel> {
     final done = await showDialog<bool>(
       context: context, animationStyle: motionStyle(context),
       builder: (_) => _DeleteDialog(
+        second: cloud.secondStep,
         title: 'Διαγραφή ομάδας',
         lines: [
           'Σβήνονται από τον διακομιστή <b>όλα τα οικονομικά της ομάδας</b>, η «Δραστηριότητα» και οι προσκλήσεις. <b>Δεν αναιρείται.</b>',
@@ -190,8 +217,8 @@ class _FamilyPanelState extends State<FamilyPanel> {
         copy: () => exportCopy(app),
         name: name,
         ok: 'Διαγραφή ομάδας',
-        run: (password, _) async {
-          final err = await cloud.deleteFamily(password);
+        run: (password, code, _) async {
+          final err = await cloud.deleteFamily(password, code: code);
           if (err == null) app.sync?.stop();
           return err;
         },
@@ -210,6 +237,11 @@ class _FamilyPanelState extends State<FamilyPanel> {
             OutlinedButton(onPressed: busy ? null : _rename, child: const Text('Αλλαγή username')),
             OutlinedButton(onPressed: busy ? null : _password, child: const Text('Αλλαγή κωδικού')),
           ]),
+          const SizedBox(height: 14),
+          Text(cloud.secondStep ? '🔐 Το δεύτερο βήμα στη σύνδεση είναι ανοιχτό' : 'Δεύτερο βήμα στη σύνδεση', style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text('Εκτός από τον κωδικό, ζητιέται και ένας 6ψήφιος από το κινητό σας. Όποιος μάθει τον κωδικό σας, δεν μπαίνει.', style: TextStyle(color: c.ink3)),
+          const SizedBox(height: 8),
+          OutlinedButton(onPressed: busy ? null : cloud.secondStep ? _stopSecond : _startSecond, child: Text(cloud.secondStep ? 'Κλείσιμο…' : 'Άνοιγμα…')),
           const SizedBox(height: 14),
           if (cloud.me?.admin ?? false) ...[
             TextButton(onPressed: busy ? null : _deleteFamily, style: TextButton.styleFrom(foregroundColor: c.exp), child: const Text('Διαγραφή ομάδας και όλων των δεδομένων…')),
@@ -566,6 +598,20 @@ class _NameDialogState extends State<_NameDialog> {
       );
 }
 
+const _codeMissing = 'Γράψτε και τα 6 ψηφία από το κινητό σας.';
+
+class _CodeField extends StatelessWidget {
+  const _CodeField(this.code, this.onDone);
+  final TextEditingController code;
+  final VoidCallback onDone;
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: code, keyboardType: TextInputType.number, autofillHints: const [AutofillHints.oneTimeCode],
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+        decoration: const InputDecoration(labelText: 'Κωδικός από το κινητό'), onSubmitted: (_) => onDone(),
+      );
+}
+
 class _PasswordDialog extends StatefulWidget {
   const _PasswordDialog({required this.cloud});
   final Cloud cloud;
@@ -574,18 +620,19 @@ class _PasswordDialog extends StatefulWidget {
 }
 
 class _PasswordDialogState extends State<_PasswordDialog> {
-  final now = TextEditingController(), next = TextEditingController(), again = TextEditingController();
+  final now = TextEditingController(), next = TextEditingController(), again = TextEditingController(), code = TextEditingController();
+  late final second = widget.cloud.secondStep;
   bool busy = false;
   String? error;
   @override
-  void dispose() { for (final c in [now, next, again]) { c.dispose(); } super.dispose(); }
+  void dispose() { for (final c in [now, next, again, code]) { c.dispose(); } super.dispose(); }
 
   Future<void> _ok() async {
     if (busy) return;
-    final e = now.text.isEmpty ? 'Γράψτε τον τωρινό κωδικό.' : newPasswordProblem(next.text) ?? (next.text != again.text ? 'Οι δύο κωδικοί δεν είναι ίδιοι.' : null);
+    final e = now.text.isEmpty ? 'Γράψτε τον τωρινό κωδικό.' : newPasswordProblem(next.text) ?? (next.text != again.text ? 'Οι δύο κωδικοί δεν είναι ίδιοι.' : second && code.text.length != 6 ? _codeMissing : null);
     if (e != null) { setState(() => error = e); return; }
     setState(() { busy = true; error = null; });
-    final r = await widget.cloud.changePassword(now.text, next.text);
+    final r = await widget.cloud.changePassword(now.text, next.text, code: code.text);
     if (!mounted) return;
     if (r == null) { Navigator.pop(context, true); return; }
     setState(() { busy = false; error = r; });
@@ -608,6 +655,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
             _field(now, 'Τωρινός κωδικός', AutofillHints.password),
             _field(next, 'Νέος κωδικός', AutofillHints.newPassword),
             _field(again, 'Επανάληψη νέου κωδικού', AutofillHints.newPassword),
+            if (second) Padding(padding: const EdgeInsets.only(bottom: 10), child: _CodeField(code, _ok)),
             Text(error ?? passwordHint, style: TextStyle(color: error == null ? context.hf.ink3 : context.hf.exp)),
           ]),
         ),
@@ -620,29 +668,30 @@ class _PasswordDialogState extends State<_PasswordDialog> {
 
 /// Διαγραφή που δεν αναιρείται: εξήγηση, κωδικός και, για την ομάδα, το όνομά της
 class _DeleteDialog extends StatefulWidget {
-  const _DeleteDialog({required this.title, required this.lines, required this.ok, required this.run, this.name, this.wipe, this.copy});
+  const _DeleteDialog({required this.title, required this.lines, required this.ok, required this.run, required this.second, this.name, this.wipe, this.copy});
   final String title, ok;
   final List<String> lines;
   final String? name, wipe;
   final VoidCallback? copy;
-  final Future<String?> Function(String password, bool wipe) run;
+  final bool second;
+  final Future<String?> Function(String password, String code, bool wipe) run;
   @override
   State<_DeleteDialog> createState() => _DeleteDialogState();
 }
 
 class _DeleteDialogState extends State<_DeleteDialog> {
-  final password = TextEditingController(), name = TextEditingController();
+  final password = TextEditingController(), name = TextEditingController(), code = TextEditingController();
   bool busy = false, wipe = false;
   String? error;
   @override
-  void dispose() { password.dispose(); name.dispose(); super.dispose(); }
+  void dispose() { password.dispose(); name.dispose(); code.dispose(); super.dispose(); }
 
   Future<void> _ok() async {
     if (busy) return;
-    final e = widget.name != null && name.text.trim() != widget.name!.trim() ? 'Γράψτε το όνομα της ομάδας όπως φαίνεται.' : password.text.isEmpty ? 'Γράψτε τον κωδικό σας.' : null;
+    final e = widget.name != null && name.text.trim() != widget.name!.trim() ? 'Γράψτε το όνομα της ομάδας όπως φαίνεται.' : password.text.isEmpty ? 'Γράψτε τον κωδικό σας.' : widget.second && code.text.length != 6 ? _codeMissing : null;
     if (e != null) { setState(() => error = e); return; }
     setState(() { busy = true; error = null; });
-    final r = await widget.run(password.text, wipe);
+    final r = await widget.run(password.text, code.text, wipe);
     if (!mounted) return;
     if (r == null) { Navigator.pop(context, true); return; }
     setState(() { busy = false; error = r; });
@@ -671,8 +720,9 @@ class _DeleteDialogState extends State<_DeleteDialog> {
                 Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(controller: name, autocorrect: false, decoration: InputDecoration(labelText: 'Γράψτε το όνομα της ομάδας', hintText: n))),
               TextField(
                 controller: password, obscureText: true, enableSuggestions: false, autocorrect: false, maxLength: 72, autofillHints: const [AutofillHints.password],
-                decoration: const InputDecoration(labelText: 'Ο κωδικός σας', counterText: ''), onSubmitted: (_) => _ok(),
+                decoration: const InputDecoration(labelText: 'Ο κωδικός σας', counterText: ''), onSubmitted: widget.second ? null : (_) => _ok(),
               ),
+              if (widget.second) Padding(padding: const EdgeInsets.only(top: 10), child: _CodeField(code, _ok)),
               if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700))),
             ]),
           ),
@@ -684,4 +734,83 @@ class _DeleteDialogState extends State<_DeleteDialog> {
       ),
     );
   }
+}
+
+/// Άνοιγμα του δεύτερου βήματος: QR ή κλειδί για την εφαρμογή κωδικών, και ο πρώτος κωδικός
+class SecondStepDialog extends StatefulWidget {
+  const SecondStepDialog({super.key, required this.cloud, required this.id, required this.secret, required this.uri});
+  final Cloud cloud;
+  final String id, secret, uri;
+  @override
+  State<SecondStepDialog> createState() => _SecondStepDialogState();
+}
+
+class _SecondStepDialogState extends State<SecondStepDialog> {
+  final code = TextEditingController();
+  bool busy = false, copied = false;
+  String? error;
+  @override
+  void dispose() { code.dispose(); super.dispose(); }
+
+  Future<void> _ok() async {
+    if (busy) return;
+    if (code.text.length != 6) { setState(() => error = 'Γράψτε τα 6 ψηφία που δείχνει η εφαρμογή κωδικών.'); return; }
+    setState(() { busy = true; error = null; });
+    final r = await widget.cloud.finishSecondStep(widget.id, code.text);
+    if (!mounted) return;
+    if (r == null) { Navigator.pop(context, true); return; }
+    setState(() { busy = false; error = r; code.clear(); });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.hf;
+    // ανά 4, για να γράφεται εύκολα με το χέρι
+    final key = widget.secret.replaceAllMapped(RegExp('.{4}(?=.)'), (m) => '${m[0]} ');
+    return AlertDialog(
+      title: const Text('Δεύτερο βήμα στη σύνδεση'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const BoldText('<b>1.</b> Βάλτε στο κινητό σας μια εφαρμογή κωδικών, π.χ. Google Authenticator.'),
+            const SizedBox(height: 10),
+            const BoldText('<b>2.</b> Σκανάρετε από εκεί αυτή την εικόνα, ή γράψτε το κλειδί.'),
+            const SizedBox(height: 12),
+            Center(child: Container(color: Colors.white, padding: const EdgeInsets.all(12), child: CustomPaint(size: const Size.square(180), painter: _Qr(widget.uri)))),
+            const SizedBox(height: 10),
+            SelectableText(key, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: 1)),
+            Center(child: TextButton(
+              onPressed: () async { await Clipboard.setData(ClipboardData(text: widget.secret)); if (mounted) setState(() => copied = true); },
+              child: Text(copied ? 'Αντιγράφηκε' : 'Αντιγραφή κλειδιού'),
+            )),
+            BoldText('<b>Γράψτε το κλειδί και σε χαρτί.</b> Αν χάσετε το κινητό, με αυτό παίρνετε ξανά κωδικούς σε άλλο. Μην το δείξετε σε κανέναν.', style: TextStyle(color: c.ink2)),
+            const SizedBox(height: 12),
+            const BoldText('<b>3.</b> Γράψτε εδώ τα 6 ψηφία που δείχνει η εφαρμογή.'),
+            const SizedBox(height: 10),
+            _CodeField(code, _ok),
+            if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: TextStyle(color: c.exp, fontWeight: FontWeight.w700))),
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Ακύρωση')),
+        FilledButton(onPressed: busy ? null : _ok, child: Text(busy ? 'Λίγο ακόμα…' : 'Άνοιγμα')),
+      ],
+    );
+  }
+}
+
+class _Qr extends CustomPainter {
+  _Qr(this.text);
+  final String text;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = Paint()..color = Colors.black..isAntiAlias = false;
+    for (final e in Barcode.qrCode().make(text, width: size.width, height: size.height)) {
+      if (e is BarcodeBar && e.black) canvas.drawRect(Rect.fromLTWH(e.left, e.top, e.width, e.height), ink);
+    }
+  }
+  @override
+  bool shouldRepaint(_Qr old) => old.text != text;
 }

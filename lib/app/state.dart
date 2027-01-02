@@ -375,9 +375,9 @@ class AppState extends ChangeNotifier {
 
   /// Διαγραφή του λογαριασμού μου. Δεν αναιρείται. Επιστρέφει μήνυμα λάθους ή null.
   /// Όσα ανήκουν στη συσκευή μένουν, εκτός αν ζητηθεί [wipe]. Ο χωριστός φάκελος του λογαριασμού σβήνεται πάντα: δεν θα τον άνοιγε κανείς.
-  Future<String?> deleteAccount(String password, {bool wipe = false}) async {
+  Future<String?> deleteAccount(String password, {bool wipe = false, String code = ''}) async {
     final c = _cloud!, me = c.userId!, own = storage.profile;
-    final err = await c.deleteAccount(password);
+    final err = await c.deleteAccount(password, code: code);
     if (err != null) return err;
     sync?.stop();
     if (own == null && storage.owner == me) storage.owner = null; // ο επόμενος λογαριασμός ερωτάται αν είναι δικά του
