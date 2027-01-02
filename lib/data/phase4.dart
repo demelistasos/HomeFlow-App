@@ -4,13 +4,13 @@
 import 'dart:math' as math;
 
 import '../core/format.dart';
+import 'currency.dart';
 import 'db.dart';
 import 'model.dart';
 import 'phase3.dart';
 import 'tx.dart';
 
 // ======================= βοηθητικά =======================
-const _nb = ' ';
 bool _isDay(String s) => RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s);
 bool _bad(double? v) => v == null || v.isNaN;
 
@@ -46,17 +46,19 @@ const accKinds = [
 ];
 (String, String, String) kindLabel(String? k) => accKinds.firstWhere((x) => x.$1 == k, orElse: () => accKinds.last);
 String shortKind(String label) => label.replaceAll('Τρεχούμενοι λογαριασμοί', 'Τρεχούμενοι').replaceAll('Λογαριασμοί στο εξωτερικό', 'Εξωτερικό').replaceAll('Αμοιβαία κεφάλαια', 'Αμοιβαία');
-String curSym(String? c) => c == 'USD' ? r'$' : '€';
-String money(num? n, String? c) => c == 'USD' ? usd(n) : eur(n);
-String usd0(num? n) => '${numFmt(n ?? 0, decimals: 0)}$_nb\$';
 /// Ποσοστό με δύο δεκαδικά, όπως το numFmt του παλιού
 String pctStr(num n) => numFmt(n);
 
 const pieColors = [0xFF6366F1, 0xFF10B981, 0xFFF59E0B, 0xFFEC4899, 0xFF0EA5E9, 0xFF8B5CF6, 0xFF94A3B8];
 
 class MoneyTot {
-  MoneyTot(this.eur, this.usd, this.all);
-  final double eur, usd, all;
+  MoneyTot(this.by, this.all);
+  /// Το ποσό κάθε νομίσματος, στο ίδιο το νόμισμα
+  final Map<String, double> by;
+  /// Όλα μαζί σε ευρώ
+  final double all;
+  double get eur => by['EUR'] ?? 0;
+  double get usd => by['USD'] ?? 0;
 }
 
 class AccDiff {
@@ -140,7 +142,24 @@ class CloseSummary {
 extension Phase4 on Db {
   // ======================= λογαριασμοί και σύνολα =======================
   double get usdPerEur => truthy(settings['usdPerEur']) ? numOf(settings['usdPerEur']) : 1.16;
-  double toEur(num n, String? c) => c == 'USD' ? n / usdPerEur : n.toDouble();
+  /// Πόσα από αυτό το νόμισμα κάνουν 1 €. null: δεν έχει οριστεί ισοτιμία.
+  double? rateOf(String? c) {
+    if (c == null || c.isEmpty || c == 'EUR') return 1;
+    if (c == 'USD') return usdPerEur;
+    final m = settings['rates'];
+    final r = m is Map ? numOf(m[c]) : 0.0;
+    return r > 0 ? r : null;
+  }
+
+  /// Χωρίς ισοτιμία δεν μετράει στα σύνολα (η σελίδα το λέει), αντί να μετρήσει σαν να ήταν ευρώ.
+  double toEur(num n, String? c) { final r = rateOf(c); return r == null ? 0 : n / r; }
+  String accCur(J a) => truthy(a['currency']) ? strOf(a['currency']) : 'EUR';
+
+  /// Τα νομίσματα που έχουν ανοιχτό λογαριασμό (όχι όσοι φαίνονται μόνο εν μέρει: αυτοί δεν έχουν υπόλοιπο), πρώτο το ευρώ
+  List<String> usedCurrencies() {
+    final used = {for (final a in openAccounts) if (!isLimited(a)) accCur(a)};
+    return [for (final c in currencies) if (used.remove(c.code)) c.code, ...used];
+  }
   ({String date, double balance})? lastBal(J a) => accBalanceAt(a);
   double? balAt(J a, String date) => accBalanceAt(a, date)?.balance;
 
@@ -150,14 +169,14 @@ extension Phase4 on Db {
   List<J> zeroAccounts() => accounts.where((a) => a['archived'] != true && !isLimited(a) && (lastBal(a)?.balance ?? 0).abs() < 0.005).toList();
 
   MoneyTot moneyTotals([String? date]) {
-    double e = 0, u = 0;
+    final by = <String, double>{};
     for (final a in accounts) {
       if (a['archived'] == true) continue;
       final b = date != null ? balAt(a, date) : lastBal(a)?.balance;
       if (b == null) continue;
-      if (a['currency'] == 'USD') { u += b; } else if (a['currency'] == 'EUR') { e += b; }
+      by[accCur(a)] = (by[accCur(a)] ?? 0) + b;
     }
-    return MoneyTot(e, u, e + toEur(u, 'USD'));
+    return MoneyTot(by, by.entries.fold<double>(0, (s, e) => s + toEur(e.value, e.key)));
   }
 
   /// Σύνολο σε € στο τέλος κάθε μήνα (οι τελευταίοι 12 μήνες με στοιχεία)
@@ -199,14 +218,15 @@ extension Phase4 on Db {
         return c != 0 ? c : numOf(x['order']).compareTo(numOf(y['order']));
       });
 
-  ({double eur, double usd}) kindSubtotal(String k) {
-    double e = 0, u = 0;
-    for (final a in accountsOfKind(k)) { final b = lastBal(a)?.balance ?? 0; if (a['currency'] == 'USD') { u += b; } else { e += b; } }
-    return (eur: e, usd: u);
+  /// Το σύνολο ενός είδους, χωριστά για κάθε νόμισμα
+  Map<String, double> kindSubtotal(String k) {
+    final by = <String, double>{};
+    for (final a in accountsOfKind(k)) { by[accCur(a)] = (by[accCur(a)] ?? 0) + (lastBal(a)?.balance ?? 0); }
+    return by;
   }
 
   /// Η πίτα «Πού είναι τα χρήματα»
-  ({List<PiePart> parts, double usd, double total}) assetPie() {
+  ({List<PiePart> parts, Map<String, double> foreign, double total}) assetPie() {
     final parts = <PiePart>[];
     for (var i = 0; i < accKinds.length; i++) {
       final (k, label, icon) = accKinds[i];
@@ -219,8 +239,13 @@ extension Phase4 on Db {
       final p = PiePart(k, label, icon, math.max(0, v), pieColors[i % pieColors.length]);
       if (p.v > 0.5) parts.add(p);
     }
-    final u = accounts.where((a) => a['archived'] != true && a['currency'] == 'USD').fold<double>(0, (s, a) => s + math.max(0, toEur(lastBal(a)?.balance ?? 0, 'USD')));
-    return (parts: parts, usd: u, total: parts.fold<double>(0, (s, p) => s + p.v));
+    // από αυτά, πόσα (σε ευρώ) είναι σε κάθε ξένο νόμισμα
+    final foreign = <String, double>{};
+    for (final a in openAccounts) {
+      final cur = accCur(a);
+      if (cur != 'EUR') foreign[cur] = (foreign[cur] ?? 0) + math.max(0, toEur(lastBal(a)?.balance ?? 0, cur));
+    }
+    return (parts: parts, foreign: foreign, total: parts.fold<double>(0, (s, p) => s + p.v));
   }
 
   /// «Επένδυσα» = πρώτο γραμμένο υπόλοιπο + ό,τι μπήκε/βγήκε μετά. «Κέρδος» = αξία τώρα − επένδυσα.
@@ -362,11 +387,18 @@ extension Phase4 on Db {
     return a;
   }
 
-  /// Ισοτιμία: 1 € = πόσα $
-  String? setRate(String r) {
-    final v = jsFloat(r.replaceFirst(',', '.'));
-    if (v == null || !(v > 0.3 && v < 3)) return 'Η ισοτιμία δεν φαίνεται σωστή.';
-    settings['usdPerEur'] = v;
+  /// Ισοτιμία: 1 € = πόσα από το νόμισμα
+  String? setRate(String r, [String c = 'USD']) {
+    if (c == 'USD') {
+      final v = jsFloat(r.replaceFirst(',', '.'));
+      if (v == null || !(v > 0.3 && v < 3)) return 'Η ισοτιμία δεν φαίνεται σωστή.';
+      settings['usdPerEur'] = v;
+      return null;
+    }
+    final v = parseRate(r, c);
+    if (v == null) return r.trim().isEmpty ? 'Γράψτε την ισοτιμία.' : 'Η ισοτιμία δεν φαίνεται σωστή.';
+    final m = settings['rates'];
+    settings['rates'] = <String, dynamic>{if (m is Map) ...m.cast<String, dynamic>(), c: v};
     return null;
   }
 
