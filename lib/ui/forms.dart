@@ -270,17 +270,19 @@ class AccTile extends StatelessWidget {
 
 /// Μεγάλο πεδίο ποσού, με πράξεις (50+39+12,5)
 class AmountField extends StatelessWidget {
-  const AmountField({super.key, required this.ctl, this.onSubmit, this.autofocus = false, this.big = true, this.hint = '0', this.suffix = '€', this.onChanged});
+  const AmountField({super.key, required this.ctl, this.onSubmit, this.autofocus = false, this.big = true, this.hint = '0', this.suffix = '€', this.onChanged, this.focus});
   final TextEditingController ctl;
   final VoidCallback? onSubmit;
   final bool autofocus, big;
   final String hint, suffix;
   final ValueChanged<String>? onChanged;
+  final FocusNode? focus;
   @override
   Widget build(BuildContext context) {
     final c = context.hf;
     return TextField(
       controller: ctl,
+      focusNode: focus,
       onChanged: onChanged,
       autofocus: autofocus,
       keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
@@ -513,7 +515,7 @@ class _TxFormState extends State<TxForm> {
     final body = <Widget>[
       // ---------- ποσό ----------
       _label(context, 'Ποσό'),
-      Focus(focusNode: amountFocus, skipTraversal: true, child: AmountField(ctl: amountCtl, onSubmit: _save)),
+      AmountField(ctl: amountCtl, focus: amountFocus, onSubmit: _save),
       calcHint(context, f.amountStr),
       if ((f.refunds ?? const []).isNotEmpty) _hint(context, 'Γράψτε όσα πληρώσατε. Σας επέστρεψαν ${eur(db.refunded({'refunds': f.refunds}))} και αφαιρούνται μόνα τους.'),
       if (ten != null && share != 100)
