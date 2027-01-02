@@ -1,4 +1,4 @@
-package com.demelistasos.homeflow
+package com.stilvonapps.nikonomy
 
 import io.flutter.embedding.android.FlutterActivity
 

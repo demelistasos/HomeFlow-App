@@ -141,9 +141,9 @@ class _FamilySwitchState extends State<FamilySwitch> {
 
 /// Ρυθμίσεις → Έκδοση
 class VersionPanelBody extends StatelessWidget {
-  const VersionPanelBody({super.key, required this.app, this.play = playStore});
+  const VersionPanelBody({super.key, required this.app, this.from = channel});
   final AppState app;
-  final bool play;
+  final String from;
 
   @override
   Widget build(BuildContext context) {
@@ -152,8 +152,10 @@ class VersionPanelBody extends StatelessWidget {
       FamilySwitch(app: app, child: Text('NIKOnomy έκδοση $appVersion', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18))),
       const SizedBox(height: 6),
       Text(
-        play
+        from == 'play'
             ? 'Οι νέες εκδόσεις έρχονται από το Google Play. Τα στοιχεία σας δεν αλλάζουν.'
+            : from == 'link'
+            ? 'Όταν βγαίνει νέα έκδοση, σας στέλνουμε εμείς το νέο αρχείο. Εγκαταστήστε το χωρίς να σβήσετε την εφαρμογή: τα στοιχεία σας μένουν.'
             : Platform.isWindows
             ? 'Όταν βγαίνει νέα έκδοση, εμφανίζεται μπάρα στο πάνω μέρος. Η ενημέρωση γίνεται μόνο όταν πατήσετε «Ενημέρωση τώρα»: '
                 'το NIKOnomy κατεβάζει τη νέα έκδοση, ελέγχει ότι κατέβηκε σωστά, κλείνει και ξανανοίγει μόνο του. Τα στοιχεία σας δεν αλλάζουν.'
@@ -164,7 +166,7 @@ class VersionPanelBody extends StatelessWidget {
       ),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        if (!play && !Platform.isIOS && !Platform.isMacOS) OutlinedButton(
+        if (from == '' && !Platform.isIOS && !Platform.isMacOS) OutlinedButton(
           onPressed: AppState.updatesEnabled ? () => app.checkUpdates(manual: true) : () => app.toast('Δοκιμαστική λειτουργία: δεν ελέγχεται.'),
           child: const Text('Έλεγχος για νέα έκδοση'),
         ),
