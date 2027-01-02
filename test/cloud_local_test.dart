@@ -76,7 +76,7 @@ void main() {
     expect(await other.signIn(to, 'Dikos-123456'), contains('δεν είναι σωστά'));
     // η παλιά συσκευή δεν ανανεώνει πια τη σύνδεσή της
     final old = SupabaseClient('http://127.0.0.1:54321', key!, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit));
-    await expectLater(old.auth.setSession('${(jsonDecode(sc.cfg('cloudSession') as String) as Map)['refresh_token']}'), throwsA(isA<AuthException>()));
+    await expectLater(old.auth.setSession('${(jsonDecode(sc.session!) as Map)['refresh_token']}'), throwsA(isA<AuthException>()));
     await old.dispose();
     expect(await other.useCode(to, f, 'Kleftis-12345', signUp: false), contains('έχει λήξει')); // μία φορά
     // λογαριασμός που δεν επιβεβαιώθηκε: η σύνδεση στέλνει νέον κωδικό
@@ -111,7 +111,7 @@ void main() {
     // η άλλη συσκευή, που ήταν ήδη μέσα μόνο με τον κωδικό πρόσβασης: βγαίνει
     await expectLater(b.load(), throwsA(predicate((e) => cloudError(e!).contains('κωδικός από την εφαρμογή'))));
     await Future<void>.delayed(Duration.zero);
-    expect((b.signedIn, b.hasSession, sb.cfg('cloudSession')), (false, false, null));
+    expect((b.signedIn, b.hasSession, sb.session), (false, false, null));
     expect(await b.signIn(to, 'Dokimi-12345'), isNull);
     expect((b.needsCode, b.signedIn), (true, false));
     expect(await b.enterCode(wrong(totp(s.key))), contains('6ψήφιος'));
@@ -122,10 +122,10 @@ void main() {
     for (final who in [to, 'second.$run']) {
       final sc = store(), c = open(sc);
       expect(await c.signIn(who, 'Dokimi-12345'), isNull);
-      expect((c.needsCode, c.signedIn, c.sessionUser, c.familyId, sc.cfg('cloudSession')), (true, false, null, null, null));
+      expect((c.needsCode, c.signedIn, c.sessionUser, c.familyId, sc.session), (true, false, null, null, null));
       await expectLater(c.load(), throwsA(anything));
       expect(await c.enterCode(totp(s.key)), isNull);
-      expect((c.signedIn, c.familyName, sc.cfg('cloudSession') != null), (true, 'Δοκιμή', true));
+      expect((c.signedIn, c.familyName, sc.session != null), (true, 'Δοκιμή', true));
       c.dispose();
     }
     // «ξέχασα τον κωδικό»: το email μόνο του δεν φτάνει
@@ -214,7 +214,7 @@ void main() {
     expect(await b.join(x.code!, 'Μαμά'), contains('δεν ισχύει'));
     expect(await a.signOut(), isNull);
     expect(a.signedIn, isFalse);
-    expect(sa.cfg('cloudSession'), isNull);
+    expect(sa.session, isNull);
     // χωρίς «Να με θυμάσαι»: συνδεδεμένος τώρα, αλλά το επόμενο άνοιγμα ζητάει κωδικό
     a.remember = false;
     expect(await a.signIn('dad$run@example.com', 'Dokimi-12345'), isNull);

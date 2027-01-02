@@ -288,6 +288,7 @@ class AppState extends ChangeNotifier {
     final err = await installUpdate0(r);
     if (err == null) {
       storage.setCfg('updatedFrom', appVersion);
+      await storage.sessionSaved;
       await Future<void>.delayed(const Duration(milliseconds: 600));
       exit(0);
     }

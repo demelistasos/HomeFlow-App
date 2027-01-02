@@ -54,13 +54,12 @@ class Cloud extends ChangeNotifier {
       : _url = url, _key = key, _db = SupabaseClient(url, key, authOptions: const AuthClientOptions(authFlowType: AuthFlowType.implicit)) {
     _sub = _db.auth.onAuthStateChange.listen((s) {
       // όσο λείπει το δεύτερο βήμα η σύνδεση δεν γράφεται: αλλιώς το επόμενο άνοιγμα θα το προσπερνούσε
-      if (s.session != null) { storage.setCfg(_cfgKey, remember && !needsCode ? jsonEncode(s.session!.toJson()) : null); }
-      if (s.event == AuthChangeEvent.signedOut) { storage.setCfg(_cfgKey, null); username = null; _clear(); }
+      if (s.session != null) { storage.session = remember && !needsCode ? jsonEncode(s.session!.toJson()) : null; }
+      if (s.event == AuthChangeEvent.signedOut) { storage.session = null; username = null; _clear(); }
       notifyListeners();
     }, onError: (Object _) {/* χωρίς ίντερνετ: ξαναδοκιμάζει μόνο του */});
   }
 
-  static const _cfgKey = 'cloudSession';
   /// «Να με θυμάσαι»: αλλιώς η σύνδεση δεν γράφεται στη συσκευή και ζητιέται σε κάθε άνοιγμα
   bool get remember => storage.cfg('remember') != false;
   set remember(bool v) => storage.setCfg('remember', v ? null : false);
@@ -91,12 +90,12 @@ class Cloud extends ChangeNotifier {
   bool get secondStep => _factors(_db).any((f) => f.status == FactorStatus.verified);
   static List<Factor> _factors(SupabaseClient c) => c.auth.currentUser?.factors ?? const [];
   /// Έχει γίνει σύνδεση, αλλά χωρίς ίντερνετ μπορεί να μην έχει ανανεωθεί ακόμα
-  bool get hasSession => signedIn || storage.cfg(_cfgKey) is String;
+  bool get hasSession => signedIn || storage.session != null;
   /// Ο λογαριασμός που θυμάται η συσκευή, και χωρίς ίντερνετ
   String? get sessionUser {
     if (_lacksCode(_db)) return null;
     if (userId case final u?) return u;
-    try { return ((jsonDecode(storage.cfg(_cfgKey) as String) as Map)['user'] as Map)['id'] as String?; } catch (_) { return null; }
+    try { return ((jsonDecode(storage.session!) as Map)['user'] as Map)['id'] as String?; } catch (_) { return null; }
   }
   Member? get me => members.where((m) => m.userId == userId).firstOrNull;
 
@@ -121,8 +120,8 @@ class Cloud extends ChangeNotifier {
 
   /// Στο άνοιγμα: συνεχίζει με την προηγούμενη σύνδεση
   Future<void> restore() async {
-    final s = storage.cfg(_cfgKey);
-    if (s is! String) return;
+    final s = storage.session;
+    if (s == null) return;
     try { await _db.auth.recoverSession(s); await load(); } catch (e) { debugPrint('cloud: $e'); }
     notifyListeners();
   }

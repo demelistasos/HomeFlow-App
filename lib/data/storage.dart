@@ -4,11 +4,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/format.dart';
 import 'reminders.dart';
+import 'secrets.dart';
 
 const dataFileName = 'homeflow-data.json';
 const backupDirName = 'Αντίγραφα ασφαλείας';
@@ -52,7 +54,8 @@ class LoadResult {
 }
 
 class Storage {
-  Storage._(this._configFile, this._cfg);
+  Storage._(this._configFile, this._cfg, this._secrets);
+  final Secrets _secrets;
   final File _configFile;
   final Map<String, dynamic> _cfg;
 
@@ -61,16 +64,18 @@ class Storage {
     final f = File(p.join(dir.path, 'config.json'));
     Map<String, dynamic> cfg = {};
     try { if (f.existsSync()) cfg = (jsonDecode(f.readAsStringSync()) as Map).cast<String, dynamic>(); } catch (_) {}
-    final s = Storage._(f, cfg);
+    final s = Storage._(f, cfg, const DeviceSecrets());
     s._defaultDir = isDesktop
         ? desktopDirIn((await getApplicationDocumentsDirectory()).path)
         : p.join((await getApplicationDocumentsDirectory()).path, 'HomeFlow');
+    await s.openSession();
     return s;
   }
 
   /// Για τις δοκιμές: όλα μέσα σε έναν προσωρινό φάκελο
-  static Storage at(String root) {
-    final s = Storage._(File(p.join(root, 'config.json')), {});
+  static Storage at(String root, {Secrets? secrets}) {
+    final f = File(p.join(root, 'config.json'));
+    final s = Storage._(f, f.existsSync() ? (jsonDecode(f.readAsStringSync()) as Map).cast<String, dynamic>() : {}, secrets ?? MemorySecrets());
     s._defaultDir = p.join(root, 'data');
     s.extraEnabled = false;
     return s;
@@ -96,6 +101,43 @@ class Storage {
   void setCfg(String k, Object? v) {
     if (v == null) { _cfg.remove(k); } else { _cfg[k] = v; }
     _writeConfig();
+  }
+
+  // ---------- σύνδεση του λογαριασμού ----------
+  /// Η σύνδεση που θυμάται η συσκευή. Γράφεται μόνο στον ασφαλή της χώρο, ποτέ σε αρχείο.
+  String? get session => _session;
+  String? _session;
+  /// Με ποιο όνομα είναι γραμμένη εκεί. Δικό του σε κάθε εγκατάσταση, ώστε δύο αντίγραφα της εφαρμογής να μη μπλέκονται.
+  static const _keyName = 'sessionKey', _oldSession = 'cloudSession';
+  Future<void> _saving = Future.value();
+  /// Πότε θα έχουν γραφτεί όλα
+  Future<void> get sessionSaved => _saving;
+
+  set session(String? v) {
+    _session = v;
+    final old = _cfg[_keyName] as String?;
+    if (v == null && old == null) return;
+    final key = old ?? 'session-${List.generate(16, (_) => Random.secure().nextInt(16).toRadixString(16)).join()}';
+    if (v == null) { setCfg(_keyName, null); } else if (old == null) { setCfg(_keyName, key); }
+    _saving = _saving.then((_) async {
+      try {
+        if (v == null) { await _secrets.delete(key); return; }
+        if (old == null && (Platform.isIOS || Platform.isAndroid)) await _secrets.clear();
+        await _secrets.write(key, v);
+      } catch (e) { debugPrint('session: $e'); /* δεν γράφεται αλλού: στο επόμενο άνοιγμα θα ζητηθεί σύνδεση */ }
+    });
+  }
+
+  /// Στο ξεκίνημα. Οι παλιότερες εκδόσεις έγραφαν τη σύνδεση στο config.json: μεταφέρεται και σβήνεται από εκεί.
+  Future<void> openSession() async {
+    if (_cfg[_oldSession] case final Object old) {
+      if (old is String) { session = old; await _saving; }
+      setCfg(_oldSession, null);
+      return;
+    }
+    if (_cfg[_keyName] case final String key) {
+      try { _session = await _secrets.read(key); } catch (e) { debugPrint('session: $e'); }
+    }
   }
 
   /// Ο φάκελος με τις ρυθμίσεις της εφαρμογής (εκεί είναι και το ημερολόγιο ενημερώσεων)
