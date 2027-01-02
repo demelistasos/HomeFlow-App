@@ -74,7 +74,7 @@ Future<void> openAccView(BuildContext context, AppState app, J a) {
                     fmt: (v) => money(v, cur),
                   ),
                 ),
-              if (cur != 'EUR') fHint(ctx, 'Τα έσοδα/έξοδα (σε €) δεν συνδέονται με λογαριασμούς σε δολάρια· εδώ γράφετε μόνο καταθέσεις, αναλήψεις και μεταφορές.'),
+              if (cur != 'EUR') fHint(ctx, 'Τα έσοδα/έξοδα (σε €) δεν συνδέονται με λογαριασμούς σε ${currencyOf(cur).name}· εδώ γράφετε μόνο καταθέσεις, αναλήψεις και μεταφορές.'),
               const SizedBox(height: 12),
               if (rows.isEmpty)
                 const EmptyNote('Δεν υπάρχουν ακόμα κινήσεις.')
@@ -278,13 +278,15 @@ Future<void> openBal(BuildContext context, AppState app, J a) {
 Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
   final db = app.db!;
   final d = db.accDraft(a);
-  final bank = TextEditingController(text: d.bank), name = TextEditingController(text: d.name), owner = TextEditingController(text: d.owner), amount = TextEditingController();
+  final bank = TextEditingController(text: d.bank), name = TextEditingController(text: d.name), owner = TextEditingController(text: d.owner), amount = TextEditingController(), rate = TextEditingController();
+  void pick(String x) { d.currency = x; rate.text = _rateText(db, x); }
+  pick(d.currency);
   final banks = db.knownBanks(), owners = {...db.knownOwners(), ...app.persons}.toList();
   return _show(
     context,
     FormShell(
       title: a != null ? 'Στοιχεία λογαριασμού' : 'Νέος λογαριασμός',
-      controllers: [bank, name, owner, amount],
+      controllers: [bank, name, owner, amount, rate],
       body: (ctx, set) => [
         // πρώτα το είδος: για «Μετρητά» δεν χρειάζεται τράπεζα
         fLabel(ctx, 'Είδος'),
@@ -304,10 +306,12 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
         _tf(owner),
         if (owners.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Wrap(spacing: 6, runSpacing: 6, children: [for (final o in owners) HfChip(o, small: true, sel: owner.text == o, onTap: () => set(() => owner.text = o))])),
         fLabel(ctx, 'Νόμισμα'),
-        Wrap(spacing: 8, children: [
-          HfChip('€ Ευρώ', sel: d.currency == 'EUR', onTap: () => set(() => d.currency = 'EUR')),
-          HfChip(r'$ Δολάρια', sel: d.currency == 'USD', onTap: () => set(() => d.currency = 'USD')),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          // το ευρώ, όσα έχει ήδη σε λογαριασμούς, και αυτό που μόλις διάλεξε
+          for (final x in {'EUR', ...db.usedCurrencies(), d.currency}) HfChip('${curSym(x)} ${currencyOf(x).title}', sel: d.currency == x, onTap: () => set(() => pick(x))),
+          HfChip('Άλλο νόμισμα…', sel: false, onTap: () async { final x = await pickCurrency(ctx); if (x != null) set(() => pick(x)); }),
         ]),
+        if (d.currency != 'EUR') ..._rateField(ctx, rate, d.currency, set),
         if (a == null) ...[fLabel(ctx, d.kind == 'cash' ? 'Διαθέσιμα μετρητά σήμερα' : 'Υπόλοιπο σήμερα'), SizedBox(width: 260, child: AmountField(ctl: amount, big: false, suffix: curSym(d.currency), hint: '0,00'))],
         if (d.kind == 'deposit') ...[
           fLabel(ctx, 'Ημερομηνία λήξης'),
@@ -352,6 +356,11 @@ Future<void> openAccForm(BuildContext context, AppState app, [J? a]) {
           ..name = name.text.trim()
           ..owner = owner.text.trim()
           ..amountStr = amount.text;
+        // πρώτα η ισοτιμία: χωρίς αυτήν το ποσό δεν μπορεί να μετρήσει στο σύνολο σε ευρώ
+        if (d.currency != 'EUR' && (rate.text != _rateText(db, d.currency) || db.rateOf(d.currency) == null)) {
+          final bad = db.setRate(rate.text, d.currency);
+          if (bad != null) return bad;
+        }
         final err = db.saveAcc(d);
         if (err != null) return err;
         app.changed();
@@ -383,25 +392,71 @@ Future<void> closeZeroAccounts(BuildContext context, AppState app) async {
   app.toast('Έκλεισαν ${closed.length} λογαριασμοί', undo: () { for (final a in closed) { a['archived'] = false; } app.changed(); });
 }
 
-Future<void> openRate(BuildContext context, AppState app) {
+String _rateText(Db db, String cur) { final r = db.rateOf(cur); return r == null ? '' : rateStr(r); }
+
+/// Το πεδίο της ισοτιμίας, με παράδειγμα από κάτω για να φαίνεται αν γράφτηκε ανάποδα
+List<Widget> _rateField(BuildContext context, TextEditingController ctl, String cur, StateSetter set, {bool autofocus = false}) {
+  final x = currencyOf(cur);
+  final v = parseRate(ctl.text, cur);
+  final n = x.about < 20 ? 100 : x.about < 2000 ? 1000 : 100000;
+  return [
+    fLabel(context, 'Ισοτιμία: 1 ευρώ σε ${x.name}'),
+    SizedBox(width: 260, child: AmountField(ctl: ctl, big: false, autofocus: autofocus, suffix: x.symbol, onChanged: (_) => set(() {}))),
+    fHint(context, '${v == null ? '' : '${money0(n, cur)} = ${eur(n / v)}. '}Τη βρίσκετε στην τράπεζά σας ή στο Google («1 EUR σε $cur»).'),
+  ];
+}
+
+Future<void> openRate(BuildContext context, AppState app, String cur) {
   final db = app.db!;
-  final ctl = TextEditingController(text: '${db.usdPerEur}'.replaceAll('.', ','));
+  final ctl = TextEditingController(text: _rateText(db, cur));
   return _show(
     context,
     FormShell(
-      title: '💱 Ισοτιμία ευρώ – δολαρίου',
+      title: '💱 Ισοτιμία: ${currencyOf(cur).name}',
       controllers: [ctl],
-      body: (ctx, set) => [
-        fLabel(ctx, 'Δολάρια ανά 1 ευρώ'),
-        _tf(ctl, decimal: true, width: 180, autofocus: true, suffix: r'$'),
-        fHint(ctx, 'Π.χ. 1,16. Τη βρίσκετε σε οποιαδήποτε τράπεζα ή στο Google («ευρώ σε δολάριο»).'),
-      ],
+      body: (ctx, set) => _rateField(ctx, ctl, cur, set, autofocus: true),
       onSave: () {
-        final err = db.setRate(ctl.text);
+        final err = db.setRate(ctl.text, cur);
         if (err != null) return err;
         app.changed();
-        app.toast('Ισοτιμία: 1 € = ${'${db.usdPerEur}'.replaceAll('.', ',')} \$');
+        app.toast('Ισοτιμία: 1 € = ${_rateText(db, cur)} ${curSym(cur)}');
         return null;
+      },
+    ),
+    maxWidth: 520,
+  );
+}
+
+/// Όλα τα νομίσματα, με αναζήτηση στο όνομα ή στον κωδικό. Επιστρέφει τον κωδικό, ή null.
+Future<String?> pickCurrency(BuildContext context) {
+  final q = TextEditingController();
+  return showHfDialog<String>(
+    context,
+    (_) => FormShell(
+      title: '💱 Νόμισμα',
+      controllers: [q],
+      body: (ctx, set) {
+        final s = normS(q.text.trim());
+        final found = [for (final x in currencies) if (normS('${x.name} ${x.code}').contains(s)) x];
+        return [
+          const SizedBox(height: 12),
+          TextField(controller: q, decoration: const InputDecoration(hintText: 'π.χ. λίρες ή GBP'), onChanged: (_) => set(() {})),
+          const SizedBox(height: 8),
+          for (final x in found)
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => Navigator.pop(ctx, x.code),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 8),
+                child: Row(children: [
+                  Expanded(child: Text(x.title, style: const TextStyle(fontWeight: FontWeight.w600))),
+                  const SizedBox(width: 12),
+                  Text(x.symbol == x.code ? x.code : '${x.symbol}  ${x.code}', style: TextStyle(color: ctx.hf.ink3)),
+                ]),
+              ),
+            ),
+          if (found.isEmpty) const EmptyNote('Δεν βρέθηκε τέτοιο νόμισμα.'),
+        ];
       },
     ),
     maxWidth: 520,

@@ -346,13 +346,13 @@ class TotalsPart {
   final VoidCallback? onTap;
 }
 
-/// Στο κινητό: μία κάρτα με το βασικό ποσό και δύο μικρότερα, στη θέση τριών [StatCard]
+/// Στο κινητό: μία κάρτα με το βασικό ποσό και τα μικρότερα ανά δύο, στη θέση των [StatCard]
 class TotalsCard extends StatelessWidget {
-  const TotalsCard({super.key, required this.label, required this.value, this.color, this.note, this.noteColor, required this.left, required this.right});
+  const TotalsCard({super.key, required this.label, required this.value, this.color, this.note, this.noteColor, this.parts = const []});
   final String label, value;
   final Color? color, noteColor;
   final String? note;
-  final TotalsPart left, right;
+  final List<TotalsPart> parts;
 
   @override
   Widget build(BuildContext context) {
@@ -381,12 +381,14 @@ class TotalsCard extends StatelessWidget {
               child: Text(value, style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, letterSpacing: -.5, color: color ?? c.ink, fontFeatures: tab))),
           if (note != null) Text(note!, style: TextStyle(color: noteColor ?? c.ink3, fontSize: 14, fontWeight: noteColor != null ? FontWeight.w700 : null)),
         ]),
-        Divider(height: 22, thickness: 1, color: c.line),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: part(left)),
-          const SizedBox(width: 16),
-          Expanded(child: part(right)),
-        ]),
+        for (var i = 0; i < parts.length; i += 2) ...[
+          i == 0 ? Divider(height: 22, thickness: 1, color: c.line) : const SizedBox(height: 12),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(child: part(parts[i])),
+            const SizedBox(width: 16),
+            Expanded(child: i + 1 < parts.length ? part(parts[i + 1]) : const SizedBox.shrink()),
+          ]),
+        ],
       ]),
     );
   }

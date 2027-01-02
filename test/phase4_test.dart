@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:homeflow/core/format.dart';
+import 'package:homeflow/data/currency.dart';
 import 'package:homeflow/data/db.dart';
 import 'package:homeflow/data/model.dart';
 import 'package:homeflow/data/phase3.dart';
@@ -76,7 +77,7 @@ void main() {
       final pie = db.assetPie();
       expect([for (final p in pie.parts) p.k], [for (final p in p4['pie']['parts'] as List) p['k']]);
       for (var i = 0; i < pie.parts.length; i++) { near(pie.parts[i].v, p4['pie']['parts'][i]['v']); }
-      near(pie.usd, p4['pie']['usd']);
+      near(pie.foreign['USD'] ?? 0, p4['pie']['usd']);
       expect([for (final a in db.zeroAccounts()) a['id']], p4['zero']);
       expect([for (final a in db.cashAccounts()) a['id']], p4['cash']);
     });
